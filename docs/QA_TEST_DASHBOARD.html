@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PathFinder Studio — Live E2E Functional &amp; UAT Test Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #111827;
+      --surface-2: #0f172a;
+      --border: #1f2937;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --indigo: #6366f1;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 18px 56px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .header-flex {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .donut-wrap {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .donut-label {
+      position: absolute;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--green);
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: #818cf8;
+    }
+    h1 { margin: 4px 0 6px; font-size: 24px; line-height: 1.25; }
+    h2 { margin: 0 0 12px; font-size: 16px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 28px;
+      font-weight: 700;
+      margin: 6px 0 4px;
+    }
+    .bar-bg {
+      height: 7px;
+      border-radius: 999px;
+      background: #1e293b;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--green); }
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .filter-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .filter-btn.active {
+      background: #1e293b;
+      color: #fff;
+      border-color: #6366f1;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      padding: 11px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      background: var(--surface-2);
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge-pass { background: rgba(16,185,129,.15); color: #34d399; border: 1px solid rgba(16,185,129,.35); }
+    .badge-suite { background: rgba(99,102,241,.14); color: #a5b4fc; }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+    }
+    .item-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card header-flex">
+      <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+        <div class="donut-wrap">
+          <svg width="96" height="96" style="transform:rotate(-90deg);">
+            <circle cx="48" cy="48" r="40" fill="none" stroke="#1e293b" stroke-width="8"></circle>
+            <circle cx="48" cy="48" r="40" fill="none" stroke="#10b981" stroke-width="8" stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="0"></circle>
+          </svg>
+          <div class="donut-label">100%</div>
+        </div>
+        <div>
+          <div class="eyebrow">PathFinder Studio · Live End-to-End QA &amp; UAT Dashboard</div>
+          <h1>Functional, Security, Personal Dashboard &amp; Live AI Verification</h1>
+          <div class="muted">
+            Executed: <span class="mono">2026-12-13T18:27:17.622Z</span> · Target: <span class="mono">http://localhost:3000</span> · Repo: <span class="mono">github.com/udaykumarsaraf/pathfinder-studio</span>
+          </div>
+        </div>
+      </div>
+      <span class="badge badge-pass" style="font-size:12px;padding:6px 12px;">APPROVED FOR PRODUCTION</span>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="card" style="margin:0;">
+        <div class="muted">Total Automated Checks</div>
+        <div class="kpi-val" style="color:#34d399;">18 / 18</div>
+        <div class="muted">0 failed · 100% pass rate</div>
+        <div class="bar-bg"><div class="bar-fill" style="width:100%;"></div></div>
+      </div>
+      <div class="card" style="margin:0;">
+        <div class="muted">Functional &amp; Dashboard Suite</div>
+        <div class="kpi-val">6 / 6</div>
+        <div class="muted">SPA routes, gauge, rollup, telemetry</div>
+        <div class="bar-bg"><div class="bar-fill" style="width:100%;"></div></div>
+      </div>
+      <div class="card" style="margin:0;">
+        <div class="muted">Security &amp; Admin Auth Suite</div>
+        <div class="kpi-val">6 / 6</div>
+        <div class="muted">401/409 locks, input guards, logout</div>
+        <div class="bar-bg"><div class="bar-fill" style="width:100%;"></div></div>
+      </div>
+      <div class="card" style="margin:0;">
+        <div class="muted">Live Gemini AI UAT Suite</div>
+        <div class="kpi-val">6 / 6</div>
+        <div class="muted">Brain Dump, Roadmap, Deep-Dive, ATS, Interview</div>
+        <div class="bar-bg"><div class="bar-fill" style="width:100%;"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+        <h2 style="margin:0;">Detailed Test Cases Matrix (18 Verified Cases)</h2>
+        <div class="filters" style="margin:0;" id="suiteFilters">
+          <button class="filter-btn active" data-suite="ALL">All (18)</button>
+          <button class="filter-btn" data-suite="Functional">Functional (6)</button>
+          <button class="filter-btn" data-suite="Security">Security (6)</button>
+          <button class="filter-btn" data-suite="UAT">Live AI UAT (6)</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Suite</th>
+              <th>Scenario</th>
+              <th>Test Case</th>
+              <th>Actual Verified Result</th>
+              <th>Latency</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="tcBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card" style="margin:0;">
+        <h2>Test Scenarios (8)</h2>
+        <div class="item-box"><strong>TS-01 [Functional]</strong> — Health probe, 15 dedicated SPA routes &amp; zero legacy roadmap branding audit.</div>
+        <div class="item-box"><strong>TS-02 [Security]</strong> — Admin auth enforcement, 409 setup-overwrite lock, empty/wrong passcode rejection &amp; logout.</div>
+        <div class="item-box"><strong>TS-03 [Functional]</strong> — Client telemetry schema validation &amp; live workspace snapshot ingestion.</div>
+        <div class="item-box"><strong>TS-04 [Security]</strong> — Strict HTTP 400 validation across all 5 core AI endpoints.</div>
+        <div class="item-box"><strong>TS-05 [UAT]</strong> — Brain Dump &amp; Reframer Studio live AI across Career Pivot &amp; Project Breakdown (Critic lens).</div>
+        <div class="item-box"><strong>TS-06 [UAT]</strong> — Custom Role &amp; Skills Roadmap generation with Must-Know markers &amp; zero third-party mentions.</div>
+        <div class="item-box"><strong>TS-07 [UAT]</strong> — Mind Map Deep-Dive Study Guide, Global ATS Matrix &amp; Real-Time Scenario Interview Turn 1.</div>
+        <div class="item-box"><strong>TS-08 [Functional]</strong> — Personal Overall Monitoring Dashboard &amp; Dynamic Brain Dump North Star controls.</div>
+      </div>
+
+      <div class="card" style="margin:0;">
+        <h2>User Stories Verified (8)</h2>
+        <div class="item-box"><strong>US-01 [P0]</strong> — Personal Overall Monitoring Dashboard with SVG Readiness Gauge, 6-pillar health bars, quick task check-off &amp; multi-workspace comparison.</div>
+        <div class="item-box"><strong>US-02 [P0]</strong> — Clear/Customize North Star Statement, inline Domain/Deadline/Lens selectors, hash jump routing &amp; multi-mode Brain Dump Reframer.</div>
+        <div class="item-box"><strong>US-03 [P0]</strong> — Bespoke Role &amp; Skills Mind Map and Execution Roadmap with Must-Know separation.</div>
+        <div class="item-box"><strong>US-04 [P1]</strong> — Interactive Mind Map embedded deep-dive study guides &amp; portfolio project launcher.</div>
+        <div class="item-box"><strong>US-05 [P1]</strong> — Courses Hub, dual-mode Projects Studio (Free AI / Self-Coded), Portfolio Studio &amp; Git deploy.</div>
+        <div class="item-box"><strong>US-06 [P1]</strong> — Global ATS Matrix, Real-Time Scenario Interviews &amp; $0 Web Audio Mindset Studio.</div>
+        <div class="item-box"><strong>US-07 [P0]</strong> — Authenticated Backend Admin Console (<code>/admin</code>) with live telemetry &amp; QA Dashboard.</div>
+        <div class="item-box"><strong>US-08 [P1]</strong> — Dedicated Auth pages, multi-workspace switching &amp; Firebase Firestore / localStorage hybrid sync.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CASES = [
+      { id: 'TC-001', suite: 'Functional', sc: 'TS-01', title: 'GET /api/health returns OK status and live uptime', result: 'status=ok, uptimeSec=459', ms: 37 },
+      { id: 'TC-002', suite: 'Functional', sc: 'TS-01', title: 'All 15 dedicated SPA routes resolve cleanly with 200 HTML', result: '15/15 SPA routes verified HTTP 200', ms: 116 },
+      { id: 'TC-003', suite: 'Functional', sc: 'TS-08', title: 'Personal Overall Dashboard & Dynamic Brain Dump modules', result: 'Readiness gauge, rollup table, Clear Statement, Domain/Deadline/Lens, hash routing verified', ms: 21 },
+      { id: 'TC-004', suite: 'Functional', sc: 'TS-01', title: 'Deprecated legacy roadmap blueprint endpoint removed', result: 'HTTP 404 returned; 0 grep matches in application', ms: 8 },
+      { id: 'TC-005', suite: 'Security', sc: 'TS-02', title: 'GET /api/admin/overview blocks unauthenticated & forged tokens', result: 'Both blocked with HTTP 401', ms: 3 },
+      { id: 'TC-006', suite: 'Security', sc: 'TS-02', title: 'POST /api/admin/logs/clear blocks unauthenticated requests', result: 'Blocked with HTTP 401', ms: 2 },
+      { id: 'TC-007', suite: 'Security', sc: 'TS-02', title: 'Admin auth status & setup-overwrite protection (409 lock)', result: 'mode=env-secret active; setup overwrite blocked (409)', ms: 6 },
+      { id: 'TC-008', suite: 'Security', sc: 'TS-02', title: 'Admin login enforces empty (400) & wrong-passcode (401) guards', result: 'Enforced against server-isolated ADMIN_PASSCODE', ms: 6 },
+      { id: 'TC-009', suite: 'Functional', sc: 'TS-03', title: 'Client telemetry schema validation & workspace snapshot ingestion', result: 'Invalid blocked (400); page_view & snapshot accepted (202)', ms: 27 },
+      { id: 'TC-010', suite: 'Functional', sc: 'TS-03', title: 'Client error telemetry ingestion & protected overview guard', result: 'client_error accepted (202); overview locked (401)', ms: 9 },
+      { id: 'TC-011', suite: 'Security', sc: 'TS-04', title: '5 core AI endpoints reject empty payloads with HTTP 400', result: '5/5 AI input validation guards returned HTTP 400', ms: 11 },
+      { id: 'TC-012', suite: 'UAT', sc: 'TS-05', title: 'Live AI UAT: Brain Dump & Reframer (Career Pivot Mode)', result: 'blindSpots=4, scoredTasks=4', ms: 12005 },
+      { id: 'TC-013', suite: 'UAT', sc: 'TS-05', title: 'Live AI UAT: Brain Dump & Reframer (Project Breakdown + Critic)', result: 'criticNote=529 chars, tasks=4', ms: 17792 },
+      { id: 'TC-014', suite: 'UAT', sc: 'TS-06', title: 'Live AI UAT: Custom Role & Skills Roadmap (Zero legacy refs)', result: 'branches=6, phases=4, mustKnow=13', ms: 27928 },
+      { id: 'TC-015', suite: 'UAT', sc: 'TS-07', title: 'Live AI UAT: Mind Map Embedded Node Deep-Dive Study Guide', result: 'concepts=5, interviewQs=3, official docs verified', ms: 27053 },
+      { id: 'TC-016', suite: 'UAT', sc: 'TS-07', title: 'Live AI UAT: Global ATS Keyword Matrix Generation', result: 'coreTechnical=9, regionTips=3', ms: 19356 },
+      { id: 'TC-017', suite: 'UAT', sc: 'TS-07', title: 'Live AI UAT: Real-Time Scenario Interview Escalation Turn 1', result: 'stakeholder="Staff Incident Commander"', ms: 3788 },
+      { id: 'TC-018', suite: 'Security', sc: 'TS-02', title: 'Admin logout endpoint & revoked/invalid token guard', result: 'Logout (200) & invalid token rejected (401)', ms: 6 }
+    ];
+
+    const tbody = document.getElementById('tcBody');
+    const maxMs = Math.max(...CASES.map(c => c.ms));
+
+    function render(filter) {
+      const rows = filter === 'ALL' ? CASES : CASES.filter(c => c.suite === filter);
+      tbody.innerHTML = rows.map(c => {
+        const pct = Math.max(5, Math.round((c.ms / maxMs) * 100));
+        return `<tr>
+          <td class="mono" style="font-weight:700;">${c.id}</td>
+          <td><span class="badge badge-suite">${c.suite}</span></td>
+          <td class="mono">${c.sc}</td>
+          <td><strong>${c.title}</strong></td>
+          <td class="muted" style="color:#cbd5e1;">${c.result}</td>
+          <td style="width:120px;">
+            <div class="mono" style="font-size:11px;">${c.ms}ms</div>
+            <div class="bar-bg" style="height:5px;margin-top:4px;"><div class="bar-fill" style="width:${pct}%;background:#6366f1;"></div></div>
+          </td>
+          <td><span class="badge badge-pass">PASSED</span></td>
+        </tr>`;
+      }).join('');
+    }
+
+    document.getElementById('suiteFilters').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-suite]');
+      if (!btn) return;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      render(btn.dataset.suite);
+    });
+
+    render('ALL');
+  </script>
+</body>
+</html>

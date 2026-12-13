@@ -1,0 +1,2382 @@
+import 'dotenv/config';
+import express from 'express';
+import crypto from 'crypto';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { GoogleGenAI, Type } from '@google/genai';
+import { registerPlatformControlRoutes } from './server/platformControl';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const MODEL_NAME = 'gemini-4-hydrogen';
+const SERVER_STARTED_AT = Date.now();
+const ADMIN_OWNER_EMAIL = 'sarafudaykumar@gmail.com';
+
+function getAiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw Object.assign(
+      new Error('GEMINI_API_KEY is not configured. Add it in Settings > Secrets.'),
+      { statusCode: 503 }
+    );
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function coachTonePrompt(tone: string): string {
+  switch (tone) {
+    case 'critic':
+      return "Adopt the persona of a sharp Devil's Advocate Critic: challenge comforting assumptions, expose hidden risks and scope creep, ask hard questions, and push for evidence over wishful thinking. Stay constructive and concrete, never vague.";
+    case 'mentor':
+      return 'Adopt the persona of a Supportive Mentor: steady, encouraging, pragmatic, and empathetic. Acknowledge real constraints, break intimidating hurdles into calm momentum-building steps, and highlight transferable strengths.';
+    case 'strategist':
+    default:
+      return 'Adopt the persona of an Action-Oriented Strategist: crisp, direct, high-leverage, zero fluff. Focus relentlessly on the 20% of actions that move the needle within the target deadline, with clear sequencing and measurable outcomes.';
+  }
+}
+
+function frameworkPrompt(framework: string): string {
+  switch (framework) {
+    case 'eisenhower':
+      return 'Eisenhower Matrix (urgent vs. important quadrants)';
+    case '1-3-5':
+      return '1-3-5 Daily Rule (1 big priority, 3 medium priorities, 5 small quick-win tasks)';
+    case 'impact-speed':
+    default:
+      return 'Impact vs. Speed Matrix (scoring each task 1-5 on Impact and 1-5 on Speed to execute)';
+  }
+}
+
+async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      lastError = err;
+      const status = (err as { status?: number })?.status;
+      const retryable = status === 429 || (status !== undefined && status >= 500);
+      if (!retryable || attempt === maxRetries) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 700 * Math.pow(2, attempt)));
+    }
+  }
+  throw lastError;
+}
+
+function extractErrorDetails(err: unknown): { status: number; message: string } {
+  const e = err as { statusCode?: number; status?: number; message?: string };
+  const status = e?.statusCode || e?.status || 500;
+  const rawMessage = e?.message || 'An unexpected error occurred while communicating with Gemini.';
+  if (status === 403 || rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('PERMISSION_DENIED')) {
+    return {
+      status: 403,
+      message: 'Gemini API key error. Please check your GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+  if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
+    return {
+      status: 429,
+      message: 'Gemini API rate limit reached. Please wait a moment and try again.',
+    };
+  }
+  return { status: typeof status === 'number' && status >= 400 && status < 600 ? status : 500, message: rawMessage };
+}
+
+// ============================================================================
+// BACKEND MONITORING, TELEMETRY & SECURE ADMIN AUTH ENGINE
+// ============================================================================
+interface RequestLogEntry {
+  id: string;
+  timestamp: string;
+  method: string;
+  path: string;
+  statusCode: number;
+  durationMs: number;
+  isAi: boolean;
+  errorHint?: string;
+}
+
+interface EndpointMetric {
+  path: string;
+  method: string;
+  calls: number;
+  errors: number;
+  totalDurationMs: number;
+  maxDurationMs: number;
+  lastStatus: number;
+  lastCalledAt: string;
+  latencies: number[];
+}
+
+interface ClientTelemetryEvent {
+  id: string;
+  timestamp: string;
+  type: 'page_view' | 'client_error' | 'workspace_snapshot' | 'feature_action';
+  route: string;
+  message: string;
+  sessionId: string;
+  meta?: Record<string, string | number | boolean>;
+}
+
+interface WorkspaceAuditSnapshot {
+  sessionId: string;
+  updatedAt: string;
+  profileCount: number;
+  activeDomain: string;
+  activeTargetRole: string;
+  tasksTotal: number;
+  tasksCompleted: number;
+  blindSpotsOpen: number;
+  mindMapNodes: number;
+  roadmapMilestonesTotal: number;
+  roadmapMilestonesDone: number;
+  reframeLogsCount: number;
+  projectsCount: number;
+  interviewsCount: number;
+  completedLessonsCount: number;
+  experienceLevel: string;
+  authState: string;
+}
+
+const MAX_REQUEST_LOGS = 500;
+const MAX_TELEMETRY_EVENTS = 300;
+const MAX_CLIENT_ERRORS = 150;
+const MAX_SNAPSHOTS = 60;
+
+const requestLogs: RequestLogEntry[] = [];
+const endpointMetrics = new Map<string, EndpointMetric>();
+const telemetryEvents: ClientTelemetryEvent[] = [];
+const clientErrorLogs: ClientTelemetryEvent[] = [];
+const workspaceSnapshots = new Map<string, WorkspaceAuditSnapshot>();
+const routeVisitCounts = new Map<string, number>();
+
+let totalApiRequests = 0;
+let totalApiErrors = 0;
+let totalAiRequests = 0;
+let totalAiErrors = 0;
+
+// Admin Auth State (Zero hardcoded secrets — env passcode OR one-time first-run claim)
+interface AdminSession {
+  token: string;
+  createdAt: number;
+  expiresAt: number;
+  ip: string;
+}
+
+interface ClaimedPasscodeRecord {
+  saltHex: string;
+  hashHex: string;
+  claimedAt: string;
+}
+
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const adminSessions = new Map<string, AdminSession>();
+let claimedPasscode: ClaimedPasscodeRecord | null = null;
+
+// Simple sliding-window IP rate limiter for admin login/setup
+const authAttemptTracker = new Map<string, { count: number; resetAt: number }>();
+const AUTH_RATE_LIMIT_MAX = 12;
+const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+
+function checkAuthRateLimit(ip: string): { allowed: boolean; retryAfterSec?: number } {
+  const now = Date.now();
+  const entry = authAttemptTracker.get(ip);
+  if (!entry || now > entry.resetAt) {
+    authAttemptTracker.set(ip, { count: 1, resetAt: now + AUTH_RATE_LIMIT_WINDOW_MS });
+    return { allowed: true };
+  }
+  if (entry.count >= AUTH_RATE_LIMIT_MAX) {
+    return { allowed: false, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+  entry.count += 1;
+  return { allowed: true };
+}
+
+function getEnvAdminPasscode(): string {
+  return (process.env.ADMIN_PASSCODE || '').trim();
+}
+
+function isAdminConfigured(): boolean {
+  return Boolean(getEnvAdminPasscode()) || claimedPasscode !== null;
+}
+
+function timingSafeCompareStrings(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function verifyAdminPasscode(candidate: string): boolean {
+  const envPass = getEnvAdminPasscode();
+  if (envPass) {
+    return timingSafeCompareStrings(candidate, envPass);
+  }
+  if (!claimedPasscode) return false;
+  const derived = crypto.scryptSync(candidate, claimedPasscode.saltHex, 64);
+  const stored = Buffer.from(claimedPasscode.hashHex, 'hex');
+  if (derived.length !== stored.length) return false;
+  return crypto.timingSafeEqual(derived, stored);
+}
+
+function createAdminSession(ip: string): AdminSession {
+  const now = Date.now();
+  // Prune expired sessions
+  for (const [k, s] of adminSessions.entries()) {
+    if (s.expiresAt <= now) adminSessions.delete(k);
+  }
+  const token = crypto.randomBytes(32).toString('hex');
+  const session: AdminSession = {
+    token,
+    createdAt: now,
+    expiresAt: now + ADMIN_SESSION_TTL_MS,
+    ip,
+  };
+  adminSessions.set(token, session);
+  return session;
+}
+
+function extractBearerToken(req: express.Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || typeof header !== 'string') return null;
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  return token.length >= 32 ? token : null;
+}
+
+function requireAdminAuth(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): void {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Admin authentication required.' });
+    return;
+  }
+  const session = adminSessions.get(token);
+  if (!session || session.expiresAt <= Date.now()) {
+    if (session) adminSessions.delete(token);
+    res.status(401).json({ error: 'Admin session expired or invalid. Please sign in again.' });
+    return;
+  }
+  next();
+}
+
+function percentile(values: number[], p: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx];
+}
+
+function sanitizeShortText(val: unknown, maxLen = 160): string {
+  if (typeof val !== 'string') return '';
+  return val.replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen);
+}
+
+function sanitizeNumber(val: unknown, min = 0, max = 100000): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function thoughtModePrompt(mode: string): string {
+  switch (mode) {
+    case 'career-pivot':
+      return 'Framing Lens: Career Transition & Job Search. Translate anxieties, gaps, or scattered job ideas into crisp positioning, recruiter-ready proof points, and immediate high-ROI application or networking actions.';
+    case 'project-breakdown':
+      return 'Framing Lens: Technical Project & Architecture Breakdown. Convert raw product/engineering thoughts into clear MVP scope, technical risk mitigations, architecture milestones, and shippable engineering tasks.';
+    case 'skill-sprint':
+      return 'Framing Lens: Focused Skill & Interview Sprint. Separate non-negotiable high-signal skills from distractions, highlight learning blind spots, and sequence hands-on practice tasks.';
+    case 'unblock':
+    default:
+      return 'Framing Lens: Unblock & Clarify Overwhelm. Cut through mental clutter, isolate the true bottleneck, expose hidden assumptions, and produce concrete next steps that build immediate momentum.';
+  }
+}
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', true);
+  app.use(express.json({ limit: '2mb' }));
+
+  // Live Server Telemetry Middleware for all /api/* endpoints
+  app.use('/api', (req, res, next) => {
+    const start = Date.now();
+    const cleanPath = req.originalUrl.split('?')[0];
+    const isAdminPoll = cleanPath === '/api/admin/overview';
+
+    res.on('finish', () => {
+      const durationMs = Math.max(1, Date.now() - start);
+      const statusCode = res.statusCode;
+      const isAi = cleanPath.startsWith('/api/ai/');
+
+      if (!isAdminPoll) {
+        totalApiRequests += 1;
+        if (statusCode >= 400) totalApiErrors += 1;
+        if (isAi) {
+          totalAiRequests += 1;
+          if (statusCode >= 400) totalAiErrors += 1;
+        }
+
+        const key = `${req.method} ${cleanPath}`;
+        const existing = endpointMetrics.get(key) || {
+          path: cleanPath,
+          method: req.method,
+          calls: 0,
+          errors: 0,
+          totalDurationMs: 0,
+          maxDurationMs: 0,
+          lastStatus: statusCode,
+          lastCalledAt: new Date().toISOString(),
+          latencies: [],
+        };
+        existing.calls += 1;
+        if (statusCode >= 400) existing.errors += 1;
+        existing.totalDurationMs += durationMs;
+        existing.maxDurationMs = Math.max(existing.maxDurationMs, durationMs);
+        existing.lastStatus = statusCode;
+        existing.lastCalledAt = new Date().toISOString();
+        existing.latencies.push(durationMs);
+        if (existing.latencies.length > 100) existing.latencies.shift();
+        endpointMetrics.set(key, existing);
+
+        requestLogs.unshift({
+          id: `req_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: new Date().toISOString(),
+          method: req.method,
+          path: cleanPath,
+          statusCode,
+          durationMs,
+          isAi,
+          errorHint: statusCode >= 400 ? `HTTP ${statusCode}` : undefined,
+        });
+        if (requestLogs.length > MAX_REQUEST_LOGS) {
+          requestLogs.length = MAX_REQUEST_LOGS;
+        }
+      }
+    });
+
+    next();
+  });
+
+  // Public Health Endpoint (safe non-sensitive readiness probe)
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      service: 'pathfinder-studio',
+      uptimeSec: Math.floor((Date.now() - SERVER_STARTED_AT) / 1000),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Public Validated Client Telemetry Beacon (page views, runtime errors, anonymized workspace counters)
+  app.post('/api/telemetry/event', (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const allowedTypes = new Set(['page_view', 'client_error', 'workspace_snapshot', 'feature_action']);
+      const type = typeof body.type === 'string' && allowedTypes.has(body.type) ? body.type : null;
+      if (!type) {
+        return res.status(400).json({ error: 'Invalid telemetry event type.' });
+      }
+
+      const sessionId = sanitizeShortText(body.sessionId || 'anon', 48) || 'anon';
+      const route = sanitizeShortText(body.route || '/', 80) || '/';
+      const message = sanitizeShortText(body.message || '', 280);
+      const nowIso = new Date().toISOString();
+
+      if (type === 'page_view') {
+        routeVisitCounts.set(route, (routeVisitCounts.get(route) || 0) + 1);
+      }
+
+      if (type === 'workspace_snapshot' && body.snapshot && typeof body.snapshot === 'object') {
+        const s = body.snapshot as Record<string, unknown>;
+        const record: WorkspaceAuditSnapshot = {
+          sessionId,
+          updatedAt: nowIso,
+          profileCount: sanitizeNumber(s.profileCount, 0, 500),
+          activeDomain: sanitizeShortText(s.activeDomain || 'custom', 40),
+          activeTargetRole: sanitizeShortText(s.activeTargetRole || 'Unspecified', 80),
+          tasksTotal: sanitizeNumber(s.tasksTotal, 0, 10000),
+          tasksCompleted: sanitizeNumber(s.tasksCompleted, 0, 10000),
+          blindSpotsOpen: sanitizeNumber(s.blindSpotsOpen, 0, 5000),
+          mindMapNodes: sanitizeNumber(s.mindMapNodes, 0, 5000),
+          roadmapMilestonesTotal: sanitizeNumber(s.roadmapMilestonesTotal, 0, 5000),
+          roadmapMilestonesDone: sanitizeNumber(s.roadmapMilestonesDone, 0, 5000),
+          reframeLogsCount: sanitizeNumber(s.reframeLogsCount, 0, 5000),
+          projectsCount: sanitizeNumber(s.projectsCount, 0, 500),
+          interviewsCount: sanitizeNumber(s.interviewsCount, 0, 500),
+          completedLessonsCount: sanitizeNumber(s.completedLessonsCount, 0, 500),
+          experienceLevel: sanitizeShortText(s.experienceLevel || 'beginner', 24),
+          authState: sanitizeShortText(s.authState || 'guest', 32),
+        };
+        workspaceSnapshots.set(sessionId, record);
+        if (workspaceSnapshots.size > MAX_SNAPSHOTS) {
+          const oldestKey = workspaceSnapshots.keys().next().value;
+          if (oldestKey) workspaceSnapshots.delete(oldestKey);
+        }
+      }
+
+      const eventRecord: ClientTelemetryEvent = {
+        id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        timestamp: nowIso,
+        type: type as ClientTelemetryEvent['type'],
+        route,
+        message: message || type,
+        sessionId,
+      };
+
+      telemetryEvents.unshift(eventRecord);
+      if (telemetryEvents.length > MAX_TELEMETRY_EVENTS) {
+        telemetryEvents.length = MAX_TELEMETRY_EVENTS;
+      }
+
+      if (type === 'client_error') {
+        clientErrorLogs.unshift(eventRecord);
+        if (clientErrorLogs.length > MAX_CLIENT_ERRORS) {
+          clientErrorLogs.length = MAX_CLIENT_ERRORS;
+        }
+      }
+
+      return res.status(202).json({ accepted: true });
+    } catch {
+      return res.status(400).json({ error: 'Malformed telemetry payload.' });
+    }
+  });
+
+  // ============================================================================
+  // SECURE ADMIN AUTH & MONITORING ROUTES
+  // ============================================================================
+  app.get('/api/admin/auth/status', (req, res) => {
+    const token = extractBearerToken(req);
+    const session = token ? adminSessions.get(token) : undefined;
+    const authenticated = Boolean(session && session.expiresAt > Date.now());
+    const envConfigured = Boolean(getEnvAdminPasscode());
+
+    return res.json({
+      configured: isAdminConfigured(),
+      mode: envConfigured ? 'env-secret' : claimedPasscode ? 'claimed-session' : 'needs-setup',
+      authenticated,
+      ownerEmail: ADMIN_OWNER_EMAIL,
+      activeSessionsCount: adminSessions.size,
+    });
+  });
+
+  app.post('/api/admin/auth/setup', (req, res) => {
+    const ip = req.ip || 'unknown';
+    const rate = checkAuthRateLimit(ip);
+    if (!rate.allowed) {
+      return res
+        .status(429)
+        .json({ error: `Too many admin auth attempts. Retry in ${rate.retryAfterSec}s.` });
+    }
+
+    if (isAdminConfigured()) {
+      return res
+        .status(409)
+        .json({ error: 'Admin passcode is already configured. Please sign in.' });
+    }
+
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (passcode.length < 8 || passcode.length > 128) {
+      return res
+        .status(400)
+        .json({ error: 'Choose an admin passcode between 8 and 128 characters.' });
+    }
+
+    const saltHex = crypto.randomBytes(16).toString('hex');
+    const hashHex = crypto.scryptSync(passcode, saltHex, 64).toString('hex');
+    claimedPasscode = {
+      saltHex,
+      hashHex,
+      claimedAt: new Date().toISOString(),
+    };
+
+    const session = createAdminSession(ip);
+    return res.status(201).json({
+      token: session.token,
+      expiresAt: new Date(session.expiresAt).toISOString(),
+      mode: 'claimed-session',
+    });
+  });
+
+  app.post('/api/admin/auth/login', (req, res) => {
+    const ip = req.ip || 'unknown';
+    const rate = checkAuthRateLimit(ip);
+    if (!rate.allowed) {
+      return res
+        .status(429)
+        .json({ error: `Too many admin login attempts. Retry in ${rate.retryAfterSec}s.` });
+    }
+
+    if (!isAdminConfigured()) {
+      return res
+        .status(400)
+        .json({ error: 'Admin passcode has not been initialized yet. Complete first-run setup.' });
+    }
+
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (!passcode) {
+      return res.status(400).json({ error: 'Passcode is required.' });
+    }
+
+    if (!verifyAdminPasscode(passcode)) {
+      return res.status(401).json({ error: 'Invalid admin passcode.' });
+    }
+
+    const session = createAdminSession(ip);
+    return res.json({
+      token: session.token,
+      expiresAt: new Date(session.expiresAt).toISOString(),
+      mode: getEnvAdminPasscode() ? 'env-secret' : 'claimed-session',
+    });
+  });
+
+  app.post('/api/admin/auth/logout', (req, res) => {
+    const token = extractBearerToken(req);
+    if (token) {
+      adminSessions.delete(token);
+    }
+    return res.json({ loggedOut: true });
+  });
+
+  app.get('/api/admin/overview', requireAdminAuth, (_req, res) => {
+    const mem = process.memoryUsage();
+    const uptimeSec = Math.floor((Date.now() - SERVER_STARTED_AT) / 1000);
+    const allAiLatencies: number[] = [];
+    const endpointSummary = Array.from(endpointMetrics.values())
+      .map((m) => {
+        if (m.path.startsWith('/api/ai/')) {
+          allAiLatencies.push(...m.latencies);
+        }
+        return {
+          method: m.method,
+          path: m.path,
+          calls: m.calls,
+          errors: m.errors,
+          errorRatePct: m.calls > 0 ? Number(((m.errors / m.calls) * 100).toFixed(1)) : 0,
+          avgDurationMs: m.calls > 0 ? Math.round(m.totalDurationMs / m.calls) : 0,
+          p95DurationMs: percentile(m.latencies, 95),
+          maxDurationMs: m.maxDurationMs,
+          lastStatus: m.lastStatus,
+          lastCalledAt: m.lastCalledAt,
+        };
+      })
+      .sort((a, b) => b.calls - a.calls);
+
+    const routeBreakdown = Array.from(routeVisitCounts.entries())
+      .map(([route, visits]) => ({ route, visits }))
+      .sort((a, b) => b.visits - a.visits);
+
+    const snapshots = Array.from(workspaceSnapshots.values()).sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt)
+    );
+
+    const aggregateWorkspaces = snapshots.reduce(
+      (acc, s) => {
+        acc.sessions += 1;
+        acc.totalProfiles += s.profileCount;
+        acc.totalTasks += s.tasksTotal;
+        acc.completedTasks += s.tasksCompleted;
+        acc.totalProjects += s.projectsCount;
+        acc.totalInterviews += s.interviewsCount;
+        acc.totalReframes += s.reframeLogsCount;
+        acc.totalCompletedLessons += s.completedLessonsCount;
+        return acc;
+      },
+      {
+        sessions: 0,
+        totalProfiles: 0,
+        totalTasks: 0,
+        completedTasks: 0,
+        totalProjects: 0,
+        totalInterviews: 0,
+        totalReframes: 0,
+        totalCompletedLessons: 0,
+      }
+    );
+
+    return res.json({
+      generatedAt: new Date().toISOString(),
+      system: {
+        status: totalApiErrors > 0 && totalApiRequests > 0 && totalApiErrors / totalApiRequests > 0.25 ? 'degraded' : 'healthy',
+        uptimeSec,
+        startedAt: new Date(SERVER_STARTED_AT).toISOString(),
+        nodeVersion: process.version,
+        platform: `${os.platform()} ${os.arch()}`,
+        environment: process.env.NODE_ENV || 'development',
+        modelName: MODEL_NAME,
+        memory: {
+          rssMb: Number((mem.rss / 1024 / 1024).toFixed(1)),
+          heapUsedMb: Number((mem.heapUsed / 1024 / 1024).toFixed(1)),
+          heapTotalMb: Number((mem.heapTotal / 1024 / 1024).toFixed(1)),
+          systemFreeMb: Number((os.freemem() / 1024 / 1024).toFixed(0)),
+          systemTotalMb: Number((os.totalmem() / 1024 / 1024).toFixed(0)),
+        },
+        readiness: {
+          geminiApiKeyConfigured: Boolean(process.env.GEMINI_API_KEY),
+          adminPasscodeEnvConfigured: Boolean(getEnvAdminPasscode()),
+          appUrlConfigured: Boolean(process.env.APP_URL),
+          firebaseProjectConfigured: true,
+          ownerEmail: ADMIN_OWNER_EMAIL,
+        },
+      },
+      metrics: {
+        totalApiRequests,
+        totalApiErrors,
+        apiErrorRatePct:
+          totalApiRequests > 0 ? Number(((totalApiErrors / totalApiRequests) * 100).toFixed(1)) : 0,
+        totalAiRequests,
+        totalAiErrors,
+        aiErrorRatePct:
+          totalAiRequests > 0 ? Number(((totalAiErrors / totalAiRequests) * 100).toFixed(1)) : 0,
+        aiLatencyP50Ms: percentile(allAiLatencies, 50),
+        aiLatencyP95Ms: percentile(allAiLatencies, 95),
+        activeAdminSessions: adminSessions.size,
+        clientErrorCount: clientErrorLogs.length,
+      },
+      endpoints: endpointSummary,
+      recentRequests: requestLogs.slice(0, 120),
+      clientErrors: clientErrorLogs.slice(0, 60),
+      telemetryEvents: telemetryEvents.slice(0, 80),
+      routeBreakdown,
+      workspaceAggregates: aggregateWorkspaces,
+      workspaceSnapshots: snapshots.slice(0, 30),
+    });
+  });
+
+  app.post('/api/admin/logs/clear', requireAdminAuth, (req, res) => {
+    const scope = typeof req.body?.scope === 'string' ? req.body.scope : 'all';
+    if (scope === 'requests' || scope === 'all') {
+      requestLogs.length = 0;
+      endpointMetrics.clear();
+      totalApiRequests = 0;
+      totalApiErrors = 0;
+      totalAiRequests = 0;
+      totalAiErrors = 0;
+    }
+    if (scope === 'telemetry' || scope === 'all') {
+      telemetryEvents.length = 0;
+      clientErrorLogs.length = 0;
+      routeVisitCounts.clear();
+    }
+    return res.json({ cleared: true, scope, timestamp: new Date().toISOString() });
+  });
+
+  // Register Separate Admin Portal Auth, Live Feature/Plan Engine & AI Support Agent
+  registerPlatformControlRoutes(app, {
+    getAiClient,
+    generateWithRetry,
+    extractErrorDetails,
+    serverStartedAt: SERVER_STARTED_AT,
+  });
+
+  // 1. Generate complete custom workspace from onboarding wizard
+  app.post('/api/ai/generate-workspace', async (req, res) => {
+    try {
+      const {
+        workspaceName,
+        domain,
+        rawProblem,
+        background,
+        currentRole,
+        targetRole,
+        yearsExperience,
+        skills,
+        constraints,
+        targetDeadline,
+        coachTone,
+        prioritizationFramework,
+      } = req.body ?? {};
+
+      if (!rawProblem || typeof rawProblem !== 'string') {
+        return res.status(400).json({ error: 'Please provide your raw problem statement or goal.' });
+      }
+
+      const ai = getAiClient();
+
+      const prompt = `Create a complete, high-signal execution workspace for the user below.
+
+Workspace Name: ${workspaceName || 'Custom Workspace'}
+Domain: ${domain || 'custom'}
+Current Role / Experience: ${currentRole || 'Not specified'} (${yearsExperience || 'Not specified'})
+Target Role / Outcome: ${targetRole || 'Not specified'}
+Key Skills: ${Array.isArray(skills) ? skills.join(', ') : skills || 'Not specified'}
+Constraints (notice period, gap, budget, visa): ${constraints || background || 'Not specified'}
+Additional Background: ${background || 'Not specified'}
+Target Deadline: ${targetDeadline || '4 weeks'}
+Primary Prioritization Framework: ${frameworkPrompt(prioritizationFramework)}
+Custom Roadmap Focus: Tailor the Mind Map branches, Roadmap milestones, and Must-Know markers strictly to the user's Target Role and Key Skills.
+Raw Problem Statement / Goal:
+"""
+${rawProblem}
+"""
+
+Requirements:
+1. refinedProblemStatement: Rewrite their messy goal into a crisp 2-3 sentence strategic objective anchored to their background, constraints, and target deadline.
+2. blindSpots: Identify exactly 5 specific, realistic hidden blind spots tailored to their exact constraints (not generic advice). Each needs title, detail, and concrete mitigation.
+3. tasks: Create 9 concrete, immediately executable tasks spanning the full goal. Score every task realistically:
+   - impact (integer 1-10, where 10 = highest leverage)
+   - speed (integer 1-10, where 10 = fastest to execute)
+   - urgent (boolean)
+   - important (boolean)
+   - ruleTier ('big' | 'medium' | 'small' — include at least 1 'big', 3 'medium', and 5 'small')
+   - effort (short string like "45m", "2h", "1 day")
+   - phaseIndex (integer 0 to 3 mapping to roadmapPhases)
+   - category (short 1-2 word label)
+4. mindMap: Build a structured mind map tree around a concise rootLabel (3-5 words). Provide 4-5 main branches, each with label, brief notes, importance ('must-know' | 'recommended' | 'optional'), whyImportant (1 short sentence), and 3 concrete child nodes (label, notes, importance, whyImportant). Clearly separate critical 'must-know' foundations from 'recommended' and 'optional' topics.
+5. roadmapPhases: Create 3 or 4 chronological phases/weeks tailored to their target deadline ("${targetDeadline || '4 weeks'}"). Each phase has title, timeframe (e.g. "Week 1", "Days 1-7"), objective, and 3-5 concrete milestone checklist items with title, estimatedTime (e.g. "45m", "2h"), importance ('must-know' | 'recommended' | 'optional'), and whyImportant.
+6. tracker: Design an adaptive execution tracker table customized to their domain ("${domain || 'custom'}"):
+   - title: Clear tracker title (e.g. "Job Portals & Application Pipeline" for job seekers, "Milestone & Stack Tracker" for project builders)
+   - columns: 5 column definitions ({ key, label, type: 'text' | 'status' | 'metric' }). Include exactly ONE column with type 'status'. For career, include Portal (LinkedIn, Naukri, StepStone, Other), Role, Status, Next Step.
+   - rows: 5 realistic starter rows tailored to the user's goal. Each row has cells as an array of { key, value }.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction: `${coachTonePrompt(coachTone)} Return clean, domain-specific, practical output with zero fluff or filler placeholders.`,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                refinedProblemStatement: { type: Type.STRING },
+                blindSpots: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      detail: { type: Type.STRING },
+                      mitigation: { type: Type.STRING },
+                    },
+                    required: ['title', 'detail', 'mitigation'],
+                  },
+                },
+                tasks: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      impact: { type: Type.INTEGER },
+                      speed: { type: Type.INTEGER },
+                      urgent: { type: Type.BOOLEAN },
+                      important: { type: Type.BOOLEAN },
+                      ruleTier: { type: Type.STRING },
+                      effort: { type: Type.STRING },
+                      phaseIndex: { type: Type.INTEGER },
+                      category: { type: Type.STRING },
+                    },
+                    required: [
+                      'title',
+                      'description',
+                      'impact',
+                      'speed',
+                      'urgent',
+                      'important',
+                      'ruleTier',
+                      'effort',
+                      'phaseIndex',
+                      'category',
+                    ],
+                  },
+                },
+                mindMap: {
+                  type: Type.OBJECT,
+                  properties: {
+                    rootLabel: { type: Type.STRING },
+                    rootNotes: { type: Type.STRING },
+                    branches: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          label: { type: Type.STRING },
+                          notes: { type: Type.STRING },
+                          importance: { type: Type.STRING },
+                          whyImportant: { type: Type.STRING },
+                          children: {
+                            type: Type.ARRAY,
+                            items: {
+                              type: Type.OBJECT,
+                              properties: {
+                                label: { type: Type.STRING },
+                                notes: { type: Type.STRING },
+                                importance: { type: Type.STRING },
+                                whyImportant: { type: Type.STRING },
+                              },
+                              required: ['label', 'notes', 'importance', 'whyImportant'],
+                            },
+                          },
+                        },
+                        required: ['label', 'notes', 'importance', 'whyImportant', 'children'],
+                      },
+                    },
+                  },
+                  required: ['rootLabel', 'rootNotes', 'branches'],
+                },
+                roadmapPhases: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      timeframe: { type: Type.STRING },
+                      objective: { type: Type.STRING },
+                      milestones: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            title: { type: Type.STRING },
+                            estimatedTime: { type: Type.STRING },
+                            importance: { type: Type.STRING },
+                            whyImportant: { type: Type.STRING },
+                          },
+                          required: ['title', 'estimatedTime', 'importance', 'whyImportant'],
+                        },
+                      },
+                    },
+                    required: ['title', 'timeframe', 'objective', 'milestones'],
+                  },
+                },
+                tracker: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    columns: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          key: { type: Type.STRING },
+                          label: { type: Type.STRING },
+                          type: { type: Type.STRING },
+                        },
+                        required: ['key', 'label', 'type'],
+                      },
+                    },
+                    rows: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          cells: {
+                            type: Type.ARRAY,
+                            items: {
+                              type: Type.OBJECT,
+                              properties: {
+                                key: { type: Type.STRING },
+                                value: { type: Type.STRING },
+                              },
+                              required: ['key', 'value'],
+                            },
+                          },
+                        },
+                        required: ['cells'],
+                      },
+                    },
+                  },
+                  required: ['title', 'columns', 'rows'],
+                },
+              },
+              required: [
+                'refinedProblemStatement',
+                'blindSpots',
+                'tasks',
+                'mindMap',
+                'roadmapPhases',
+                'tracker',
+              ],
+            },
+          },
+        })
+      );
+
+      const text = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(text);
+      return res.json(parsed);
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 2. Reframe messy brain dump thoughts into clarity, blind spots, and scored tasks (Impact 1-10, Speed 1-10)
+  app.post('/api/ai/reframe-braindump', async (req, res) => {
+    try {
+      const { rawText, thoughtMode, profileContext } = req.body ?? {};
+      if (!rawText || typeof rawText !== 'string' || !rawText.trim()) {
+        return res.status(400).json({ error: 'Please paste some thoughts to reframe.' });
+      }
+
+      const ai = getAiClient();
+      const tone = profileContext?.coachTone || 'strategist';
+      const framework = profileContext?.prioritizationFramework || 'impact-speed';
+      const activeMode = typeof thoughtMode === 'string' ? thoughtMode : 'unblock';
+
+      const prompt = `Analyze the user's messy brain dump below in the context of their active workspace.
+
+Active Workspace Context:
+- Workspace: ${profileContext?.name || 'Workspace'}
+- Domain: ${profileContext?.domain || 'custom'}
+- Background & Constraints: ${profileContext?.background || 'Not specified'}
+- Target Deadline: ${profileContext?.targetDeadline || 'Not specified'}
+- Current Problem Statement: ${profileContext?.refinedProblemStatement || 'Not specified'}
+- Active Prioritization Framework: ${frameworkPrompt(framework)}
+- ${thoughtModePrompt(activeMode)}
+
+Messy Brain Dump:
+"""
+${rawText}
+"""
+
+Deliver:
+1. reframedSummary: A crisp 2-3 sentence Problem Statement turning their messy thoughts into an actionable framing aligned with the active framing lens.
+2. coachingNote: A 2-3 sentence direct coaching perspective written distinctly in your assigned persona.
+3. blindSpots: 3-4 sharp blind spots or things they missed (title, detail, mitigation).
+4. suggestedTasks: 4 concrete, scored tasks extracted from these thoughts with impact (integer 1-10), speed (integer 1-10), urgent (boolean), important (boolean), ruleTier ('big' | 'medium' | 'small'), effort (short string), category (1-2 words), and description.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction: `${coachTonePrompt(tone)} Be crisp, grounded in the user's specific constraints, and avoid generic platitudes.`,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                reframedSummary: { type: Type.STRING },
+                coachingNote: { type: Type.STRING },
+                blindSpots: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      detail: { type: Type.STRING },
+                      mitigation: { type: Type.STRING },
+                    },
+                    required: ['title', 'detail', 'mitigation'],
+                  },
+                },
+                suggestedTasks: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      impact: { type: Type.INTEGER },
+                      speed: { type: Type.INTEGER },
+                      urgent: { type: Type.BOOLEAN },
+                      important: { type: Type.BOOLEAN },
+                      ruleTier: { type: Type.STRING },
+                      effort: { type: Type.STRING },
+                      category: { type: Type.STRING },
+                    },
+                    required: [
+                      'title',
+                      'description',
+                      'impact',
+                      'speed',
+                      'urgent',
+                      'important',
+                      'ruleTier',
+                      'effort',
+                      'category',
+                    ],
+                  },
+                },
+              },
+              required: ['reframedSummary', 'coachingNote', 'blindSpots', 'suggestedTasks'],
+            },
+          },
+        })
+      );
+
+      const text = (response.text ?? '{}').trim();
+      return res.json(JSON.parse(text));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 3. Expand a Mind Map node with AI using the user's chosen AI Coach tone
+  app.post('/api/ai/expand-node', async (req, res) => {
+    try {
+      const { nodeLabel, nodeNotes, ancestorPath, existingChildren, profileContext } = req.body ?? {};
+      if (!nodeLabel || typeof nodeLabel !== 'string') {
+        return res.status(400).json({ error: 'A selected node label is required.' });
+      }
+
+      const ai = getAiClient();
+      const tone = profileContext?.coachTone || 'strategist';
+
+      const prompt = `Expand the selected mind map node into 3 or 4 sharp, non-overlapping child nodes.
+
+Workspace Context:
+- Workspace: ${profileContext?.name || 'Workspace'}
+- Domain: ${profileContext?.domain || 'custom'}
+- Background: ${profileContext?.background || 'Not specified'}
+- Target Deadline: ${profileContext?.targetDeadline || 'Not specified'}
+- Objective: ${profileContext?.refinedProblemStatement || 'Not specified'}
+
+Node Path from Root: ${(ancestorPath || []).join(' > ')}
+Selected Node: "${nodeLabel}"
+Node Notes: ${nodeNotes || 'None'}
+Existing Children (do NOT duplicate): ${(existingChildren || []).join(', ') || 'None'}
+
+Return 3 to 4 actionable child nodes, each with a concise label (3-6 words) and a practical 1-2 sentence note reflecting your assigned AI Coach tone.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction: `${coachTonePrompt(tone)} Keep mind map node labels punchy and scannable (under 6 words) and notes highly actionable.`,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                coachInsight: { type: Type.STRING },
+                children: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      label: { type: Type.STRING },
+                      notes: { type: Type.STRING },
+                    },
+                    required: ['label', 'notes'],
+                  },
+                },
+              },
+              required: ['coachInsight', 'children'],
+            },
+          },
+        })
+      );
+
+      const text = (response.text ?? '{}').trim();
+      return res.json(JSON.parse(text));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 4. Tab 6.1: Global Role-Specific ATS Keyword Matrix
+  app.post('/api/ai/ats-keywords', async (req, res) => {
+    try {
+      const { targetRole, targetRegion, proStrictness, profileContext } = req.body ?? {};
+      if (!targetRole || typeof targetRole !== 'string') {
+        return res.status(400).json({ error: 'Please specify a Target Job Role.' });
+      }
+
+      const ai = getAiClient();
+      const prompt = `Generate a comprehensive, region-accurate Global ATS Keyword Matrix recognized by major ATS parsers (Workday, Greenhouse, Lever, Naukri Resdex, StepStone, LinkedIn Recruiter) for:
+
+Target Role: ${targetRole}
+Target Region & Portals: ${targetRegion || 'India - Naukri/LinkedIn'}
+Candidate Context: ${profileContext?.currentRole || ''} | ${profileContext?.yearsExperience || ''} | Constraints: ${profileContext?.constraints || ''}
+Strictness Mode: ${proStrictness ? 'Pro Deep-Dive (include niche parser synonyms & exact technical tokens)' : 'Standard High-Signal'}
+
+Return 4 categories with 8-10 high-signal keywords each (every keyword has term, priority: 'high' | 'medium', and brief context why ATS/recruiters search for it):
+1. coreTechnical: Core Technical & Tools
+2. architectureFrameworks: Architecture, Frameworks & Methodologies
+3. businessImpact: Business Impact & Leadership Action Verbs
+4. complianceRegional: Certifications & Regional Compliance (e.g. GDPR, ISO 27001, Immediate Joiner, EU Blue Card, Notice Period Buyout, etc. tailored to ${targetRegion})
+Also provide regionTips: 3 concise ATS parsing tips specific to ${targetRegion}.`;
+
+      const keywordSchema = {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            term: { type: Type.STRING },
+            priority: { type: Type.STRING },
+            why: { type: Type.STRING },
+          },
+          required: ['term', 'priority', 'why'],
+        },
+      };
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a global technical recruiting systems architect specializing in ATS parsing rules across India, EU/DACH, US/UK, and MENA hiring markets. Provide exact, realistic terms—never fluff.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                role: { type: Type.STRING },
+                region: { type: Type.STRING },
+                coreTechnical: keywordSchema,
+                architectureFrameworks: keywordSchema,
+                businessImpact: keywordSchema,
+                complianceRegional: keywordSchema,
+                regionTips: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: [
+                'role',
+                'region',
+                'coreTechnical',
+                'architectureFrameworks',
+                'businessImpact',
+                'complianceRegional',
+                'regionTips',
+              ],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 5. Tab 6.1b: Generate Natural Resume Bullets Weaving In Missing ATS Keywords
+  app.post('/api/ai/ats-gap-bullets', async (req, res) => {
+    try {
+      const { resumeText, missingKeywords, targetRole, targetRegion, profileContext } = req.body ?? {};
+      if (!Array.isArray(missingKeywords) || missingKeywords.length === 0) {
+        return res.status(400).json({ error: 'No missing keywords provided.' });
+      }
+
+      const ai = getAiClient();
+      const prompt = `A candidate targeting "${targetRole || 'Senior Engineer'}" (${targetRegion || 'Global'}) scanned their resume and is missing these high-priority ATS keywords:
+Missing Keywords: ${missingKeywords.slice(0, 15).join(', ')}
+
+Candidate Profile:
+- Current Role: ${profileContext?.currentRole || 'Software Engineer'} (${profileContext?.yearsExperience || ''})
+- Background: ${profileContext?.background || ''}
+- Skills: ${(profileContext?.skills || []).join(', ')}
+
+Resume Excerpt:
+"""
+${String(resumeText || '').slice(0, 3000)}
+"""
+
+Generate 5 natural, credible, non-stuffed resume bullet points (with quantified impact placeholders like [X%] only where not already in resume) that authentically integrate the missing keywords. Also include a 2-sentence improved professional summary weaving in the top missing skills.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a senior executive resume writer. Never keyword-stuff or fabricate fake employers. Write crisp, verifiable, impact-first resume bullets that pass both ATS parsers and staff engineers.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                improvedSummary: { type: Type.STRING },
+                bullets: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      text: { type: Type.STRING },
+                      keywordsCovered: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    },
+                    required: ['text', 'keywordsCovered'],
+                  },
+                },
+              },
+              required: ['improvedSummary', 'bullets'],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 6. Tab 6.2: ATS Resume Summary, Quantified Bullets, Cover Letter & Recruiter Outreach Generator
+  app.post('/api/ai/outreach-kit', async (req, res) => {
+    try {
+      const { jobDescription, audience, targetCompany, profileContext } = req.body ?? {};
+      if (!jobDescription || typeof jobDescription !== 'string' || !jobDescription.trim()) {
+        return res.status(400).json({ error: 'Please paste a Job Description first.' });
+      }
+
+      const ai = getAiClient();
+      const audienceInstructions: Record<string, string> = {
+        'recruiter-dm': 'Recruiter InMail / DM (concise 80-120 words, clear role fit, immediate joiner or visa framing, single CTA)',
+        'linkedin-note': 'LinkedIn Connection Note — MUST be strictly under 290 characters total (hard LinkedIn 300-character limit)',
+        'cold-email': 'Cold Email to Hiring Manager (crisp subject line + 3 short paragraphs highlighting a concrete proof point and 15-min chat ask)',
+        'follow-up': 'Polite, high-signal Follow-Up Message (re-stating value and referencing a specific project or skill from the JD)',
+      };
+
+      const prompt = `Create a tailored application & outreach kit for the Job Description below.
+
+Target Company: ${targetCompany || 'Hiring Team'}
+Outreach Format: ${audienceInstructions[audience] || audienceInstructions['recruiter-dm']}
+
+Candidate Profile:
+- Name / Workspace: ${profileContext?.name || ''}
+- Current Role & Experience: ${profileContext?.currentRole || ''} (${profileContext?.yearsExperience || ''})
+- Target Role: ${profileContext?.targetRole || ''}
+- Skills: ${(profileContext?.skills || []).join(', ')}
+- Constraints & Situation (frame tactfully and confidently, never defensively): ${profileContext?.constraints || profileContext?.background || ''}
+
+Job Description:
+"""
+${jobDescription.slice(0, 5000)}
+"""
+
+Generate:
+1. resumeSummary: 3-line ATS-aligned summary tailored to this exact JD.
+2. quantifiedBullets: 5 strong, quantified resume bullets matching the JD's top priorities.
+3. coverLetter: Concise, persuasive cover letter (220-300 words) that bridges their experience to the role and tactfully frames any career gap, immediate availability, or visa sponsorship if mentioned in constraints.
+4. outreachSubject: Subject line (for email/InMail; short label for DM/note).
+5. outreachMessage: Ready-to-send outreach message strictly adhering to the selected Outreach Format (${audience === 'linkedin-note' ? 'STRICTLY UNDER 290 CHARACTERS' : 'concise and human'}).`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction: `${coachTonePrompt(profileContext?.coachTone || 'strategist')} Write like a confident senior engineer—never sycophantic, never defensive about career gaps or relocation.`,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                resumeSummary: { type: Type.STRING },
+                quantifiedBullets: { type: Type.ARRAY, items: { type: Type.STRING } },
+                coverLetter: { type: Type.STRING },
+                outreachSubject: { type: Type.STRING },
+                outreachMessage: { type: Type.STRING },
+              },
+              required: [
+                'resumeSummary',
+                'quantifiedBullets',
+                'coverLetter',
+                'outreachSubject',
+                'outreachMessage',
+              ],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 7. Tab 6.3: GitHub / GitLab Repo & Project Upgrade Kit
+  app.post('/api/ai/repo-kit', async (req, res) => {
+    try {
+      const { projectName, projectSummary, techStack, includeCiDocker, profileContext } = req.body ?? {};
+      if (!projectName || typeof projectName !== 'string') {
+        return res.status(400).json({ error: 'Please enter a project name or idea.' });
+      }
+
+      const ai = getAiClient();
+      const prompt = `Generate a production-ready GitHub / GitLab Repo & Project Upgrade Kit for:
+
+Project Name: ${projectName}
+Project Description / Goal: ${projectSummary || profileContext?.refinedProblemStatement || ''}
+Preferred Tech Stack: ${techStack || (profileContext?.skills || []).slice(0, 6).join(', ') || 'Python, FastAPI, TypeScript, React'}
+Include CI/CD + Docker Pro Config: ${includeCiDocker ? 'Yes' : 'No'}
+Builder Profile: ${profileContext?.currentRole || 'Software Engineer'} (${profileContext?.yearsExperience || ''})
+
+Provide:
+1. folderStructure: Clean ASCII directory tree showing modular architecture.
+2. readmeMarkdown: Complete, polished README.md including project overview, ASCII architecture flow diagram, tech stack badges (shields.io markdown), quickstart setup commands, and evaluation/impact metrics section.
+3. starterFiles: 3 realistic, runnable starter code files ({ filename, language, content }) — e.g. main app/agent entry point, config/schema file, and test/Dockerfile/workflow file.
+4. gitCommands: Array of exact copy-paste git CLI commands with short explanation ({ command, note }) covering git init, branch main, add, commit, remote add, and push.
+5. deployGuides: Array of 3 free deployment guides for GitHub Pages, Cloudflare Pages, and Vercel ({ platform, steps: string[] }).
+6. upgradeRoadmapV2: 5 concrete v2.0 modernization upgrades ({ title, impact, detail }) to elevate this repo from MVP to senior portfolio standard.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a Principal Software Architect helping engineers ship clean, recruiter-ready open-source portfolio repositories with zero boilerplate bloat.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                folderStructure: { type: Type.STRING },
+                readmeMarkdown: { type: Type.STRING },
+                starterFiles: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      filename: { type: Type.STRING },
+                      language: { type: Type.STRING },
+                      content: { type: Type.STRING },
+                    },
+                    required: ['filename', 'language', 'content'],
+                  },
+                },
+                gitCommands: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      command: { type: Type.STRING },
+                      note: { type: Type.STRING },
+                    },
+                    required: ['command', 'note'],
+                  },
+                },
+                deployGuides: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      platform: { type: Type.STRING },
+                      steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    },
+                    required: ['platform', 'steps'],
+                  },
+                },
+                upgradeRoadmapV2: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      impact: { type: Type.STRING },
+                      detail: { type: Type.STRING },
+                    },
+                    required: ['title', 'impact', 'detail'],
+                  },
+                },
+              },
+              required: [
+                'folderStructure',
+                'readmeMarkdown',
+                'starterFiles',
+                'gitCommands',
+                'deployGuides',
+                'upgradeRoadmapV2',
+              ],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 8. Tab 6.4: One-Click Portfolio Case Studies Generator
+  app.post('/api/ai/portfolio-builder', async (req, res) => {
+    try {
+      const { displayName, headline, contactEmail, githubUrl, linkedinUrl, profileContext } = req.body ?? {};
+      const ai = getAiClient();
+
+      const prompt = `Transform this user's workspace, background, roadmap, and projects into a compelling personal portfolio specification with 3 structured engineering/product case studies.
+
+Candidate Name: ${displayName || 'Portfolio Owner'}
+Current Role & Experience: ${profileContext?.currentRole || 'Software Engineer'} (${profileContext?.yearsExperience || ''})
+Target Role: ${profileContext?.targetRole || ''}
+Headline Hint: ${headline || ''}
+Skills: ${(profileContext?.skills || []).join(', ')}
+Workspace Objective: ${profileContext?.refinedProblemStatement || ''}
+Roadmap Phases & Milestones: ${JSON.stringify(profileContext?.roadmapPhases || []).slice(0, 2000)}
+Top Tasks / Projects: ${JSON.stringify((profileContext?.tasks || []).slice(0, 8).map((t: { title: string; description: string }) => ({ title: t.title, description: t.description })))}
+
+Generate:
+1. heroHeadline: Sharp 1-line positioning headline.
+2. aboutBio: Crisp 3-sentence bio highlighting domain depth and execution speed.
+3. coreSkills: 8-12 concise skills.
+4. caseStudies: 3 distinct, concrete case studies following Problem -> Solution -> Architecture -> Business Impact ({ title, role, stack: string[], problem, solution, architecture, impactMetrics }).`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You craft crisp, technical portfolio case studies for senior engineers and builders. Be specific, architectural, and outcome-oriented.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                heroHeadline: { type: Type.STRING },
+                aboutBio: { type: Type.STRING },
+                coreSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+                caseStudies: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      role: { type: Type.STRING },
+                      stack: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      problem: { type: Type.STRING },
+                      solution: { type: Type.STRING },
+                      architecture: { type: Type.STRING },
+                      impactMetrics: { type: Type.STRING },
+                    },
+                    required: [
+                      'title',
+                      'role',
+                      'stack',
+                      'problem',
+                      'solution',
+                      'architecture',
+                      'impactMetrics',
+                    ],
+                  },
+                },
+              },
+              required: ['heroHeadline', 'aboutBio', 'coreSkills', 'caseStudies'],
+            },
+          },
+        })
+      );
+
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      return res.json({
+        ...parsed,
+        displayName: displayName || 'Portfolio Owner',
+        contactEmail: contactEmail || '',
+        githubUrl: githubUrl || '',
+        linkedinUrl: linkedinUrl || '',
+      });
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 9. Tab 7.1: Adaptive 6-Question AI Mock Interviewer Step
+  app.post('/api/ai/interview-step', async (req, res) => {
+    try {
+      const { track, difficulty, history, questionNumber, totalQuestions, profileContext } = req.body ?? {};
+      const ai = getAiClient();
+      const qNum = Number(questionNumber) || 1;
+      const total = Number(totalQuestions) || 6;
+
+      const trackLabels: Record<string, string> = {
+        recruiter: 'Recruiter & Career Gap Screen (motivation, career transition, gap explanation, immediate availability, visa/relocation, compensation alignment)',
+        technical: 'Technical Scenario Deep-Dive (architecture, debugging, system design, reliability, hands-on tools & trade-offs)',
+        behavioral: 'Behavioral & Leadership Panel (conflict resolution, ambiguity, cross-functional ownership, mentoring, failure recovery)',
+        mixed: 'Full Mixed Loop (combining recruiter positioning, technical architecture deep-dive, and senior behavioral scenarios)',
+      };
+
+      const diffPrompt =
+        difficulty === 'senior'
+          ? 'Senior / Bar-Raiser interviewer: demanding, expects crisp architectural trade-offs, quantified metrics, and zero hand-waving. Probe vagueness directly.'
+          : 'Beginner / Warm-Up interviewer: supportive, structured, encourages clarity and helps the candidate practice articulating metrics without intimidation.';
+
+      const transcript = Array.isArray(history)
+        ? history
+            .map(
+              (h: { question: string; answer: string }, i: number) =>
+                `Q${i + 1}: ${h.question}\nCandidate Answer: ${h.answer}`
+            )
+            .join('\n\n')
+        : '';
+
+      const prompt =
+        qNum === 1
+          ? `Start Question 1 of ${total} for this mock interview.
+
+Interview Track: ${trackLabels[track] || trackLabels.mixed}
+Difficulty: ${diffPrompt}
+Candidate Context:
+- Current Role: ${profileContext?.currentRole || 'Software Engineer'} (${profileContext?.yearsExperience || ''})
+- Target Role: ${profileContext?.targetRole || 'Senior AI / Software Engineer'}
+- Skills: ${(profileContext?.skills || []).join(', ')}
+- Constraints / Background: ${profileContext?.constraints || profileContext?.background || ''}
+
+Return:
+- interviewerReaction: Warm, realistic 1-2 sentence opening welcoming the candidate.
+- isFollowUp: false
+- depthCheckNote: ""
+- nextQuestion: A crisp, realistic Question 1 tailored specifically to their background and the chosen track.
+- focusTip: A brief 1-sentence coaching hint on what a strong answer includes.`
+          : `Evaluate the candidate's latest answer and generate Question ${qNum} of ${total}.
+
+Interview Track: ${trackLabels[track] || trackLabels.mixed}
+Difficulty: ${diffPrompt}
+Candidate Context:
+- Current Role: ${profileContext?.currentRole || 'Software Engineer'} (${profileContext?.yearsExperience || ''})
+- Target Role: ${profileContext?.targetRole || 'Senior AI / Software Engineer'}
+- Skills: ${(profileContext?.skills || []).join(', ')}
+- Constraints / Background: ${profileContext?.constraints || profileContext?.background || ''}
+
+Transcript So Far:
+${transcript}
+
+Instructions:
+1. Check if the latest answer lacks depth, specific technical detail, or quantified metrics (or sounds defensive about a career gap).
+2. If the latest answer is noticeably vague or missing numbers, set isFollowUp=true and ask a sharp, realistic follow-up probing question on the same topic; otherwise set isFollowUp=false and move to the next distinct topic for Question ${qNum} of ${total}.
+3. interviewerReaction: Realistic 1-2 sentence spoken response acknowledging their answer before asking the next question.
+4. depthCheckNote: Short 1-line private note explaining whether metrics/depth were strong or needed probing.
+5. nextQuestion: The exact next question to ask.
+6. focusTip: Brief 1-sentence hint on what makes this answer stand out.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are an experienced, realistic hiring manager conducting a live structured interview. Ask one focused question at a time—never stack 3 questions in one turn.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                interviewerReaction: { type: Type.STRING },
+                isFollowUp: { type: Type.BOOLEAN },
+                depthCheckNote: { type: Type.STRING },
+                nextQuestion: { type: Type.STRING },
+                focusTip: { type: Type.STRING },
+              },
+              required: [
+                'interviewerReaction',
+                'isFollowUp',
+                'depthCheckNote',
+                'nextQuestion',
+                'focusTip',
+              ],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 10. Tab 7.2: Post-Interview Readiness Report & STAR Story Transformer
+  app.post('/api/ai/interview-report', async (req, res) => {
+    try {
+      const { track, difficulty, history, profileContext } = req.body ?? {};
+      if (!Array.isArray(history) || history.length === 0) {
+        return res.status(400).json({ error: 'Interview transcript is required to generate a report.' });
+      }
+
+      const ai = getAiClient();
+      const transcript = history
+        .map(
+          (h: { question: string; answer: string }, i: number) =>
+            `Q${i + 1}: ${h.question}\nCandidate Answer: ${h.answer}`
+        )
+        .join('\n\n');
+
+      const prompt = `Generate a thorough Post-Interview Hire Readiness Report & STAR/CAR Story Transformation for the session below.
+
+Track: ${track}
+Difficulty: ${difficulty}
+Candidate Context:
+- Current Role: ${profileContext?.currentRole || 'Software Engineer'} (${profileContext?.yearsExperience || ''})
+- Target Role: ${profileContext?.targetRole || 'Senior Engineer'}
+- Skills: ${(profileContext?.skills || []).join(', ')}
+- Constraints / Background: ${profileContext?.constraints || profileContext?.background || ''}
+
+Full Interview Q&A Transcript:
+${transcript}
+
+Deliver:
+1. readinessScore: Honest integer from 0 to 100 reflecting actual answer quality, metrics, clarity, and senior ownership.
+2. committeeVerdict: Short realistic hiring committee verdict (e.g. "Strong Hire", "Hire", "Lean Hire — Needs Stronger Metrics", "No Hire Yet — Calibration Needed").
+3. executiveSummary: 2-3 sentence overall debrief.
+4. strengths: 3-4 concrete strengths observed in their answers.
+5. blindSpotsCritique: 3-4 specific communication blind spots (explicitly flagging vague explanations, missing metrics, rambling structure, or defensive career-gap framing where applicable).
+6. starRewrites: For EVERY question in the transcript (matching exact order), rewrite the candidate's answer into a persuasive, authentic STAR story grounded in their real experience:
+   - question: original question
+   - originalAnswer: candidate's original answer
+   - critique: 1-2 sentence diagnostic of what weakened the original answer
+   - situation: concise Situation
+   - task: concise Task / ownership
+   - action: concrete technical/strategic Action
+   - result: Quantified Result (use realistic bracketed metric prompts like "[e.g., 42% faster]" only if candidate omitted numbers)
+   - polishedScript: Natural, confident 3-4 sentence spoken script they can practice aloud.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a Principal Hiring Committee Bar-Raiser and executive interview coach. Give candid, constructive, actionable feedback and transform rough answers into compelling, authentic STAR stories.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                readinessScore: { type: Type.INTEGER },
+                committeeVerdict: { type: Type.STRING },
+                executiveSummary: { type: Type.STRING },
+                strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+                blindSpotsCritique: { type: Type.ARRAY, items: { type: Type.STRING } },
+                starRewrites: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      question: { type: Type.STRING },
+                      originalAnswer: { type: Type.STRING },
+                      critique: { type: Type.STRING },
+                      situation: { type: Type.STRING },
+                      task: { type: Type.STRING },
+                      action: { type: Type.STRING },
+                      result: { type: Type.STRING },
+                      polishedScript: { type: Type.STRING },
+                    },
+                    required: [
+                      'question',
+                      'originalAnswer',
+                      'critique',
+                      'situation',
+                      'task',
+                      'action',
+                      'result',
+                      'polishedScript',
+                    ],
+                  },
+                },
+              },
+              required: [
+                'readinessScore',
+                'committeeVerdict',
+                'executiveSummary',
+                'strengths',
+                'blindSpotsCritique',
+                'starRewrites',
+              ],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 11. Tab 8: Personalized Mindset, Grounded Affirmations & 2-Minute Guided Visualization
+  app.post('/api/ai/mindset-session', async (req, res) => {
+    try {
+      const { milestoneFocus, profileContext } = req.body ?? {};
+      const ai = getAiClient();
+
+      const prompt = `Create a deeply grounded, calm, zero-cliche mindset and visualization session tailored to this person's real profile and upcoming milestone.
+
+User Profile:
+- Workspace: ${profileContext?.name || 'Execution Sprint'}
+- Domain: ${profileContext?.domain || 'career'}
+- Current Role & Experience: ${profileContext?.currentRole || 'Professional'} (${profileContext?.yearsExperience || 'experienced'})
+- Target Role / Goal: ${profileContext?.targetRole || profileContext?.name || 'Next Milestone'}
+- Core Strengths & Skills: ${(profileContext?.skills || []).join(', ') || 'Problem solving and delivery'}
+- Real Constraints / Pressures (honor gently and frame as strength, never ignore): ${profileContext?.constraints || profileContext?.background || 'Time and execution pressure'}
+- Target Deadline: ${profileContext?.targetDeadline || 'Upcoming weeks'}
+- Specific Next Milestone Focus: ${milestoneFocus || 'Walking into the next high-stakes interview or milestone review with calm clarity'}
+
+Generate:
+1. affirmations: Exactly 5 grounded, first-person ("I ...") confidence affirmations ({ text, category }). Anchor them in their real years of experience, resilience through gaps or pivots, and steady clarity under pressure. Keep each 1-2 calm sentences—realistic, respectful, and believable (never cheesy or overhyped).
+2. visualizationTitle: A calm, inspiring 4-7 word title for the guided visualization.
+3. visualizationScript: A 2-minute spoken-word Guided Visualization Script (220-270 words) written for calm voice narration. Use gentle pacing, breath anchors, sensory grounding, and vivid mental rehearsal of their specific milestone (e.g., speaking steadily in an interview, clearly bridging their past work to the new role, handling tough questions with composure, and closing with an offer or shipped milestone). Use clean paragraphs and natural sentence pauses so browser text-to-speech reads it smoothly.
+4. calmResetScript: A focused 60-second Pre-Interview Calm Reset spoken script (85-110 words) combining 3 slow breath cues with 2 concrete confidence anchors tailored to their experience.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a grounded executive performance psychologist and mindfulness coach. Your language is warm, serene, evidence-based, and realistic—honoring real experience and calming performance anxiety without empty hype.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                affirmations: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      text: { type: Type.STRING },
+                      category: { type: Type.STRING },
+                    },
+                    required: ['text', 'category'],
+                  },
+                },
+                visualizationTitle: { type: Type.STRING },
+                visualizationScript: { type: Type.STRING },
+                calmResetScript: { type: Type.STRING },
+              },
+              required: [
+                'affirmations',
+                'visualizationTitle',
+                'visualizationScript',
+                'calmResetScript',
+              ],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 12. Custom Role & Skills Roadmap Generator (Builds bespoke Mind Map & Phased Roadmap with Must-Know markers)
+  app.post('/api/ai/custom-role-roadmap', async (req, res) => {
+    try {
+      const {
+        targetRole,
+        currentSkills,
+        targetSkills,
+        experienceLevel,
+        timeline,
+        focusNote,
+        profileContext,
+      } = req.body ?? {};
+
+      const roleClean = typeof targetRole === 'string' ? targetRole.trim() : '';
+      if (!roleClean) {
+        return res.status(400).json({ error: 'Please enter a target role to generate your custom roadmap.' });
+      }
+
+      const currentSkillsArr: string[] = Array.isArray(currentSkills)
+        ? currentSkills.map((s) => String(s).trim()).filter(Boolean).slice(0, 25)
+        : [];
+      const targetSkillsArr: string[] = Array.isArray(targetSkills)
+        ? targetSkills.map((s) => String(s).trim()).filter(Boolean).slice(0, 25)
+        : [];
+
+      const effectiveTimeline =
+        (typeof timeline === 'string' && timeline.trim()) ||
+        profileContext?.targetDeadline ||
+        '4 weeks';
+      const effectiveLevel =
+        typeof experienceLevel === 'string' && experienceLevel.trim()
+          ? experienceLevel.trim()
+          : 'mid-to-senior';
+
+      const ai = getAiClient();
+
+      const prompt = `Build a deeply personalized, production-grade Mind Map and Phased Execution Roadmap tailored strictly to this user's Target Role and Skill Gap Profile.
+
+Target Role: ${roleClean}
+Target Experience Level: ${effectiveLevel}
+Execution Timeline: ${effectiveTimeline}
+Existing / Transferable Skills (leverage and bridge from these—do not waste time re-teaching basics they already know): ${currentSkillsArr.join(', ') || (profileContext?.skills || []).join(', ') || 'General software fundamentals'}
+Target Skills to Master (prioritize these prominently in branches and milestones): ${targetSkillsArr.join(', ') || 'Core production stack for ' + roleClean}
+
+Additional User Workspace Context:
+- Current Role & Experience: ${profileContext?.currentRole || 'Professional'} (${profileContext?.yearsExperience || 'Not specified'})
+- Constraints: ${profileContext?.constraints || profileContext?.background || 'Not specified'}
+- Specific Focus Request: ${focusNote || 'Bridge existing skills into the target role cleanly, spotlighting non-negotiable Must-Know essentials separately.'}
+
+CRITICAL IMPORTANCE CLASSIFICATION:
+Classify EVERY branch, child node, and roadmap milestone with:
+- importance:
+  - "must-know": Non-negotiable core fundamentals & high-frequency interview/production requirements for ${roleClean} (roughly 35-45% of items — highlighted in a dedicated Must-Know Essentials view)
+  - "recommended": Strong supporting skills and real-world architecture tools (roughly 35-45% of items)
+  - "optional": Nice-to-have deep dives, niche alternatives, or later-stage specializations (roughly 15-20% of items)
+- whyImportant: 1 crisp sentence explaining WHY this topic matters for ${roleClean} or when it can safely be deferred.
+
+Return:
+1. blueprintSummary: 2-3 sentence strategic summary explaining how this custom roadmap bridges their existing skills into ${roleClean} within ${effectiveTimeline}.
+2. mindMap:
+   - rootLabel: Concise title (e.g. "${roleClean} Roadmap")
+   - rootNotes: Scope summary tailored to their skills and timeline
+   - branches: 5 to 6 major core pillars tailored to ${roleClean} and their target skills, each with label, detailed notes, importance, whyImportant, and 3 to 4 concrete child sub-topics (each with label, detailed notes, importance, whyImportant).
+3. roadmapPhases: 4 chronological execution phases fitted to "${effectiveTimeline}", each with title, timeframe, objective, and 4 to 5 specific milestones (title, estimatedTime, importance, whyImportant). Every phase must clearly identify its "must-know" milestones.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction: `${coachTonePrompt(profileContext?.coachTone || 'strategist')} You are a Principal Career & Curriculum Architect building bespoke role-and-skill-based mind maps and execution roadmaps. Never reference third-party roadmap websites; synthesize directly from real-world production expectations and the user's skill profile.`,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                blueprintSummary: { type: Type.STRING },
+                mindMap: {
+                  type: Type.OBJECT,
+                  properties: {
+                    rootLabel: { type: Type.STRING },
+                    rootNotes: { type: Type.STRING },
+                    branches: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          label: { type: Type.STRING },
+                          notes: { type: Type.STRING },
+                          importance: { type: Type.STRING },
+                          whyImportant: { type: Type.STRING },
+                          children: {
+                            type: Type.ARRAY,
+                            items: {
+                              type: Type.OBJECT,
+                              properties: {
+                                label: { type: Type.STRING },
+                                notes: { type: Type.STRING },
+                                importance: { type: Type.STRING },
+                                whyImportant: { type: Type.STRING },
+                              },
+                              required: ['label', 'notes', 'importance', 'whyImportant'],
+                            },
+                          },
+                        },
+                        required: ['label', 'notes', 'importance', 'whyImportant', 'children'],
+                      },
+                    },
+                  },
+                  required: ['rootLabel', 'rootNotes', 'branches'],
+                },
+                roadmapPhases: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      timeframe: { type: Type.STRING },
+                      objective: { type: Type.STRING },
+                      milestones: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            title: { type: Type.STRING },
+                            estimatedTime: { type: Type.STRING },
+                            importance: { type: Type.STRING },
+                            whyImportant: { type: Type.STRING },
+                          },
+                          required: ['title', 'estimatedTime', 'importance', 'whyImportant'],
+                        },
+                      },
+                    },
+                    required: ['title', 'timeframe', 'objective', 'milestones'],
+                  },
+                },
+              },
+              required: ['blueprintSummary', 'mindMap', 'roadmapPhases'],
+            },
+          },
+        })
+      );
+
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      return res.json({
+        ...parsed,
+        meta: {
+          targetRole: roleClean,
+          experienceLevel: effectiveLevel,
+          timeline: effectiveTimeline,
+          skillsUsed: Array.from(new Set([...currentSkillsArr, ...targetSkillsArr])),
+          generatedAt: new Date().toISOString(),
+        },
+      });
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 13. Mind Map Deep-Dive Study Guide Generator (Embedded detailed info for any clicked node)
+  app.post('/api/ai/mindmap-node-detail', async (req, res) => {
+    try {
+      const { nodeLabel, nodeNotes, whyImportant, importance, ancestorPath, profileContext } = req.body ?? {};
+      if (!nodeLabel || typeof nodeLabel !== 'string') {
+        return res.status(400).json({ error: 'Node label is required.' });
+      }
+
+      const ai = getAiClient();
+      const prompt = `Create a deeply detailed, practical study and execution guide embedded for this Mind Map topic node.
+
+Topic Node: "${nodeLabel}"
+Importance Tier: ${importance || 'recommended'}
+Why Important: ${whyImportant || 'Not specified'}
+Existing Notes: ${nodeNotes || 'None'}
+Mind Map Path: ${(ancestorPath || []).join(' > ') || nodeLabel}
+Learner Context: ${profileContext?.currentRole || 'Engineer'} -> ${profileContext?.targetRole || 'Target Role'} (Deadline: ${profileContext?.targetDeadline || '4 weeks'})
+
+Generate:
+1. overview: Clear, thorough 2-paragraph technical explanation covering what it is, how it works in real production systems, and where it fits in the overall architecture.
+2. keyConcepts: 4-5 essential sub-concepts ({ title, explanation }) explaining concrete mechanics—no surface-level fluff.
+3. prerequisites: 3-4 foundational concepts or tools to know beforehand.
+4. pitfalls: 3-4 common real-world mistakes, anti-patterns, or debugging traps engineers hit.
+5. codeOrExample: A crisp, realistic, runnable code snippet, architecture flow, or configuration example illustrating best practices for "${nodeLabel}".
+6. interviewQuestions: 3 realistic technical or scenario interview questions ({ question, strongAnswer }) with concise senior-level answers.
+7. resources: 3-4 high-signal free learning resources ({ title, url, type }) using real authoritative official documentation URLs (e.g. MDN Web Docs, Python docs, FastAPI docs, React docs, PostgreSQL docs, AWS/Kubernetes official docs).
+8. practiceChecklist: 4-5 hands-on verification tasks (array of strings) the learner can check off to prove mastery.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a Principal Engineer and technical educator writing concise, high-density, production-accurate embedded study guides for interactive mind maps.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                overview: { type: Type.STRING },
+                keyConcepts: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      explanation: { type: Type.STRING },
+                    },
+                    required: ['title', 'explanation'],
+                  },
+                },
+                prerequisites: { type: Type.ARRAY, items: { type: Type.STRING } },
+                pitfalls: { type: Type.ARRAY, items: { type: Type.STRING } },
+                codeOrExample: { type: Type.STRING },
+                interviewQuestions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      question: { type: Type.STRING },
+                      strongAnswer: { type: Type.STRING },
+                    },
+                    required: ['question', 'strongAnswer'],
+                  },
+                },
+                resources: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      url: { type: Type.STRING },
+                      type: { type: Type.STRING },
+                    },
+                    required: ['title', 'url', 'type'],
+                  },
+                },
+                practiceChecklist: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: [
+                'overview',
+                'keyConcepts',
+                'prerequisites',
+                'pitfalls',
+                'codeOrExample',
+                'interviewQuestions',
+                'resources',
+                'practiceChecklist',
+              ],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 14. Customizable Project & Portfolio Scaffold Generator (Free AI-Assisted Mode)
+  app.post('/api/ai/project-scaffold', async (req, res) => {
+    try {
+      const { title, ideaDescription, category, stack, customRequirements, profileContext } = req.body ?? {};
+      if (!title && !ideaDescription) {
+        return res.status(400).json({ error: 'Please provide a project title or description.' });
+      }
+
+      const ai = getAiClient();
+      const prompt = `Design a complete, recruiter-ready portfolio project scaffold that the user can customize, edit, push to Git, and showcase in their portfolio.
+
+Project Title: ${title || 'Custom Portfolio Project'}
+Category: ${category || 'Full-Stack / AI'}
+Idea / Goal: ${ideaDescription || title}
+Preferred Tech Stack: ${Array.isArray(stack) ? stack.join(', ') : stack || (profileContext?.skills || []).slice(0, 6).join(', ') || 'TypeScript, React, Node.js'}
+Custom User Requirements: ${customRequirements || 'Clean modular architecture, free-tier deployable, verifiable impact metrics.'}
+Builder Context: ${profileContext?.currentRole || 'Software Engineer'} targeting ${profileContext?.targetRole || 'Senior Engineer'}
+
+Return:
+1. title: Crisp, memorable project title.
+2. tagline: 1-sentence value proposition.
+3. role: Role title for portfolio case study (e.g. "Lead AI Engineer & Architect").
+4. stack: Array of 5-7 concrete technologies.
+5. problem: 2-3 sentence real-world problem statement.
+6. solution: 2-3 sentence engineered solution summary.
+7. architecture: Concrete architecture breakdown (components, data flow, reliability/evals).
+8. impactMetrics: Realistic measurable outcome/benchmark statement (use clear benchmark targets if new build).
+9. features: 5-6 concrete user-facing & technical features.
+10. folderStructure: Clean ASCII directory tree.
+11. readmeMarkdown: Complete production-grade README.md with setup steps, architecture diagram, and deployment guide.
+12. files: 4 realistic, clean starter code files ({ filename, language, content }) — e.g. entry point, core logic module, config/package file, and CI workflow or test file.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a Staff Software Architect helping builders create genuine, customizable, Git-ready portfolio projects with clean runnable starter code.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                tagline: { type: Type.STRING },
+                role: { type: Type.STRING },
+                stack: { type: Type.ARRAY, items: { type: Type.STRING } },
+                problem: { type: Type.STRING },
+                solution: { type: Type.STRING },
+                architecture: { type: Type.STRING },
+                impactMetrics: { type: Type.STRING },
+                features: { type: Type.ARRAY, items: { type: Type.STRING } },
+                folderStructure: { type: Type.STRING },
+                readmeMarkdown: { type: Type.STRING },
+                files: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      filename: { type: Type.STRING },
+                      language: { type: Type.STRING },
+                      content: { type: Type.STRING },
+                    },
+                    required: ['filename', 'language', 'content'],
+                  },
+                },
+              },
+              required: [
+                'title',
+                'tagline',
+                'role',
+                'stack',
+                'problem',
+                'solution',
+                'architecture',
+                'impactMetrics',
+                'features',
+                'folderStructure',
+                'readmeMarkdown',
+                'files',
+              ],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 15. Custom Structured Course & Dual-Mode Hands-On Projects Generator
+  app.post('/api/ai/generate-course', async (req, res) => {
+    try {
+      const { topic, level, goalNote, profileContext } = req.body ?? {};
+      if (!topic || typeof topic !== 'string') {
+        return res.status(400).json({ error: 'Please specify a course topic or technology.' });
+      }
+
+      const ai = getAiClient();
+      const prompt = `Create a thorough, practical, self-paced mini-course on "${topic}" (Level: ${level || 'Intermediate'}).
+
+Learner Context: ${profileContext?.currentRole || 'Developer'} aiming for ${profileContext?.targetRole || topic}.
+Custom Goal Focus: ${goalNote || 'Practical mastery with real-world architecture, runnable examples, and portfolio projects.'}
+
+Generate:
+1. title: Clear course title.
+2. subtitle: 1-sentence practical outcome statement.
+3. category: Short domain category (e.g. "AI Engineering", "Full-Stack", "Cloud & DevOps", "Data").
+4. estimatedHours: e.g. "6 hours".
+5. modules: Exactly 3 progressive modules, each with:
+   - title, objective
+   - lessons: 2 detailed lessons per module (6 total), each with:
+     - title, duration (e.g. "25 min"), summary
+     - contentMarkdown: Rich, clear multi-paragraph learning explanation covering mental models, real production design, and step-by-step walkthrough.
+     - codeExample: Clean annotated code or command example.
+     - keyTakeaways: 3 crisp bullet takeaways.
+     - quiz: 1 multiple-choice check ({ question, options (4 choices), correctIndex (0-3), explanation }).
+6. projects: 2 hands-on capstone project ideas ({ title, difficulty, description, stack, acceptanceCriteria (4 items), freeAiPrompt (a complete prompt the learner can run in free AI tools to scaffold/build it), selfCodedGuide (step-by-step build instructions for coding it from scratch using their own skills) }).`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a Principal Curriculum Designer creating clear, practical, code-backed engineering courses with hands-on projects suitable for both free AI-assisted building and pure manual coding.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                subtitle: { type: Type.STRING },
+                category: { type: Type.STRING },
+                estimatedHours: { type: Type.STRING },
+                modules: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      objective: { type: Type.STRING },
+                      lessons: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            title: { type: Type.STRING },
+                            duration: { type: Type.STRING },
+                            summary: { type: Type.STRING },
+                            contentMarkdown: { type: Type.STRING },
+                            codeExample: { type: Type.STRING },
+                            keyTakeaways: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            quiz: {
+                              type: Type.OBJECT,
+                              properties: {
+                                question: { type: Type.STRING },
+                                options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                                correctIndex: { type: Type.INTEGER },
+                                explanation: { type: Type.STRING },
+                              },
+                              required: ['question', 'options', 'correctIndex', 'explanation'],
+                            },
+                          },
+                          required: [
+                            'title',
+                            'duration',
+                            'summary',
+                            'contentMarkdown',
+                            'codeExample',
+                            'keyTakeaways',
+                            'quiz',
+                          ],
+                        },
+                      },
+                    },
+                    required: ['title', 'objective', 'lessons'],
+                  },
+                },
+                projects: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      difficulty: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      stack: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      acceptanceCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      freeAiPrompt: { type: Type.STRING },
+                      selfCodedGuide: { type: Type.STRING },
+                    },
+                    required: [
+                      'title',
+                      'difficulty',
+                      'description',
+                      'stack',
+                      'acceptanceCriteria',
+                      'freeAiPrompt',
+                      'selfCodedGuide',
+                    ],
+                  },
+                },
+              },
+              required: ['title', 'subtitle', 'category', 'estimatedHours', 'modules', 'projects'],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 16. Real-Time Scenario-Based Interview Simulator Step (Dynamic live escalations & signal scoring)
+  app.post('/api/ai/scenario-interview-step', async (req, res) => {
+    try {
+      const {
+        scenarioTitle,
+        scenarioBrief,
+        difficulty,
+        turnNumber,
+        totalTurns,
+        turns,
+        profileContext,
+      } = req.body ?? {};
+      if (!scenarioTitle) {
+        return res.status(400).json({ error: 'Scenario title is required.' });
+      }
+
+      const ai = getAiClient();
+      const tNum = Number(turnNumber) || 1;
+      const total = Number(totalTurns) || 5;
+
+      const historyBlock = Array.isArray(turns)
+        ? turns
+            .map(
+              (t: { injectAlert: string; stakeholderRole: string; prompt: string; userResponse?: string }, idx: number) =>
+                `Turn ${idx + 1} [${t.stakeholderRole} | Alert: ${t.injectAlert}]:\nPrompt: ${t.prompt}\nCandidate Decision: ${t.userResponse || '(pending)'}`
+            )
+            .join('\n\n')
+        : '';
+
+      const prompt =
+        tNum === 1
+          ? `Launch Turn 1 of ${total} of a realistic Real-Time Scenario-Based Interview Simulation.
+
+Scenario Title: ${scenarioTitle}
+Scenario Setting & Constraints: ${scenarioBrief || scenarioTitle}
+Intensity: ${difficulty === 'senior' ? 'Senior / Staff Incident Bar-Raiser (tight SLA, ambiguous trade-offs, executive scrutiny)' : 'Guided Realistic Simulation (clear structure, constructive pressure)'}
+Candidate Profile: ${profileContext?.currentRole || 'Engineer'} (${profileContext?.yearsExperience || ''}) targeting ${profileContext?.targetRole || 'Senior Role'}.
+
+Generate the opening real-time situation:
+- injectAlert: Short crisp status banner (e.g. "T+00:00 · P1 Alert: Checkout API Latency 4.8s, Error Rate 9%")
+- stakeholderRole: Who is speaking right now (e.g. "Staff Incident Commander", "VP of Product", "Principal Architect")
+- nextPrompt: A vivid, concrete real-time decision prompt (2-3 sentences) asking what the candidate does in the next 5 minutes.
+- liveFeedback: ""
+- signals: { decisionClarity: 0, technicalDepth: 0, stakeholderComposure: 0, tradeoffRigor: 0 }
+- coachingTip: 1 crisp sentence on what strong real-time operators prioritize on Turn 1.`
+          : `Continue Turn ${tNum} of ${total} of this Real-Time Scenario-Based Interview Simulation.
+
+Scenario Title: ${scenarioTitle}
+Scenario Setting: ${scenarioBrief || scenarioTitle}
+Intensity: ${difficulty === 'senior' ? 'Senior / Staff Bar-Raiser' : 'Guided Realistic Simulation'}
+Candidate Profile: ${profileContext?.currentRole || 'Engineer'} targeting ${profileContext?.targetRole || 'Senior Role'}.
+
+Live Simulation Log So Far:
+${historyBlock}
+
+Instructions:
+1. Evaluate the candidate's latest response realistically and score 4 real-time signals (integers 1 to 100): decisionClarity, technicalDepth, stakeholderComposure, tradeoffRigor.
+2. Provide liveFeedback: 1-2 crisp sentences reacting to the consequence of their exact decision (what improved and what risk remains).
+3. Inject a realistic NEW escalation, twist, or stakeholder challenge for Turn ${tNum} of ${total} that directly responds to what the candidate just decided:
+   - injectAlert: Crisp timestamped/status inject headline (e.g. "T+08:00 · Escalation: Rollback blocked by DB schema migration")
+   - stakeholderRole: Realistic stakeholder speaking now
+   - nextPrompt: Focused 2-3 sentence real-time challenge requiring a concrete call.
+   - coachingTip: 1 short hint on handling this escalation effectively.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You run realistic, high-fidelity real-time workplace and engineering scenario interviews. React directly to the candidate’s choices with plausible consequences and realistic pressure—never generic textbook questions.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                injectAlert: { type: Type.STRING },
+                stakeholderRole: { type: Type.STRING },
+                nextPrompt: { type: Type.STRING },
+                liveFeedback: { type: Type.STRING },
+                signals: {
+                  type: Type.OBJECT,
+                  properties: {
+                    decisionClarity: { type: Type.INTEGER },
+                    technicalDepth: { type: Type.INTEGER },
+                    stakeholderComposure: { type: Type.INTEGER },
+                    tradeoffRigor: { type: Type.INTEGER },
+                  },
+                  required: [
+                    'decisionClarity',
+                    'technicalDepth',
+                    'stakeholderComposure',
+                    'tradeoffRigor',
+                  ],
+                },
+                coachingTip: { type: Type.STRING },
+              },
+              required: [
+                'injectAlert',
+                'stakeholderRole',
+                'nextPrompt',
+                'liveFeedback',
+                'signals',
+                'coachingTip',
+              ],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('/{*splat}', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`PathFinder Studio running on http://localhost:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

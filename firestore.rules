@@ -1,0 +1,317 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'authProvider', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'authProvider', 'activeWorkspaceId', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && data.authProvider is string
+        && data.authProvider in ['google', 'password', 'anonymous']
+        && (!('activeWorkspaceId' in data) || (data.activeWorkspaceId is string && data.activeWorkspaceId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data, userId, workspaceId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'domain', 'profileData', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'name',
+          'domain',
+          'currentRole',
+          'targetRole',
+          'targetDeadline',
+          'refinedProblemStatement',
+          'profileData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && data.id == workspaceId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 160
+        && data.domain is string
+        && data.domain in ['career', 'product', 'skill', 'custom']
+        && (!('currentRole' in data) || (data.currentRole is string && data.currentRole.size() <= 160))
+        && (!('targetRole' in data) || (data.targetRole is string && data.targetRole.size() <= 160))
+        && (!('targetDeadline' in data) || (data.targetDeadline is string && data.targetDeadline.size() <= 80))
+        && (!('refinedProblemStatement' in data) || (data.refinedProblemStatement is string && data.refinedProblemStatement.size() <= 2500))
+        && data.profileData is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProject(data, userId, projectId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'title',
+          'category',
+          'buildMode',
+          'status',
+          'addedToPortfolio',
+          'projectData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'title',
+          'summary',
+          'category',
+          'buildMode',
+          'status',
+          'addedToPortfolio',
+          'projectData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && data.id == projectId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 2000))
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 64
+        && data.buildMode is string
+        && data.buildMode in ['ai-assisted', 'self-coded']
+        && data.status is string
+        && data.status in ['idea', 'in-progress', 'ready', 'deployed']
+        && data.addedToPortfolio is bool
+        && data.projectData is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourseProgress(data, userId, courseId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'title',
+          'category',
+          'completedLessonIds',
+          'courseData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'title',
+          'category',
+          'completedLessonIds',
+          'courseData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && data.id == courseId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 180
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 64
+        && data.completedLessonIds is list
+        && data.completedLessonIds.size() <= 100
+        && (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string)
+        && data.courseData is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'email',
+          'authProvider',
+          'activeWorkspaceId',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Workspaces subcollection
+      match /workspaces/{workspaceId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(workspaceId);
+        allow list: if isOwner(userId)
+          && isValidId(userId)
+          && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(workspaceId)
+          && isValidWorkspace(incoming(), userId, workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(workspaceId)
+          && isValidWorkspace(incoming(), userId, workspaceId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'domain',
+            'currentRole',
+            'targetRole',
+            'targetDeadline',
+            'refinedProblemStatement',
+            'profileData',
+            'updatedAt'
+          ])
+          && parentUserExists(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(workspaceId)
+          && parentUserExists(userId);
+      }
+
+      // Projects subcollection
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(projectId);
+        allow list: if isOwner(userId)
+          && isValidId(userId)
+          && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isValidUserProject(incoming(), userId, projectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isValidUserProject(incoming(), userId, projectId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'summary',
+            'category',
+            'buildMode',
+            'status',
+            'addedToPortfolio',
+            'projectData',
+            'updatedAt'
+          ])
+          && parentUserExists(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && parentUserExists(userId);
+      }
+
+      // Courses subcollection
+      match /courses/{courseId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(courseId);
+        allow list: if isOwner(userId)
+          && isValidId(userId)
+          && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(courseId)
+          && isValidCourseProgress(incoming(), userId, courseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(courseId)
+          && isValidCourseProgress(incoming(), userId, courseId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'category',
+            'completedLessonIds',
+            'courseData',
+            'updatedAt'
+          ])
+          && parentUserExists(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(courseId)
+          && parentUserExists(userId);
+      }
+    }
+  }
+}

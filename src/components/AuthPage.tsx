@@ -1,0 +1,518 @@
+import React, { useState } from 'react';
+import {
+  Mail,
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
+  ArrowRight,
+  Compass,
+  ShieldCheck,
+  Sparkles,
+  BookOpen,
+  GitBranch,
+  Mic,
+  ArrowLeft,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { FIREBASE_PROJECT_ID } from '../firebase';
+
+export type AuthPageMode = 'login' | 'signup' | 'reset';
+
+interface AuthPageProps {
+  initialMode: AuthPageMode;
+  onModeChange: (mode: AuthPageMode) => void;
+  onSuccess: () => void;
+  onBackToApp?: () => void;
+}
+
+export function AuthPage({
+  initialMode,
+  onModeChange,
+  onSuccess,
+  onBackToApp,
+}: AuthPageProps) {
+  const {
+    signInWithGoogle,
+    signInWithEmail,
+    signUpWithEmail,
+    signInAsGuest,
+    resetPassword,
+  } = useAuth();
+
+  const [mode, setMode] = useState<AuthPageMode>(initialMode);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [loadingMethod, setLoadingMethod] = useState<'google' | 'email' | 'guest' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
+
+  const switchMode = (next: AuthPageMode) => {
+    setMode(next);
+    setError(null);
+    setInfoNotice(null);
+    onModeChange(next);
+  };
+
+  const handleGoogle = async () => {
+    setError(null);
+    setInfoNotice(null);
+    setLoadingMethod('google');
+    try {
+      await signInWithGoogle();
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
+    } finally {
+      setLoadingMethod(null);
+    }
+  };
+
+  const handleGuest = async () => {
+    setError(null);
+    setInfoNotice(null);
+    setLoadingMethod('guest');
+    try {
+      await signInAsGuest(name.trim() || undefined);
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Guest sign-in failed.');
+    } finally {
+      setLoadingMethod(null);
+    }
+  };
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoNotice(null);
+
+    if (mode === 'reset') {
+      if (!email.trim()) {
+        setError('Please enter your account email address.');
+        return;
+      }
+      setLoadingMethod('email');
+      try {
+        await resetPassword(email);
+        setInfoNotice('Password reset instructions have been sent to your inbox.');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to send reset email.');
+      } finally {
+        setLoadingMethod(null);
+      }
+      return;
+    }
+
+    if (mode === 'signup') {
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+    }
+
+    setLoadingMethod('email');
+    try {
+      if (mode === 'signup') {
+        await signUpWithEmail(name.trim() || email.split('@')[0], email, password);
+      } else {
+        await signInWithEmail(email, password);
+      }
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setLoadingMethod(null);
+    }
+  };
+
+  const consoleAuthUrl = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`;
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col">
+      {/* Minimal Top Bar */}
+      <header className="h-14 px-6 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
+            PathFinder Studio
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {onBackToApp && (
+            <button
+              type="button"
+              onClick={onBackToApp}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Workspace
+            </button>
+          )}
+          <div className="inline-flex p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg">
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                mode === 'login'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('signup')}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                mode === 'signup'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Sign Up
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Split Body */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        {/* Left Editorial Column */}
+        <section className="lg:col-span-6 space-y-6">
+          <div className="space-y-3">
+            <p className="text-xs font-medium accent-text">
+              Focused Career, Learning &amp; Project Execution
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight text-balance">
+              {mode === 'signup'
+                ? 'Create your personal execution workspace'
+                : 'Welcome back to PathFinder Studio'}
+            </h1>
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
+              Every capability lives on its own uncluttered page — from custom role &amp; skill mind
+              maps and deep-dive study pages to hands-on courses, customizable portfolio projects,
+              Git deployment, and real-time scenario interviews.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            {[
+              {
+                icon: <BookOpen className="w-4 h-4 accent-text" />,
+                title: 'Courses & Deep Mind Maps',
+                desc: 'Structured lessons, interactive node study pages, and free AI or self-coded projects.',
+              },
+              {
+                icon: <GitBranch className="w-4 h-4 accent-text" />,
+                title: 'Project Studio & Git Deploy',
+                desc: 'Customize templates, edit code files, sync to portfolio, and push to GitHub/GitLab.',
+              },
+              {
+                icon: <Mic className="w-4 h-4 accent-text" />,
+                title: 'Real-Time Scenario Interviews',
+                desc: 'Live incident and stakeholder simulations with timers, escalations, and STAR debriefs.',
+              },
+              {
+                icon: <ShieldCheck className="w-4 h-4 accent-text" />,
+                title: 'Private Cloud & Local Sync',
+                desc: 'Sign in with Google or Email to sync across devices, or start immediately as a guest.',
+              },
+            ].map((feat) => (
+              <div
+                key={feat.title}
+                className="p-4 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-1.5"
+              >
+                <div className="flex items-center gap-2">
+                  {feat.icon}
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {feat.title}
+                  </h2>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {feat.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Right Authentication Card */}
+        <section className="lg:col-span-6 max-w-md w-full mx-auto">
+          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-6">
+            <div>
+              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
+                {mode === 'login'
+                  ? 'Sign in to your account'
+                  : mode === 'signup'
+                    ? 'Create a free account'
+                    : 'Reset your password'}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                {mode === 'login'
+                  ? 'Choose Google, Email & Password, or instant Guest access.'
+                  : mode === 'signup'
+                    ? 'Start syncing workspaces, projects, courses, and interview reports.'
+                    : 'Enter your email and we will send a password reset link.'}
+              </p>
+            </div>
+
+            {mode !== 'reset' && (
+              <div className="space-y-2.5">
+                {/* Method 1: Google OAuth Popup */}
+                <button
+                  type="button"
+                  disabled={loadingMethod !== null}
+                  onClick={handleGoogle}
+                  className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                >
+                  {loadingMethod === 'google' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                      />
+                    </svg>
+                  )}
+                  <span>Continue with Google</span>
+                </button>
+
+                {/* Method 2: Instant Guest Access */}
+                <button
+                  type="button"
+                  disabled={loadingMethod !== null}
+                  onClick={handleGuest}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                >
+                  {loadingMethod === 'guest' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Compass className="w-4 h-4 accent-text" />
+                  )}
+                  <span>Continue Instantly as Guest</span>
+                </button>
+
+                <div className="relative py-2">
+                  <div className="absolute inset-0 flex items-center">
+                    <div className="w-full border-t border-slate-200 dark:border-slate-800" />
+                  </div>
+                  <div className="relative flex justify-center text-xs">
+                    <span className="bg-white dark:bg-[#111827] px-3 text-slate-500 dark:text-slate-400">
+                      or use Email &amp; Password
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Method 3: Email & Password Form */}
+            <form onSubmit={handleEmailSubmit} className="space-y-4">
+              {mode === 'signup' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Alex Morgan"
+                      className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                  />
+                </div>
+              </div>
+
+              {mode !== 'reset' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Password
+                    </label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode('reset')}
+                        className="text-xs font-medium accent-text hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full pl-9 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((s) => !s)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {mode === 'signup' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter your password"
+                      className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {error && (
+                <div className="flex items-start gap-2 p-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300 leading-relaxed">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p>{error}</p>
+                    {error.includes('Firebase Console') && (
+                      <a
+                        href={consoleAuthUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 underline font-medium"
+                      >
+                        Open Firebase Auth Providers →
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {infoNotice && (
+                <div className="flex items-start gap-2 p-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{infoNotice}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loadingMethod !== null}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white accent-bg rounded-xl transition-colors disabled:opacity-50"
+              >
+                {loadingMethod === 'email' ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Please wait...
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      {mode === 'login'
+                        ? 'Sign In with Email'
+                        : mode === 'signup'
+                          ? 'Create Account'
+                          : 'Send Reset Link'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* Footer Switch Link */}
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-600 dark:text-slate-400">
+              {mode === 'login' ? (
+                <>
+                  New to PathFinder Studio?{' '}
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signup')}
+                    className="font-semibold accent-text hover:underline"
+                  >
+                    Create an account
+                  </button>
+                </>
+              ) : (
+                <>
+                  Already have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={() => switchMode('login')}
+                    className="font-semibold accent-text hover:underline"
+                  >
+                    Sign in
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <p className="mt-4 text-[11px] text-center text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 accent-text" />
+            Google Sign-In works immediately. Enable Email/Password in Firebase Console to activate email accounts.
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}

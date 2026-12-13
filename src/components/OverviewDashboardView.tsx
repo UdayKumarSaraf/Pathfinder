@@ -1,0 +1,1308 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Brain,
+  LayoutGrid,
+  Network,
+  CalendarRange,
+  CheckSquare,
+  GraduationCap,
+  FolderGit2,
+  Globe,
+  FileSearch,
+  Radio,
+  Wind,
+  ArrowRight,
+  Star,
+  AlertTriangle,
+  CheckCircle2,
+  Circle,
+  Download,
+  Activity,
+  Target,
+  Layers,
+  TrendingUp,
+  Clock,
+  Sparkles,
+  BookOpen,
+} from 'lucide-react';
+import {
+  COACH_TONE_META,
+  DOMAIN_META,
+  FRAMEWORK_META,
+  WorkspaceProfile,
+  WorkspaceView,
+} from '../types';
+import { CURATED_COURSES } from '../data/coursesCatalog';
+import { downloadTextFile } from '../utils/workspaceHelpers';
+
+interface OverviewDashboardViewProps {
+  profile: WorkspaceProfile;
+  allProfiles: WorkspaceProfile[];
+  onNavigateView: (view: WorkspaceView) => void;
+  onSelectProfile: (id: string) => void;
+  onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
+}
+
+interface FeatureCardItem {
+  view: WorkspaceView;
+  title: string;
+  description: string;
+  metric: string;
+  progressPct: number;
+  icon: React.ReactNode;
+}
+
+interface WorkspaceScoreBreakdown {
+  overallScore: number;
+  taskPct: number;
+  roadmapPct: number;
+  mustKnowRoadmapPct: number;
+  learningPct: number;
+  portfolioPct: number;
+  interviewRiskPct: number;
+  completedTasks: number;
+  totalTasks: number;
+  doneMilestones: number;
+  totalMilestones: number;
+  mustKnowDone: number;
+  mustKnowTotal: number;
+  openRisks: number;
+  totalRisks: number;
+  completedLessons: number;
+  totalLessons: number;
+  projectCount: number;
+  deployedProjects: number;
+  portfolioCount: number;
+  interviewCount: number;
+  avgInterviewScore: number | null;
+}
+
+function computeWorkspaceMetrics(profile: WorkspaceProfile): WorkspaceScoreBreakdown {
+  const totalTasks = profile.tasks.length;
+  const completedTasks = profile.tasks.filter((t) => t.completed).length;
+  const taskPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
+  const allMilestones = profile.roadmapPhases.flatMap((p) => p.milestones);
+  const totalMilestones = allMilestones.length;
+  const doneMilestones = allMilestones.filter((m) => m.completed).length;
+  const roadmapPct = totalMilestones > 0 ? Math.round((doneMilestones / totalMilestones) * 100) : 0;
+
+  const mustKnowMilestones = allMilestones.filter((m) => m.importance === 'must-know');
+  const mustKnowTotal = mustKnowMilestones.length;
+  const mustKnowDone = mustKnowMilestones.filter((m) => m.completed).length;
+  const mustKnowRoadmapPct =
+    mustKnowTotal > 0 ? Math.round((mustKnowDone / mustKnowTotal) * 100) : roadmapPct;
+
+  const allCourses = [...CURATED_COURSES, ...(profile.customCourses || [])];
+  const totalLessons = allCourses.reduce(
+    (sum, c) => sum + c.modules.reduce((mSum, m) => mSum + m.lessons.length, 0),
+    0
+  );
+  const completedLessons = profile.completedLessonIds?.length || 0;
+  const learningPct =
+    totalLessons > 0 ? Math.min(100, Math.round((completedLessons / totalLessons) * 100)) : 0;
+
+  const projects = profile.projects || [];
+  const projectCount = projects.length;
+  const deployedProjects = projects.filter(
+    (p) => p.status === 'deployed' || p.status === 'ready'
+  ).length;
+  const portfolioCount = profile.savedPortfolio?.caseStudies.length || 0;
+  const portfolioPct = Math.min(
+    100,
+    Math.round(
+      (Math.min(projectCount, 3) / 3) * 50 +
+        (Math.min(deployedProjects, 2) / 2) * 25 +
+        (Math.min(portfolioCount, 2) / 2) * 25
+    )
+  );
+
+  const totalRisks = profile.blindSpots.length;
+  const openRisks = profile.blindSpots.filter((b) => !b.addressed).length;
+  const riskMitigationPct =
+    totalRisks > 0 ? Math.round(((totalRisks - openRisks) / totalRisks) * 100) : 100;
+
+  const reports = profile.interviewReports || [];
+  const interviewCount = reports.length;
+  const avgInterviewScore =
+    interviewCount > 0
+      ? Math.round(reports.reduce((acc, r) => acc + (r.readinessScore || 0), 0) / interviewCount)
+      : null;
+
+  const interviewRiskPct =
+    avgInterviewScore !== null
+      ? Math.round(avgInterviewScore * 0.65 + riskMitigationPct * 0.35)
+      : Math.round(riskMitigationPct * 0.7);
+
+  // Weighted Overall Readiness Score (0-100)
+  const overallScore = Math.round(
+    taskPct * 0.3 +
+      roadmapPct * 0.25 +
+      portfolioPct * 0.2 +
+      learningPct * 0.1 +
+      interviewRiskPct * 0.15
+  );
+
+  return {
+    overallScore,
+    taskPct,
+    roadmapPct,
+    mustKnowRoadmapPct,
+    learningPct,
+    portfolioPct,
+    interviewRiskPct,
+    completedTasks,
+    totalTasks,
+    doneMilestones,
+    totalMilestones,
+    mustKnowDone,
+    mustKnowTotal,
+    openRisks,
+    totalRisks,
+    completedLessons,
+    totalLessons,
+    projectCount,
+    deployedProjects,
+    portfolioCount,
+    interviewCount,
+    avgInterviewScore,
+  };
+}
+
+function RadialProgressGauge({
+  value,
+  size = 112,
+  stroke = 10,
+  label,
+}: {
+  value: number;
+  size?: number;
+  stroke?: number;
+  label: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, value));
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (clamped / 100) * circumference;
+
+  const strokeColor =
+    clamped >= 75 ? '#10b981' : clamped >= 45 ? '#6366f1' : '#f59e0b';
+
+  return (
+    <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={stroke}
+          className="text-slate-100 dark:text-slate-800"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className="transition-all duration-500"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="font-mono-num text-xl font-bold text-slate-900 dark:text-slate-100">
+          {clamped}%
+        </span>
+        <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+          {label}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function OverviewDashboardView({
+  profile,
+  allProfiles,
+  onNavigateView,
+  onSelectProfile,
+  onUpdateProfile,
+}: OverviewDashboardViewProps) {
+  const [dashboardTab, setDashboardTab] = useState<'monitor' | 'directory'>('monitor');
+  const [scopeMode, setScopeMode] = useState<'active' | 'all'>('active');
+
+  const metrics = useMemo(() => computeWorkspaceMetrics(profile), [profile]);
+
+  const allProfilesBreakdown = useMemo(
+    () =>
+      allProfiles.map((p) => ({
+        profile: p,
+        metrics: computeWorkspaceMetrics(p),
+      })),
+    [allProfiles]
+  );
+
+  const rollupTotals = useMemo(() => {
+    const count = allProfilesBreakdown.length || 1;
+    const avgScore = Math.round(
+      allProfilesBreakdown.reduce((s, x) => s + x.metrics.overallScore, 0) / count
+    );
+    const totalTasks = allProfilesBreakdown.reduce((s, x) => s + x.metrics.totalTasks, 0);
+    const completedTasks = allProfilesBreakdown.reduce((s, x) => s + x.metrics.completedTasks, 0);
+    const totalMilestones = allProfilesBreakdown.reduce((s, x) => s + x.metrics.totalMilestones, 0);
+    const doneMilestones = allProfilesBreakdown.reduce((s, x) => s + x.metrics.doneMilestones, 0);
+    const openRisks = allProfilesBreakdown.reduce((s, x) => s + x.metrics.openRisks, 0);
+    const projects = allProfilesBreakdown.reduce((s, x) => s + x.metrics.projectCount, 0);
+    const interviews = allProfilesBreakdown.reduce((s, x) => s + x.metrics.interviewCount, 0);
+    const reframes = allProfiles.reduce((s, p) => s + p.brainDumpHistory.length, 0);
+    return {
+      avgScore,
+      totalTasks,
+      completedTasks,
+      totalMilestones,
+      doneMilestones,
+      openRisks,
+      projects,
+      interviews,
+      reframes,
+    };
+  }, [allProfiles, allProfilesBreakdown]);
+
+  // Priority Matrix quadrant distribution for visual monitoring
+  const matrixDistribution = useMemo(() => {
+    const pending = profile.tasks.filter((t) => !t.completed);
+    const quickWins = pending.filter((t) => t.impact >= 7 && t.speed >= 7).length;
+    const strategicBets = pending.filter((t) => t.impact >= 7 && t.speed < 7).length;
+    const fillIns = pending.filter((t) => t.impact < 7 && t.speed >= 7).length;
+    const defer = pending.filter((t) => t.impact < 7 && t.speed < 7).length;
+    return [
+      { label: 'High-Impact Quick Wins', count: quickWins, color: 'bg-emerald-500' },
+      { label: 'Major Strategic Bets', count: strategicBets, color: 'bg-indigo-500' },
+      { label: 'Fast Fill-Ins', count: fillIns, color: 'bg-amber-500' },
+      { label: 'Low Priority / Defer', count: defer, color: 'bg-slate-400' },
+    ];
+  }, [profile.tasks]);
+
+  // Top actionable tasks for quick check-off directly from the personal dashboard
+  const focusQueue = useMemo(() => {
+    const pinned = profile.tasks.filter((t) => t.pinnedToday && !t.completed);
+    const highLeverage = profile.tasks
+      .filter((t) => !t.completed && !t.pinnedToday)
+      .sort((a, b) => b.impact + b.speed - (a.impact + a.speed));
+    return [...pinned, ...highLeverage].slice(0, 5);
+  }, [profile.tasks]);
+
+  // Dynamic Attention Alerts / Next Best Actions computed from live workspace state
+  const attentionAlerts = useMemo(() => {
+    const alerts: {
+      id: string;
+      severity: 'high' | 'medium' | 'info';
+      title: string;
+      detail: string;
+      ctaLabel: string;
+      targetView: WorkspaceView;
+    }[] = [];
+
+    if (!profile.refinedProblemStatement?.trim()) {
+      alerts.push({
+        id: 'missing-north-star',
+        severity: 'high',
+        title: 'North Star Objective is empty',
+        detail: 'Define your personalized goal or run a Brain Dump reframe to anchor all AI recommendations.',
+        ctaLabel: 'Add Statement',
+        targetView: 'brain-dump',
+      });
+    }
+    if (metrics.openRisks > 0) {
+      alerts.push({
+        id: 'open-blind-spots',
+        severity: 'high',
+        title: `${metrics.openRisks} unaddressed blind spot${metrics.openRisks > 1 ? 's' : ''}`,
+        detail: 'Review open risk mitigations or convert critical blockers into scored Priority Matrix tasks.',
+        ctaLabel: 'Review Risks',
+        targetView: 'brain-dump',
+      });
+    }
+    if (metrics.mustKnowTotal > 0 && metrics.mustKnowDone < metrics.mustKnowTotal) {
+      const remaining = metrics.mustKnowTotal - metrics.mustKnowDone;
+      alerts.push({
+        id: 'must-know-milestones',
+        severity: 'medium',
+        title: `${remaining} Must-Know roadmap milestone${remaining > 1 ? 's' : ''} remaining`,
+        detail: 'Focus on non-negotiable role essentials first to stay ahead of your deadline.',
+        ctaLabel: 'Open Roadmap',
+        targetView: 'roadmap',
+      });
+    }
+    if (metrics.interviewCount === 0) {
+      alerts.push({
+        id: 'no-interviews',
+        severity: 'info',
+        title: 'No mock or scenario interview logged yet',
+        detail: 'Run a real-time scenario round to benchmark your readiness score and STAR answers.',
+        ctaLabel: 'Start Interview',
+        targetView: 'interview',
+      });
+    }
+    if (metrics.projectCount === 0 || metrics.portfolioCount === 0) {
+      alerts.push({
+        id: 'portfolio-proof',
+        severity: 'info',
+        title: 'Publish proof-of-work to Portfolio Studio',
+        detail: 'Build or customize a project and link it to your portfolio for recruiter-ready case studies.',
+        ctaLabel: 'Open Projects',
+        targetView: 'projects',
+      });
+    }
+
+    return alerts.slice(0, 4);
+  }, [profile.refinedProblemStatement, metrics]);
+
+  const handleToggleQuickTask = (taskId: string) => {
+    onUpdateProfile((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t)),
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
+  const handleExportProgressReport = () => {
+    const lines = [
+      `# ${profile.name} — Personal Overall Monitoring Report`,
+      '',
+      `- **Generated**: ${new Date().toLocaleString()}`,
+      `- **Domain**: ${DOMAIN_META[profile.domain].label}`,
+      `- **Target Role**: ${profile.targetRole || 'Not specified'}`,
+      `- **Target Deadline**: ${profile.targetDeadline}`,
+      `- **Overall Readiness Score**: ${metrics.overallScore}%`,
+      '',
+      '## Pillar Scorecard',
+      `- **Task Execution**: ${metrics.completedTasks}/${metrics.totalTasks} (${metrics.taskPct}%)`,
+      `- **Execution Roadmap**: ${metrics.doneMilestones}/${metrics.totalMilestones} (${metrics.roadmapPct}%)`,
+      `- **Must-Know Essentials**: ${metrics.mustKnowDone}/${metrics.mustKnowTotal} (${metrics.mustKnowRoadmapPct}%)`,
+      `- **Courses & Lessons**: ${metrics.completedLessons}/${metrics.totalLessons} (${metrics.learningPct}%)`,
+      `- **Projects & Portfolio**: ${metrics.projectCount} projects (${metrics.deployedProjects} ready/deployed), ${metrics.portfolioCount} case studies (${metrics.portfolioPct}%)`,
+      `- **Open Blind Spots**: ${metrics.openRisks}/${metrics.totalRisks}`,
+      `- **Interviews Completed**: ${metrics.interviewCount}${metrics.avgInterviewScore !== null ? ` (Avg Score: ${metrics.avgInterviewScore}/100)` : ''}`,
+      '',
+      '## Roadmap Phase Breakdown',
+      ...profile.roadmapPhases.map((phase) => {
+        const done = phase.milestones.filter((m) => m.completed).length;
+        return `- **${phase.timeframe} — ${phase.title}**: ${done}/${phase.milestones.length} milestones complete`;
+      }),
+      '',
+      '## Next Priority Tasks',
+      ...(focusQueue.length > 0
+        ? focusQueue.map(
+            (t) => `- [ ] ${t.title} (Impact ${t.impact}/10 · Speed ${t.speed}/10 · ${t.effort})`
+          )
+        : ['- All tasks completed!']),
+    ];
+    downloadTextFile(
+      `${profile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-progress-report.md`,
+      lines.join('\n'),
+      'text/markdown;charset=utf-8'
+    );
+  };
+
+  const mustKnowNodes = profile.mindMapNodes.filter((n) => n.importance === 'must-know').length;
+  const totalCourses = CURATED_COURSES.length + (profile.customCourses?.length || 0);
+
+  const groups: { title: string; subtitle: string; items: FeatureCardItem[] }[] = [
+    {
+      title: '1. Plan & Map',
+      subtitle: 'Turn raw thoughts into a prioritized roadmap and deep-dive topic map.',
+      items: [
+        {
+          view: 'brain-dump',
+          title: 'Brain Dump & Reframer',
+          description: 'Multi-mode capture, voice dictation, blind-spot triage, and searchable Reframe Log.',
+          metric: `${profile.brainDumpHistory.length} logs · ${metrics.openRisks} open risks`,
+          progressPct: metrics.totalRisks > 0 ? Math.round(((metrics.totalRisks - metrics.openRisks) / metrics.totalRisks) * 100) : 100,
+          icon: <Brain className="w-4 h-4" />,
+        },
+        {
+          view: 'matrix',
+          title: 'Priority Matrix',
+          description: 'Score and triage tasks by Impact vs. Speed, Eisenhower, or the 1-3-5 Daily Rule.',
+          metric: `${metrics.completedTasks}/${metrics.totalTasks} done`,
+          progressPct: metrics.taskPct,
+          icon: <LayoutGrid className="w-4 h-4" />,
+        },
+        {
+          view: 'mind-map',
+          title: 'Interactive Mind Map',
+          description: 'Click any node for embedded deep-dive study guides or open its full dedicated Study Page.',
+          metric: `${profile.mindMapNodes.length} nodes · ${mustKnowNodes} must-know`,
+          progressPct: Math.min(100, Math.round((profile.mindMapNodes.length / 20) * 100)),
+          icon: <Network className="w-4 h-4" />,
+        },
+        {
+          view: 'roadmap',
+          title: 'Execution Roadmap',
+          description: 'Custom week-by-week timeline tailored to your role & skills with Must-Know essentials.',
+          metric: `${metrics.doneMilestones}/${metrics.totalMilestones} milestones`,
+          progressPct: metrics.roadmapPct,
+          icon: <CalendarRange className="w-4 h-4" />,
+        },
+        {
+          view: 'daily-focus',
+          title: 'Daily Focus & Tracker',
+          description: 'Execute Today’s Top Priorities and manage your custom execution table or Kanban board.',
+          metric: `${profile.tracker.rows.length} tracked rows`,
+          progressPct: Math.min(100, profile.tracker.rows.length * 15),
+          icon: <CheckSquare className="w-4 h-4" />,
+        },
+      ],
+    },
+    {
+      title: '2. Learn, Build & Deploy',
+      subtitle: 'Master structured courses, build projects with free AI or your own code, and push to Git.',
+      items: [
+        {
+          view: 'courses',
+          title: 'Courses & Learning Hub',
+          description: 'Detailed lessons, code examples, quick checks, and dual-mode capstone projects.',
+          metric: `${totalCourses} courses · ${metrics.completedLessons} lessons done`,
+          progressPct: metrics.learningPct,
+          icon: <GraduationCap className="w-4 h-4" />,
+        },
+        {
+          view: 'projects',
+          title: 'Project Studio & Git Deploy',
+          description: 'Customize templates or create projects, edit files, and deploy to GitHub/GitLab/Bitbucket.',
+          metric: `${metrics.projectCount} projects`,
+          progressPct: Math.min(100, metrics.projectCount * 35),
+          icon: <FolderGit2 className="w-4 h-4" />,
+        },
+        {
+          view: 'portfolio',
+          title: 'Portfolio Studio',
+          description: 'Curate case studies synced from your projects, preview live, and export standalone HTML.',
+          metric: `${metrics.portfolioCount} case studies`,
+          progressPct: Math.min(100, metrics.portfolioCount * 40),
+          icon: <Globe className="w-4 h-4" />,
+        },
+      ],
+    },
+    {
+      title: '3. Career, Live Interviews & Mindset',
+      subtitle: 'Optimize applications, practice real-time scenario rounds, and stay calm under pressure.',
+      items: [
+        {
+          view: 'ats',
+          title: 'ATS Scanner & Outreach',
+          description: 'Check live resume keyword coverage and generate tailored cover letters and recruiter notes.',
+          metric: profile.atsVault ? `${profile.atsVault.region.split(' ')[0]} vault` : 'Ready to scan',
+          progressPct: profile.atsVault ? 100 : 15,
+          icon: <FileSearch className="w-4 h-4" />,
+        },
+        {
+          view: 'interview',
+          title: 'Real-Time Scenario Interviews',
+          description: 'Live escalating stakeholder scenarios with countdown timers, voice input, and STAR rewrites.',
+          metric:
+            metrics.avgInterviewScore !== null
+              ? `${metrics.interviewCount} reports · Avg ${metrics.avgInterviewScore}%`
+              : `${metrics.interviewCount} reports`,
+          progressPct: metrics.avgInterviewScore ?? 0,
+          icon: <Radio className="w-4 h-4" />,
+        },
+        {
+          view: 'mindset',
+          title: 'Mindset & Visualization',
+          description: 'Grounded affirmations, 2-minute visualization scripts, and soothing Web Audio soundscapes.',
+          metric: `${profile.mindset?.affirmations.length || 0} affirmations`,
+          progressPct: (profile.mindset?.affirmations.length || 0) > 0 ? 100 : 0,
+          icon: <Wind className="w-4 h-4" />,
+        },
+      ],
+    },
+  ];
+
+  const pillarBars = [
+    {
+      label: 'Task Execution',
+      value: metrics.taskPct,
+      detail: `${metrics.completedTasks}/${metrics.totalTasks} tasks`,
+      color: 'bg-indigo-500',
+      view: 'matrix' as WorkspaceView,
+    },
+    {
+      label: 'Roadmap Milestones',
+      value: metrics.roadmapPct,
+      detail: `${metrics.doneMilestones}/${metrics.totalMilestones} milestones`,
+      color: 'bg-emerald-500',
+      view: 'roadmap' as WorkspaceView,
+    },
+    {
+      label: 'Must-Know Essentials',
+      value: metrics.mustKnowRoadmapPct,
+      detail: `${metrics.mustKnowDone}/${metrics.mustKnowTotal} must-know`,
+      color: 'bg-amber-500',
+      view: 'roadmap' as WorkspaceView,
+    },
+    {
+      label: 'Portfolio & Projects',
+      value: metrics.portfolioPct,
+      detail: `${metrics.projectCount} projects · ${metrics.portfolioCount} case studies`,
+      color: 'bg-sky-500',
+      view: 'projects' as WorkspaceView,
+    },
+    {
+      label: 'Courses & Study',
+      value: metrics.learningPct,
+      detail: `${metrics.completedLessons}/${metrics.totalLessons} lessons`,
+      color: 'bg-violet-500',
+      view: 'courses' as WorkspaceView,
+    },
+    {
+      label: 'Risks & Interview Prep',
+      value: metrics.interviewRiskPct,
+      detail: `${metrics.openRisks} open risks · ${metrics.interviewCount} interviews`,
+      color: 'bg-rose-500',
+      view: 'interview' as WorkspaceView,
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* ==================== TOP HEADER & VIEW SWITCHER ==================== */}
+      <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="flex items-start sm:items-center gap-5 min-w-0">
+            <RadialProgressGauge
+              value={scopeMode === 'all' ? rollupTotals.avgScore : metrics.overallScore}
+              label="Readiness"
+            />
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span className="font-semibold accent-text uppercase tracking-wide">
+                  Personal Monitoring Dashboard
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{DOMAIN_META[profile.domain].label}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-num">Deadline: {profile.targetDeadline}</span>
+                <span aria-hidden="true">·</span>
+                <span>{COACH_TONE_META[profile.preferences.coachTone].shortLabel} Coach</span>
+              </div>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+                {scopeMode === 'all'
+                  ? `All Workspaces Rollup (${allProfiles.length})`
+                  : profile.name}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2 max-w-2xl">
+                {scopeMode === 'all'
+                  ? `Monitoring execution health across ${allProfiles.length} workspaces, ${rollupTotals.totalTasks} tasks, ${rollupTotals.totalMilestones} roadmap milestones, and ${rollupTotals.projects} projects.`
+                  : profile.refinedProblemStatement ||
+                    profile.rawProblem ||
+                    'No North Star statement set yet. Visit Brain Dump & Reframer to define your target objective.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
+              <button
+                type="button"
+                onClick={() => setScopeMode('active')}
+                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors ${
+                  scopeMode === 'active'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-500'
+                }`}
+              >
+                Active Workspace
+              </button>
+              <button
+                type="button"
+                onClick={() => setScopeMode('all')}
+                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors ${
+                  scopeMode === 'all'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-500'
+                }`}
+              >
+                All ({allProfiles.length})
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleExportProgressReport}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export Report (.md)
+            </button>
+          </div>
+        </div>
+
+        {/* Sub-view switcher: Personal Monitor vs. Workspace Feature Directory */}
+        <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setDashboardTab('monitor')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                dashboardTab === 'monitor'
+                  ? 'accent-soft-bg accent-text'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              Self-Monitoring Analytics
+            </button>
+            <button
+              type="button"
+              onClick={() => setDashboardTab('directory')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                dashboardTab === 'directory'
+                  ? 'accent-soft-bg accent-text'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              All Workspace Pages (11)
+            </button>
+          </div>
+          <span className="hidden sm:inline text-[11px] font-mono-num text-slate-400">
+            Framework: {FRAMEWORK_META[profile.preferences.prioritizationFramework].shortLabel} · Last updated{' '}
+            {new Date(profile.updatedAt).toLocaleDateString()}
+          </span>
+        </div>
+      </section>
+
+      {/* ==================== TAB A: PERSONAL MONITORING ANALYTICS ==================== */}
+      {dashboardTab === 'monitor' && (
+        <div className="space-y-6">
+          {/* 4-Card Live KPI Row (All clickable to route to respective module) */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <button
+              type="button"
+              onClick={() => onNavigateView('matrix')}
+              className="text-left bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-4 transition-colors"
+            >
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>Task Execution</span>
+                <CheckSquare className="w-4 h-4 text-indigo-500" />
+              </div>
+              <div className="font-mono-num text-2xl font-bold text-slate-900 dark:text-slate-100 mt-2">
+                {scopeMode === 'all'
+                  ? `${rollupTotals.completedTasks}/${rollupTotals.totalTasks}`
+                  : `${metrics.completedTasks}/${metrics.totalTasks}`}
+              </div>
+              <div className="mt-2 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-indigo-500 rounded-full transition-all duration-300"
+                  style={{
+                    width: `${
+                      scopeMode === 'all'
+                        ? rollupTotals.totalTasks > 0
+                          ? Math.round((rollupTotals.completedTasks / rollupTotals.totalTasks) * 100)
+                          : 0
+                        : metrics.taskPct
+                    }%`,
+                  }}
+                />
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between">
+                <span>{profile.tasks.filter((t) => t.pinnedToday && !t.completed).length} pinned today</span>
+                <span className="accent-text font-medium">Matrix →</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateView('roadmap')}
+              className="text-left bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-4 transition-colors"
+            >
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>Roadmap Milestones</span>
+                <CalendarRange className="w-4 h-4 text-emerald-500" />
+              </div>
+              <div className="font-mono-num text-2xl font-bold text-slate-900 dark:text-slate-100 mt-2">
+                {scopeMode === 'all'
+                  ? `${rollupTotals.doneMilestones}/${rollupTotals.totalMilestones}`
+                  : `${metrics.doneMilestones}/${metrics.totalMilestones}`}
+              </div>
+              <div className="mt-2 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                  style={{
+                    width: `${
+                      scopeMode === 'all'
+                        ? rollupTotals.totalMilestones > 0
+                          ? Math.round(
+                              (rollupTotals.doneMilestones / rollupTotals.totalMilestones) * 100
+                            )
+                          : 0
+                        : metrics.roadmapPct
+                    }%`,
+                  }}
+                />
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1">
+                  <Star className="w-3 h-3 text-amber-500" />
+                  {metrics.mustKnowDone}/{metrics.mustKnowTotal} must-know
+                </span>
+                <span className="accent-text font-medium">Roadmap →</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateView('projects')}
+              className="text-left bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-4 transition-colors"
+            >
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>Projects & Portfolio</span>
+                <FolderGit2 className="w-4 h-4 text-sky-500" />
+              </div>
+              <div className="font-mono-num text-2xl font-bold text-slate-900 dark:text-slate-100 mt-2">
+                {scopeMode === 'all' ? rollupTotals.projects : metrics.projectCount}
+                <span className="text-sm font-normal text-slate-400 ml-1.5">builds</span>
+              </div>
+              <div className="mt-2 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-sky-500 rounded-full transition-all duration-300"
+                  style={{ width: `${metrics.portfolioPct}%` }}
+                />
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between">
+                <span>{metrics.portfolioCount} portfolio case studies</span>
+                <span className="accent-text font-medium">Studio →</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateView(metrics.openRisks > 0 ? 'brain-dump' : 'interview')}
+              className="text-left bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-4 transition-colors"
+            >
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>Risks & Interviews</span>
+                <Radio className="w-4 h-4 text-amber-500" />
+              </div>
+              <div className="font-mono-num text-2xl font-bold text-slate-900 dark:text-slate-100 mt-2">
+                {scopeMode === 'all' ? rollupTotals.openRisks : metrics.openRisks}
+                <span className="text-sm font-normal text-slate-400 ml-1.5">open risks</span>
+              </div>
+              <div className="mt-2 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-amber-500 rounded-full transition-all duration-300"
+                  style={{ width: `${metrics.interviewRiskPct}%` }}
+                />
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between">
+                <span>
+                  {metrics.avgInterviewScore !== null
+                    ? `Avg Interview: ${metrics.avgInterviewScore}%`
+                    : `${scopeMode === 'all' ? rollupTotals.interviews : metrics.interviewCount} interviews logged`}
+                </span>
+                <span className="accent-text font-medium">Review →</span>
+              </div>
+            </button>
+          </section>
+
+          {/* 12-Col Main Analytics + Actionable Self-Monitoring Grid */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT 7 COLS: Pillar Health + Roadmap Phase Progress + Matrix Load */}
+            <div className="lg:col-span-7 space-y-6">
+              {/* 6-Pillar Execution Health Chart */}
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                      Execution Health by Pillar
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Click any pillar to jump straight into that workflow.
+                    </p>
+                  </div>
+                  <span className="font-mono-num text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Composite: {metrics.overallScore}%
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {pillarBars.map((bar) => (
+                    <button
+                      key={bar.label}
+                      type="button"
+                      onClick={() => onNavigateView(bar.view)}
+                      className="w-full text-left group space-y-1.5 p-2 -mx-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="font-medium text-slate-800 dark:text-slate-200 group-hover:accent-text">
+                          {bar.label}
+                        </span>
+                        <span className="font-mono-num text-slate-500 dark:text-slate-400">
+                          {bar.detail} · <strong className="text-slate-800 dark:text-slate-200">{bar.value}%</strong>
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${bar.color}`}
+                          style={{ width: `${Math.max(2, bar.value)}%` }}
+                        />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Phase-by-Phase Roadmap Tracker */}
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                      Roadmap Phase Progress
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Track completion across your custom role & skills execution phases.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateView('roadmap')}
+                    className="text-xs font-semibold accent-text hover:underline"
+                  >
+                    Open Full Roadmap →
+                  </button>
+                </div>
+
+                {profile.roadmapPhases.length > 0 ? (
+                  <div className="space-y-3">
+                    {profile.roadmapPhases.map((phase, idx) => {
+                      const total = phase.milestones.length;
+                      const done = phase.milestones.filter((m) => m.completed).length;
+                      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+                      const mustKnowPhase = phase.milestones.filter(
+                        (m) => m.importance === 'must-know'
+                      );
+                      const mustKnowPhaseDone = mustKnowPhase.filter((m) => m.completed).length;
+                      return (
+                        <div
+                          key={phase.id}
+                          className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="text-[11px] font-mono-num font-semibold uppercase tracking-wider accent-text">
+                                Phase {idx + 1} · {phase.timeframe}
+                              </span>
+                              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                {phase.title}
+                              </div>
+                            </div>
+                            <div className="text-right font-mono-num text-xs">
+                              <span className="font-bold text-slate-900 dark:text-slate-100">
+                                {done}/{total}
+                              </span>
+                              <span className="text-slate-400 ml-1.5">({pct}%)</span>
+                            </div>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full accent-bg rounded-full transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          {mustKnowPhase.length > 0 && (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                              <Star className="w-3 h-3 text-amber-500" />
+                              <span>
+                                Must-Know essentials: {mustKnowPhaseDone}/{mustKnowPhase.length} completed
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 py-4 text-center">
+                    No roadmap phases generated yet. Open Execution Roadmap to build your custom plan.
+                  </p>
+                )}
+              </div>
+
+              {/* Pending Task Load Distribution */}
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Pending Task Matrix Distribution
+                  </h2>
+                  <span className="text-xs font-mono-num text-slate-500">
+                    {metrics.totalTasks - metrics.completedTasks} remaining
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {matrixDistribution.map((q) => (
+                    <div
+                      key={q.label}
+                      className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${q.color}`} />
+                        <span className="font-mono-num text-lg font-bold text-slate-900 dark:text-slate-100">
+                          {q.count}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                        {q.label}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT 5 COLS: Interactive Quick-Check Focus Queue + Attention Radar + Interview History */}
+            <div className="lg:col-span-5 space-y-6">
+              {/* Interactive Quick Focus Check-off */}
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <Target className="w-4 h-4 accent-text" />
+                      Today&apos;s Top Action Queue
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Check off tasks right here — your readiness score updates live.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateView('daily-focus')}
+                    className="text-xs font-semibold accent-text hover:underline shrink-0"
+                  >
+                    Daily Focus →
+                  </button>
+                </div>
+
+                {focusQueue.length > 0 ? (
+                  <div className="space-y-2">
+                    {focusQueue.map((task) => (
+                      <div
+                        key={task.id}
+                        className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-start gap-2.5"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleToggleQuickTask(task.id)}
+                          aria-label={`Mark "${task.title}" as complete`}
+                          className="mt-0.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shrink-0"
+                        >
+                          {task.completed ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                          ) : (
+                            <Circle className="w-4 h-4" />
+                          )}
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                            {task.title}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-mono-num text-slate-500">
+                            <span>Impact {task.impact}/10</span>
+                            <span>·</span>
+                            <span>Speed {task.speed}/10</span>
+                            <span>·</span>
+                            <span>{task.effort}</span>
+                            {task.pinnedToday && (
+                              <span className="font-sans font-semibold accent-text">Pinned</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="py-6 text-center space-y-1">
+                    <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto" />
+                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      All active tasks completed!
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Run a fresh Brain Dump or add new tasks in Priority Matrix.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Attention Radar / Smart Recommendations */}
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-amber-500" />
+                    Attention Radar
+                  </h2>
+                  <span className="text-[11px] font-mono-num text-slate-400">
+                    {attentionAlerts.length} insights
+                  </span>
+                </div>
+
+                {attentionAlerts.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {attentionAlerts.map((alert) => (
+                      <div
+                        key={alert.id}
+                        className={`p-3 rounded-lg border text-xs space-y-1.5 ${
+                          alert.severity === 'high'
+                            ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-200 dark:border-amber-900/70'
+                            : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                            {alert.severity === 'high' ? (
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                            ) : (
+                              <TrendingUp className="w-3.5 h-3.5 accent-text shrink-0" />
+                            )}
+                            {alert.title}
+                          </span>
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                          {alert.detail}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onNavigateView(alert.targetView)}
+                          className="inline-flex items-center gap-1 font-semibold accent-text hover:underline"
+                        >
+                          {alert.ctaLabel}
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="py-5 text-center text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                    All core readiness pillars are on track.
+                  </div>
+                )}
+              </div>
+
+              {/* Recent Interview Readiness History */}
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-slate-400" />
+                    Recent Activity & Interview Scores
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateView('interview')}
+                    className="text-xs font-semibold accent-text hover:underline"
+                  >
+                    Practice →
+                  </button>
+                </div>
+
+                {profile.interviewReports.length > 0 ? (
+                  <div className="space-y-2">
+                    {profile.interviewReports.slice(0, 4).map((rep) => (
+                      <div
+                        key={rep.id}
+                        className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                            {rep.scenarioTitle || `${rep.track} interview`}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            {new Date(rep.createdAt).toLocaleDateString()} · {rep.committeeVerdict}
+                          </div>
+                        </div>
+                        <span
+                          className={`font-mono-num font-bold px-2 py-0.5 rounded text-xs shrink-0 ${
+                            rep.readinessScore >= 75
+                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                          }`}
+                        >
+                          {rep.readinessScore}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5" />
+                      {profile.brainDumpHistory.length} reframes · {metrics.completedLessons} lessons done
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateView('interview')}
+                      className="font-semibold accent-text hover:underline shrink-0"
+                    >
+                      Run 1st Interview
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Multi-Workspace Comparison Table (Switch & monitor across all workspaces) */}
+          <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                  All Personal Workspaces Comparison ({allProfiles.length})
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Monitor progress across every workspace and switch in one click.
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-[11px] uppercase tracking-wider text-slate-500">
+                    <th className="py-2.5 px-4 font-semibold">Workspace</th>
+                    <th className="py-2.5 px-3 font-semibold">Domain / Deadline</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Readiness</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Tasks</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Roadmap</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Projects</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {allProfilesBreakdown.map(({ profile: p, metrics: m }) => {
+                    const isCurrent = p.id === profile.id;
+                    return (
+                      <tr
+                        key={p.id}
+                        className={
+                          isCurrent
+                            ? 'bg-slate-50/90 dark:bg-slate-800/40'
+                            : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/20'
+                        }
+                      >
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                            <span>{p.name}</span>
+                            {isCurrent && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded accent-soft-bg accent-text">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-xs">
+                            {p.targetRole || DOMAIN_META[p.domain].label}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
+                          <div>{DOMAIN_META[p.domain].shortLabel}</div>
+                          <div className="text-[11px] font-mono-num text-slate-400">
+                            {p.targetDeadline}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono-num font-bold text-slate-900 dark:text-slate-100">
+                          {m.overallScore}%
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono-num text-slate-600 dark:text-slate-300">
+                          {m.completedTasks}/{m.totalTasks}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono-num text-slate-600 dark:text-slate-300">
+                          {m.doneMilestones}/{m.totalMilestones}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono-num text-slate-600 dark:text-slate-300">
+                          {m.projectCount}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          {isCurrent ? (
+                            <button
+                              type="button"
+                              onClick={() => onNavigateView('brain-dump')}
+                              className="text-xs font-semibold accent-text hover:underline"
+                            >
+                              Continue →
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onSelectProfile(p.id)}
+                              className="px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-md hover:bg-white dark:hover:bg-slate-800"
+                            >
+                              Switch
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ==================== TAB B: WORKSPACE FEATURE DIRECTORY ==================== */}
+      {dashboardTab === 'directory' && (
+        <div className="space-y-7">
+          {groups.map((group) => (
+            <section key={group.title} className="space-y-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                  {group.title}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{group.subtitle}</p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {group.items.map((item) => (
+                  <button
+                    key={item.view}
+                    type="button"
+                    onClick={() => onNavigateView(item.view)}
+                    className="group bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-5 text-left flex flex-col justify-between gap-4 transition-colors"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="p-2 rounded-lg accent-soft-bg accent-text">
+                          {item.icon}
+                        </span>
+                        <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                          {item.metric}
+                        </span>
+                      </div>
+                      <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {item.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        {item.description}
+                      </p>
+                      <div className="h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full accent-bg rounded-full"
+                          style={{ width: `${Math.max(4, item.progressPct)}%` }}
+                        />
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold accent-text group-hover:underline">
+                      Open Page
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

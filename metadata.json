@@ -1,0 +1,6 @@
+{
+  "name": "PathFinder Studio",
+  "description": "Customizable, multi-profile AI idea and task execution studio with brain dump reframing, adaptive priority matrices, interactive mind maps, roadmaps, and execution trackers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

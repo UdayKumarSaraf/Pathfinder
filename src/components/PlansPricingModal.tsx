@@ -1,0 +1,332 @@
+import React, { useState } from 'react';
+import { Check, Lock, Sparkles, X, ShieldCheck, ArrowUpRight, Crown } from 'lucide-react';
+import { usePlatformConfig } from '../context/PlatformConfigContext';
+import { PlanTier } from '../types/platform';
+
+function formatLimit(n: number, suffix = ''): string {
+  if (n < 0) return 'Unlimited';
+  return `${n}${suffix}`;
+}
+
+export function PlansPricingModal({
+  onOpenSupport,
+}: {
+  onOpenSupport?: (prefill?: string) => void;
+}) {
+  const { config, entitlement, pricingModalOpen, setPricingModalOpen } = usePlatformConfig();
+  const [currency, setCurrency] = useState<'USD' | 'INR'>('USD');
+  const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
+
+  if (!pricingModalOpen || !config) return null;
+
+  const currentTier: PlanTier = entitlement?.tier || 'free';
+  const featureList = Object.values(config.features).filter((f) => f.enabled);
+  const freeFeatures = featureList.filter((f) => f.tier === 'free');
+  const paidFeatures = featureList.filter((f) => f.tier === 'paid');
+
+  const tiers: PlanTier[] = ['free', 'pro', 'enterprise'];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-6 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Free and Paid Plans"
+    >
+      <div className="w-full max-w-5xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden my-auto">
+        {/* Header */}
+        <div className="px-5 sm:px-7 py-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider accent-text">
+              <Crown className="w-3.5 h-3.5" />
+              <span>PathFinder Studio Plans</span>
+              {config.launchMode === 'free-beta' && (
+                <span className="ml-1 px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                  FREE LAUNCH BETA ACTIVE
+                </span>
+              )}
+            </div>
+            <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
+              Free vs. Paid Versions — Real-Time Feature Comparison
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {config.launchMode === 'free-beta'
+                ? config.launchBannerText
+                : 'Plans, feature access, and monthly quotas are controlled live by the Platform Admin Portal.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPricingModalOpen(false)}
+            aria-label="Close plans modal"
+            className="p-2 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Currency & Billing Controls */}
+        <div className="px-5 sm:px-7 py-3 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-slate-600 dark:text-slate-300">
+            Your active account tier:{' '}
+            <span className="font-semibold uppercase text-slate-900 dark:text-slate-100">
+              {currentTier}
+            </span>
+            {entitlement?.isBetaAllAccess && (
+              <span className="ml-2 text-emerald-600 dark:text-emerald-400 font-medium">
+                (All Pro features unlocked during Beta)
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="inline-flex p-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs">
+              <button
+                type="button"
+                onClick={() => setCurrency('USD')}
+                className={`px-2.5 py-1 rounded-md font-medium ${
+                  currency === 'USD'
+                    ? 'accent-bg text-white'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                USD ($)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrency('INR')}
+                className={`px-2.5 py-1 rounded-md font-medium ${
+                  currency === 'INR'
+                    ? 'accent-bg text-white'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                INR (₹)
+              </button>
+            </div>
+
+            <div className="inline-flex p-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs">
+              <button
+                type="button"
+                onClick={() => setBilling('monthly')}
+                className={`px-2.5 py-1 rounded-md font-medium ${
+                  billing === 'monthly'
+                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                onClick={() => setBilling('annual')}
+                className={`px-2.5 py-1 rounded-md font-medium ${
+                  billing === 'annual'
+                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Annual (Save up to {config.plans.pro.annualDiscountPct}%)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Pricing Cards */}
+        <div className="p-5 sm:p-7 grid grid-cols-1 md:grid-cols-3 gap-4">
+          {tiers.map((tierKey) => {
+            const plan = config.plans[tierKey];
+            const isCurrent = currentTier === tierKey;
+            const isHighlighted = tierKey === 'pro';
+            const rawPrice = currency === 'USD' ? plan.priceUsdMonthly : plan.priceInrMonthly;
+            const effectivePrice =
+              billing === 'annual' && rawPrice > 0
+                ? Math.round(rawPrice * (1 - plan.annualDiscountPct / 100))
+                : rawPrice;
+            const symbol = currency === 'USD' ? '$' : '₹';
+
+            return (
+              <div
+                key={tierKey}
+                className={`rounded-xl border p-5 flex flex-col justify-between ${
+                  isHighlighted
+                    ? 'border-indigo-500 dark:border-indigo-500/70 bg-indigo-50/30 dark:bg-indigo-950/20 shadow-sm'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                      {plan.name}
+                    </h3>
+                    {isCurrent && (
+                      <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900">
+                        Active
+                      </span>
+                    )}
+                    {!isCurrent && isHighlighted && (
+                      <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded accent-bg text-white">
+                        Recommended
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 min-h-[34px]">
+                    {plan.tagline}
+                  </p>
+
+                  <div className="mt-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+                    <div className="flex items-baseline gap-1">
+                      <span className="font-display text-3xl font-bold font-mono-num text-slate-900 dark:text-slate-100">
+                        {symbol}
+                        {effectivePrice}
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">/month</span>
+                    </div>
+                    {billing === 'annual' && rawPrice > 0 && (
+                      <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+                        Billed annually ({plan.annualDiscountPct}% off {symbol}
+                        {rawPrice}/mo)
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Quotas */}
+                  <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-300">
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span>
+                        <strong>{formatLimit(plan.maxWorkspaces)}</strong> workspaces
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span>
+                        <strong>{formatLimit(plan.dailyAiReframes, '/day')}</strong> AI Brain Dump reframes
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span>
+                        <strong>{formatLimit(plan.monthlyCustomRoadmaps, '/mo')}</strong> Custom AI Roadmaps
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span>
+                        <strong>{formatLimit(plan.monthlyMockInterviews, '/mo')}</strong> Real-Time Interviews
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span>
+                        <strong>{formatLimit(plan.monthlyAtsScans, '/mo')}</strong> Global ATS & Outreach kits
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span>
+                        <strong>{formatLimit(plan.maxPortfolioProjects)}</strong> Portfolio & Git projects
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      {plan.proModeEnabled ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      ) : (
+                        <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      )}
+                      <span className={!plan.proModeEnabled ? 'text-slate-400' : ''}>
+                        Pro shortcuts, custom scoring & Cloud Sync
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800">
+                  {tierKey === 'free' ? (
+                    <button
+                      type="button"
+                      onClick={() => setPricingModalOpen(false)}
+                      className="w-full py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      {plan.ctaLabel || 'Continue Free'}
+                    </button>
+                  ) : plan.upgradeUrl && plan.upgradeUrl.startsWith('http') ? (
+                    <a
+                      href={plan.upgradeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold ${
+                        isHighlighted
+                          ? 'accent-bg text-white'
+                          : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                      }`}
+                    >
+                      <span>{plan.ctaLabel || `Upgrade to ${plan.name}`}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPricingModalOpen(false);
+                        onOpenSupport?.(
+                          `I would like to request ${plan.name} (${symbol}${effectivePrice}/mo) access for my account.`
+                        );
+                      }}
+                      className={`w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold ${
+                        isHighlighted
+                          ? 'accent-bg text-white'
+                          : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{plan.ctaLabel || `Request ${plan.name}`}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Live Feature Allocation Summary */}
+        <div className="px-5 sm:px-7 pb-6">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+              <div className="font-semibold text-slate-900 dark:text-slate-100 mb-2 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                Included in Free Tier ({freeFeatures.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {freeFeatures.map((f) => (
+                  <span
+                    key={f.key}
+                    className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                  >
+                    {f.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div className="font-semibold text-slate-900 dark:text-slate-100 mb-2 flex items-center gap-1.5">
+                <Crown className="w-3.5 h-3.5 text-amber-500" />
+                Pro / Paid Tier Features ({paidFeatures.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {paidFeatures.map((f) => (
+                  <span
+                    key={f.key}
+                    className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                  >
+                    {f.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

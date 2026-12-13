@@ -1,0 +1,478 @@
+import {
+  AtsKeywordMatrix,
+  CoachTone,
+  DomainPreset,
+  InterviewDifficulty,
+  InterviewQA,
+  InterviewReport,
+  InterviewTrack,
+  OutreachAudience,
+  PortfolioSpec,
+  PrioritizationFramework,
+  RepoKitResult,
+  WorkspaceProfile,
+} from '../types';
+import { GeneratedWorkspacePayload } from '../utils/workspaceHelpers';
+
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error((data as { error?: string }).error || `Request failed (${response.status})`);
+  }
+  return data as T;
+}
+
+function buildProfileContext(profile: WorkspaceProfile) {
+  return {
+    name: profile.name,
+    domain: profile.domain,
+    currentRole: profile.currentRole,
+    targetRole: profile.targetRole,
+    yearsExperience: profile.yearsExperience,
+    skills: profile.skills,
+    constraints: profile.constraints,
+    background: profile.background,
+    targetDeadline: profile.targetDeadline,
+    refinedProblemStatement: profile.refinedProblemStatement,
+    coachTone: profile.preferences.coachTone,
+    prioritizationFramework: profile.preferences.prioritizationFramework,
+  };
+}
+
+export async function generateWorkspaceWithAI(params: {
+  workspaceName: string;
+  domain: DomainPreset;
+  rawProblem: string;
+  background: string;
+  currentRole: string;
+  targetRole: string;
+  yearsExperience: string;
+  skills: string[];
+  constraints: string;
+  targetDeadline: string;
+  coachTone: CoachTone;
+  prioritizationFramework: PrioritizationFramework;
+}): Promise<GeneratedWorkspacePayload> {
+  return postJson<GeneratedWorkspacePayload>('/api/ai/generate-workspace', params);
+}
+
+export interface ReframeBrainDumpResponse {
+  reframedSummary: string;
+  coachingNote: string;
+  blindSpots: { title: string; detail: string; mitigation: string }[];
+  suggestedTasks: {
+    title: string;
+    description: string;
+    impact: number;
+    speed: number;
+    urgent: boolean;
+    important: boolean;
+    ruleTier: 'big' | 'medium' | 'small';
+    effort: string;
+    category: string;
+  }[];
+}
+
+export async function reframeBrainDumpWithAI(
+  rawText: string,
+  profile: WorkspaceProfile,
+  thoughtMode?: string
+): Promise<ReframeBrainDumpResponse> {
+  return postJson<ReframeBrainDumpResponse>('/api/ai/reframe-braindump', {
+    rawText,
+    thoughtMode: thoughtMode || 'unblock',
+    profileContext: buildProfileContext(profile),
+  });
+}
+
+export interface ExpandNodeResponse {
+  coachInsight: string;
+  children: { label: string; notes: string }[];
+}
+
+export async function expandMindMapNodeWithAI(params: {
+  nodeLabel: string;
+  nodeNotes: string;
+  ancestorPath: string[];
+  existingChildren: string[];
+  profile: WorkspaceProfile;
+}): Promise<ExpandNodeResponse> {
+  return postJson<ExpandNodeResponse>('/api/ai/expand-node', {
+    nodeLabel: params.nodeLabel,
+    nodeNotes: params.nodeNotes,
+    ancestorPath: params.ancestorPath,
+    existingChildren: params.existingChildren,
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export async function generateAtsKeywordsWithAI(params: {
+  targetRole: string;
+  targetRegion: string;
+  proStrictness: boolean;
+  profile: WorkspaceProfile;
+}): Promise<AtsKeywordMatrix> {
+  return postJson<AtsKeywordMatrix>('/api/ai/ats-keywords', {
+    targetRole: params.targetRole,
+    targetRegion: params.targetRegion,
+    proStrictness: params.proStrictness,
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export interface AtsGapBulletsResponse {
+  improvedSummary: string;
+  bullets: { text: string; keywordsCovered: string[] }[];
+}
+
+export async function generateAtsGapBulletsWithAI(params: {
+  resumeText: string;
+  missingKeywords: string[];
+  targetRole: string;
+  targetRegion: string;
+  profile: WorkspaceProfile;
+}): Promise<AtsGapBulletsResponse> {
+  return postJson<AtsGapBulletsResponse>('/api/ai/ats-gap-bullets', {
+    resumeText: params.resumeText,
+    missingKeywords: params.missingKeywords,
+    targetRole: params.targetRole,
+    targetRegion: params.targetRegion,
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export interface OutreachKitResponse {
+  resumeSummary: string;
+  quantifiedBullets: string[];
+  coverLetter: string;
+  outreachSubject: string;
+  outreachMessage: string;
+}
+
+export async function generateOutreachKitWithAI(params: {
+  jobDescription: string;
+  audience: OutreachAudience;
+  targetCompany: string;
+  profile: WorkspaceProfile;
+}): Promise<OutreachKitResponse> {
+  return postJson<OutreachKitResponse>('/api/ai/outreach-kit', {
+    jobDescription: params.jobDescription,
+    audience: params.audience,
+    targetCompany: params.targetCompany,
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export async function generateRepoKitWithAI(params: {
+  projectName: string;
+  projectSummary: string;
+  techStack: string;
+  includeCiDocker: boolean;
+  profile: WorkspaceProfile;
+}): Promise<RepoKitResult> {
+  return postJson<RepoKitResult>('/api/ai/repo-kit', {
+    projectName: params.projectName,
+    projectSummary: params.projectSummary,
+    techStack: params.techStack,
+    includeCiDocker: params.includeCiDocker,
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export async function generatePortfolioSpecWithAI(params: {
+  displayName: string;
+  headline: string;
+  contactEmail: string;
+  githubUrl: string;
+  linkedinUrl: string;
+  profile: WorkspaceProfile;
+}): Promise<PortfolioSpec> {
+  return postJson<PortfolioSpec>('/api/ai/portfolio-builder', {
+    displayName: params.displayName,
+    headline: params.headline,
+    contactEmail: params.contactEmail,
+    githubUrl: params.githubUrl,
+    linkedinUrl: params.linkedinUrl,
+    profileContext: {
+      ...buildProfileContext(params.profile),
+      roadmapPhases: params.profile.roadmapPhases,
+      tasks: params.profile.tasks,
+    },
+  });
+}
+
+export interface InterviewStepResponse {
+  interviewerReaction: string;
+  isFollowUp: boolean;
+  depthCheckNote: string;
+  nextQuestion: string;
+  focusTip: string;
+}
+
+export async function nextInterviewStepWithAI(params: {
+  track: InterviewTrack;
+  difficulty: InterviewDifficulty;
+  history: InterviewQA[];
+  questionNumber: number;
+  totalQuestions: number;
+  profile: WorkspaceProfile;
+}): Promise<InterviewStepResponse> {
+  return postJson<InterviewStepResponse>('/api/ai/interview-step', {
+    track: params.track,
+    difficulty: params.difficulty,
+    history: params.history,
+    questionNumber: params.questionNumber,
+    totalQuestions: params.totalQuestions,
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export async function generateInterviewReportWithAI(params: {
+  track: InterviewTrack;
+  difficulty: InterviewDifficulty;
+  history: InterviewQA[];
+  profile: WorkspaceProfile;
+}): Promise<Omit<InterviewReport, 'id' | 'createdAt' | 'track' | 'difficulty'>> {
+  return postJson<Omit<InterviewReport, 'id' | 'createdAt' | 'track' | 'difficulty'>>(
+    '/api/ai/interview-report',
+    {
+      track: params.track,
+      difficulty: params.difficulty,
+      history: params.history,
+      profileContext: buildProfileContext(params.profile),
+    }
+  );
+}
+
+export interface MindsetSessionResponse {
+  affirmations: { text: string; category: string }[];
+  visualizationTitle: string;
+  visualizationScript: string;
+  calmResetScript: string;
+}
+
+export async function generateMindsetSessionWithAI(params: {
+  milestoneFocus?: string;
+  profile: WorkspaceProfile;
+}): Promise<MindsetSessionResponse> {
+  return postJson<MindsetSessionResponse>('/api/ai/mindset-session', {
+    milestoneFocus: params.milestoneFocus || '',
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export interface CustomRoleRoadmapResponse {
+  blueprintSummary: string;
+  meta: {
+    targetRole: string;
+    currentSkills: string[];
+    targetSkills: string[];
+    experienceLevel: string;
+    timeline: string;
+  };
+  mindMap: {
+    rootLabel: string;
+    rootNotes: string;
+    branches: {
+      label: string;
+      notes: string;
+      importance: string;
+      whyImportant: string;
+      children: {
+        label: string;
+        notes: string;
+        importance: string;
+        whyImportant: string;
+      }[];
+    }[];
+  };
+  roadmapPhases: {
+    title: string;
+    timeframe: string;
+    objective: string;
+    milestones: {
+      title: string;
+      estimatedTime: string;
+      importance: string;
+      whyImportant: string;
+    }[];
+  }[];
+}
+
+export async function generateCustomRoleRoadmapWithAI(params: {
+  targetRole: string;
+  currentSkills: string[];
+  targetSkills: string[];
+  experienceLevel: string;
+  timeline: string;
+  focusNote?: string;
+  profile: WorkspaceProfile;
+}): Promise<CustomRoleRoadmapResponse> {
+  return postJson<CustomRoleRoadmapResponse>('/api/ai/custom-role-roadmap', {
+    targetRole: params.targetRole,
+    currentSkills: params.currentSkills,
+    targetSkills: params.targetSkills,
+    experienceLevel: params.experienceLevel,
+    timeline: params.timeline,
+    focusNote: params.focusNote || '',
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export interface MindMapNodeDetailResponse {
+  overview: string;
+  keyConcepts: { title: string; explanation: string }[];
+  prerequisites: string[];
+  pitfalls: string[];
+  codeOrExample: string;
+  interviewQuestions: { question: string; strongAnswer: string }[];
+  resources: { title: string; url: string; type: string }[];
+  practiceChecklist: string[];
+}
+
+export async function generateMindMapNodeDetailWithAI(params: {
+  nodeLabel: string;
+  nodeNotes: string;
+  whyImportant?: string;
+  importance?: string;
+  ancestorPath: string[];
+  sourceUrl?: string;
+  profile: WorkspaceProfile;
+}): Promise<MindMapNodeDetailResponse> {
+  return postJson<MindMapNodeDetailResponse>('/api/ai/mindmap-node-detail', {
+    nodeLabel: params.nodeLabel,
+    nodeNotes: params.nodeNotes,
+    whyImportant: params.whyImportant || '',
+    importance: params.importance || 'recommended',
+    ancestorPath: params.ancestorPath,
+    sourceUrl: params.sourceUrl || '',
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export interface ProjectScaffoldResponse {
+  title: string;
+  tagline: string;
+  role: string;
+  stack: string[];
+  problem: string;
+  solution: string;
+  architecture: string;
+  impactMetrics: string;
+  features: string[];
+  folderStructure: string;
+  readmeMarkdown: string;
+  files: { filename: string; language: string; content: string }[];
+}
+
+export async function generateProjectScaffoldWithAI(params: {
+  title: string;
+  ideaDescription: string;
+  category: string;
+  stack: string[];
+  customRequirements?: string;
+  profile: WorkspaceProfile;
+}): Promise<ProjectScaffoldResponse> {
+  return postJson<ProjectScaffoldResponse>('/api/ai/project-scaffold', {
+    title: params.title,
+    ideaDescription: params.ideaDescription,
+    category: params.category,
+    stack: params.stack,
+    customRequirements: params.customRequirements || '',
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export interface GeneratedCourseResponse {
+  title: string;
+  subtitle: string;
+  category: string;
+  estimatedHours: string;
+  modules: {
+    title: string;
+    objective: string;
+    lessons: {
+      title: string;
+      duration: string;
+      summary: string;
+      contentMarkdown: string;
+      codeExample: string;
+      keyTakeaways: string[];
+      quiz: {
+        question: string;
+        options: string[];
+        correctIndex: number;
+        explanation: string;
+      };
+    }[];
+  }[];
+  projects: {
+    title: string;
+    difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
+    description: string;
+    stack: string[];
+    acceptanceCriteria: string[];
+    freeAiPrompt: string;
+    selfCodedGuide: string;
+  }[];
+}
+
+export async function generateCourseWithAI(params: {
+  topic: string;
+  level: 'Beginner' | 'Intermediate' | 'Advanced';
+  goalNote?: string;
+  profile: WorkspaceProfile;
+}): Promise<GeneratedCourseResponse> {
+  return postJson<GeneratedCourseResponse>('/api/ai/generate-course', {
+    topic: params.topic,
+    level: params.level,
+    goalNote: params.goalNote || '',
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export interface ScenarioStepResponse {
+  injectAlert: string;
+  stakeholderRole: string;
+  nextPrompt: string;
+  liveFeedback: string;
+  signals: {
+    decisionClarity: number;
+    technicalDepth: number;
+    stakeholderComposure: number;
+    tradeoffRigor: number;
+  };
+  coachingTip: string;
+}
+
+export async function nextScenarioStepWithAI(params: {
+  scenarioTitle: string;
+  scenarioBrief: string;
+  difficulty: InterviewDifficulty;
+  turnNumber: number;
+  totalTurns: number;
+  turns: {
+    injectAlert: string;
+    stakeholderRole: string;
+    prompt: string;
+    userResponse?: string;
+  }[];
+  profile: WorkspaceProfile;
+}): Promise<ScenarioStepResponse> {
+  return postJson<ScenarioStepResponse>('/api/ai/scenario-interview-step', {
+    scenarioTitle: params.scenarioTitle,
+    scenarioBrief: params.scenarioBrief,
+    difficulty: params.difficulty,
+    turnNumber: params.turnNumber,
+    totalTurns: params.totalTurns,
+    turns: params.turns,
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+

@@ -1,0 +1,213 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated PathFinder Studio user account metadata (PII isolated to owner only).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["google", "password", "anonymous"],
+          "maxLength": 32
+        },
+        "activeWorkspaceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "authProvider", "createdAt", "updatedAt"]
+    },
+    "WorkspaceDocument": {
+      "title": "WorkspaceDocument",
+      "description": "User-owned PathFinder Studio workspace with structured native profile data.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "domain": {
+          "type": "string",
+          "enum": ["career", "product", "skill", "custom"],
+          "maxLength": 32
+        },
+        "currentRole": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "targetRole": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "targetDeadline": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "refinedProblemStatement": {
+          "type": "string",
+          "maxLength": 2500
+        },
+        "profileData": {
+          "type": "object",
+          "description": "Native Firestore Map holding workspace preferences, tasks, mind map, roadmap, logs, and reports."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "domain", "profileData", "createdAt", "updatedAt"]
+    },
+    "UserProject": {
+      "title": "UserProject",
+      "description": "Customizable user portfolio project with starter code and version control deployment config.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "buildMode": {
+          "type": "string",
+          "enum": ["ai-assisted", "self-coded"],
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["idea", "in-progress", "ready", "deployed"],
+          "maxLength": 32
+        },
+        "addedToPortfolio": {
+          "type": "boolean"
+        },
+        "projectData": {
+          "type": "object",
+          "description": "Native Map holding stack, files, README, architecture, and git repository metadata."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "category", "buildMode", "status", "addedToPortfolio", "projectData", "createdAt", "updatedAt"]
+    },
+    "CourseProgress": {
+      "title": "CourseProgress",
+      "description": "User course enrollment, completed lessons, quiz scores, and custom AI-generated courses.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "completedLessonIds": {
+          "type": "array",
+          "description": "Bounded list of completed lesson IDs (max 100)."
+        },
+        "courseData": {
+          "type": "object",
+          "description": "Native Map holding custom course content, notes, and quiz scores."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "category", "completedLessonIds", "courseData", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Owner-only user account document (PII isolated to owner)."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceDocument" },
+      "description": "Owner-only PathFinder Studio workspaces."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/UserProject" },
+      "description": "Owner-only customizable portfolio projects and version control deployment configs."
+    },
+    "/users/{userId}/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseProgress" },
+      "description": "Owner-only course progress and custom generated learning tracks."
+    }
+  }
+}
