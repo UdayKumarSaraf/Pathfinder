@@ -23,6 +23,7 @@ bash deploy-github.sh
 1. Go to [https://dashboard.render.com](https://dashboard.render.com) → **New + → Blueprint** → select `udaykumarsaraf/pathfinder-studio`.
 2. Render reads `render.yaml` automatically (Node `22.14.0`, builds frontend + `dist/server.mjs`, checks `/api/health`).
 3. Fill in `GEMINI_API_KEY` and `ADMIN_PASSCODE` when prompted, then click **Apply**.
+4. The Blueprint sets `autoDeployTrigger: checksPass`. GitHub Actions type-checks and builds pull requests and pushes to `main`; Render deploys a connected `main` commit after checks pass. Confirm the Render service remains connected to this repository and automatic deploys are enabled.
 
 ### Option 2 — Manual Render Web Service Settings (If you already created a Web Service)
 Update these exact fields in your Render Service → **Settings**:

@@ -11,6 +11,7 @@ import {
   Globe,
   FileSearch,
   Radio,
+  Sparkles,
   Wind,
   Plus,
   Menu,
@@ -110,6 +111,9 @@ const MindsetStudioView = React.lazy(() =>
 );
 const AdminMonitorView = React.lazy(() =>
   import('./components/AdminMonitorView').then((m) => ({ default: m.AdminMonitorView }))
+);
+const GrowthAgentView = React.lazy(() =>
+  import('./components/GrowthAgentView').then((m) => ({ default: m.GrowthAgentView }))
 );
 const SeparateAdminPortal = React.lazy(() =>
   import('./components/SeparateAdminPortal').then((m) => ({ default: m.SeparateAdminPortal }))
@@ -236,6 +240,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: <Wind className="w-4 h-4 shrink-0" />,
   },
   {
+    id: 'growth-agent',
+    group: 'system',
+    label: 'Growth Agent',
+    shortLabel: 'Growth',
+    icon: <Sparkles className="w-4 h-4 shrink-0" />,
+  },
+  {
     id: 'admin',
     group: 'system',
     label: 'Admin & System Monitor',
@@ -258,6 +269,7 @@ const NEXT_VIEW_MAP: Record<WorkspaceView, WorkspaceView> = {
   'google-workspace': 'interview',
   interview: 'mindset',
   mindset: 'overview',
+  'growth-agent': 'overview',
   admin: 'overview',
 };
 
@@ -1450,6 +1462,7 @@ export default function App() {
                     onUpdateProfile={updateActiveProfile}
                   />
                 )}
+                {activeView === 'growth-agent' && <GrowthAgentView />}
                 {activeView === 'admin' && <AdminMonitorView />}
               </>
             )}
