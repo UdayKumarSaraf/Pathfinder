@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ModalPortal } from './ModalPortal';
 import {
   Check,
   Plus,
@@ -893,27 +894,31 @@ export function DailyFocusTrackerView({
 
       {/* Column Customization Modal */}
       {showColumnModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Customize Tracker Columns
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowColumnModal(false)}
-                aria-label="Close column settings"
-                className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <ModalPortal onEscape={() => setShowColumnModal(false)}>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-3 sm:p-4 pt-safe pb-safe pl-safe pr-safe"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowColumnModal(false);
+            }}
+          >
+            <div className="w-full max-w-md max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
+              <div className="shrink-0 flex items-center justify-between px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Customize Tracker Columns
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowColumnModal(false)}
+                  aria-label="Close column settings"
+                  className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-            <div className="p-5 space-y-4 max-h-[65vh] overflow-y-auto">
+              <div className="flex-1 min-h-0 p-5 space-y-4 overflow-y-auto overscroll-contain">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Tracker table title
@@ -994,7 +999,7 @@ export function DailyFocusTrackerView({
               </form>
             </div>
 
-            <div className="flex justify-end px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+            <div className="shrink-0 flex justify-end px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
               <button
                 type="button"
                 onClick={() => setShowColumnModal(false)}
@@ -1003,8 +1008,9 @@ export function DailyFocusTrackerView({
                 Done
               </button>
             </div>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       <WorkspaceConfirmModal

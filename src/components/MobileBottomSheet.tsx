@@ -8,6 +8,7 @@ import {
   LogOut,
   Moon,
   Plus,
+  Server,
   Settings2,
   Sliders,
   Smartphone,
@@ -21,6 +22,7 @@ import {
   WorkspaceProfile,
   WorkspaceView,
 } from '../types';
+import { ModalPortal } from './ModalPortal';
 
 export interface MobileSheetNavItem {
   id: WorkspaceView;
@@ -43,6 +45,7 @@ interface MobileBottomSheetProps {
   navItems: MobileSheetNavItem[];
   activeView: WorkspaceView;
   onNavigateView: (view: WorkspaceView) => void;
+  onNavigateAdminApp: () => void;
   onNavigateAdminPortal: () => void;
   profiles: WorkspaceProfile[];
   activeProfile: WorkspaceProfile;
@@ -57,6 +60,7 @@ interface MobileBottomSheetProps {
   tierLabel: string;
   displayName: string;
   isCloudUser: boolean;
+  isAppOwner: boolean;
   isInstalled: boolean;
   onLogout: () => Promise<void>;
 }
@@ -68,6 +72,7 @@ export function MobileBottomSheet({
   navItems,
   activeView,
   onNavigateView,
+  onNavigateAdminApp,
   onNavigateAdminPortal,
   profiles,
   activeProfile,
@@ -82,6 +87,7 @@ export function MobileBottomSheet({
   tierLabel,
   displayName,
   isCloudUser,
+  isAppOwner,
   isInstalled,
   onLogout,
 }: MobileBottomSheetProps) {
@@ -117,27 +123,28 @@ export function MobileBottomSheet({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 md:hidden flex flex-col justify-end"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Mobile navigation and workspace menu"
-    >
-      {/* Backdrop */}
+    <ModalPortal onEscape={onClose}>
       <div
-        className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs"
-        onClick={onClose}
-      />
-
-      {/* Bottom Sheet Panel */}
-      <div
-        className="relative z-10 w-full max-h-[88dvh] bg-white dark:bg-[#111827] rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col animate-sheet-up pb-safe"
-        style={
-          dragOffsetY > 0
-            ? { transform: `translateY(${dragOffsetY}px)`, transition: 'none' }
-            : undefined
-        }
+        className="fixed inset-0 z-[100] flex flex-col justify-end"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mobile navigation and workspace menu"
       >
+        {/* Backdrop */}
+        <div
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+          onClick={onClose}
+        />
+
+        {/* Bottom Sheet Panel */}
+        <div
+          className="relative z-10 w-full max-h-[calc(100dvh-0.75rem)] bg-white dark:bg-[#111827] rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-sheet-up pb-safe pl-safe pr-safe"
+          style={
+            dragOffsetY > 0
+              ? { transform: `translateY(${dragOffsetY}px)`, transition: 'none' }
+              : undefined
+          }
+        >
         {/* Swipe Drag Handle + Header */}
         <div
           onTouchStart={handleTouchStart}
@@ -321,18 +328,31 @@ export function MobileBottomSheet({
                         </button>
                       );
                     })}
-                    {group.id === 'system' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onNavigateAdminPortal();
-                        }}
-                        className="min-h-[52px] flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border bg-slate-50/80 dark:bg-slate-900/70 border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-left active:scale-[0.98]"
-                      >
-                        <KeyRound className="w-4 h-4 shrink-0 text-indigo-500" />
-                        <span className="text-xs font-semibold truncate">Admin Portal</span>
-                      </button>
+                    {isAppOwner && group.id === 'system' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onNavigateAdminApp();
+                          }}
+                          className="min-h-[52px] flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border bg-slate-50/80 dark:bg-slate-900/70 border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-left active:scale-[0.98]"
+                        >
+                          <Server className="w-4 h-4 shrink-0 text-indigo-500" />
+                          <span className="text-xs font-semibold truncate">Admin App</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onNavigateAdminPortal();
+                          }}
+                          className="min-h-[52px] flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border bg-slate-50/80 dark:bg-slate-900/70 border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-left active:scale-[0.98]"
+                        >
+                          <KeyRound className="w-4 h-4 shrink-0 text-indigo-500" />
+                          <span className="text-xs font-semibold truncate">Admin Portal</span>
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -382,6 +402,7 @@ export function MobileBottomSheet({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

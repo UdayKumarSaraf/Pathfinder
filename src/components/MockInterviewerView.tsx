@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ModalPortal } from './ModalPortal';
 import {
   Mic,
   MicOff,
@@ -789,13 +790,17 @@ export function MockInterviewerView({
 
       {/* 60-Second Pre-Interview Calm Reset Modal */}
       {calmOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="60-Second Pre-Interview Calm Reset"
-        >
-          <div className="w-full max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xl space-y-5 text-center">
+        <ModalPortal onEscape={closeCalmReset}>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-3 sm:p-4 pt-safe pb-safe pl-safe pr-safe backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-label="60-Second Pre-Interview Calm Reset"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeCalmReset();
+            }}
+          >
+            <div className="w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-semibold accent-text">
                 <Wind className="w-4 h-4" />
@@ -915,8 +920,9 @@ export function MockInterviewerView({
                 Open Full Mindset &amp; 2-Min Visualization Studio →
               </button>
             )}
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* ================= MODE 1: SETUP & HISTORY ================= */}

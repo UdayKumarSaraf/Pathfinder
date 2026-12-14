@@ -127,9 +127,27 @@ export async function sendGoogleAiModeQuery(payload: {
 // ============================================================================
 // SEPARATE ADMIN PORTAL AUTH & CONTROL CLIENT (IN-MEMORY BEARER TOKENS ONLY)
 // ============================================================================
-export async function getPortalAuthStatus(token?: string | null): Promise<AdminPortalAuthStatus> {
+async function buildOwnerPortalHeaders(
+  token?: string | null,
+  includeJson = false
+): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
+  if (includeJson) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
+  try {
+    const { auth } = await import('../firebase');
+    const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+    if (idToken) {
+      headers['X-Firebase-Id-Token'] = idToken;
+    }
+  } catch {
+    // Non-owner callers omit the token and are rejected server-side
+  }
+  return headers;
+}
+
+export async function getPortalAuthStatus(token?: string | null): Promise<AdminPortalAuthStatus> {
+  const headers = await buildOwnerPortalHeaders(token);
   const res = await fetch('/api/admin-portal/auth/status', { headers });
   return parseJsonResponse(res);
 }
@@ -140,9 +158,10 @@ export async function signupAdminPortal(payload: {
   password: string;
   accessCode?: string;
 }): Promise<{ token: string; expiresAt: string; admin: AdminPortalUserInfo }> {
+  const headers = await buildOwnerPortalHeaders(null, true);
   const res = await fetch('/api/admin-portal/auth/signup', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload),
   });
   return parseJsonResponse(res);
@@ -153,25 +172,26 @@ export async function loginAdminPortal(payload: {
   password?: string;
   masterPasscode?: string;
 }): Promise<{ token: string; expiresAt: string; admin: AdminPortalUserInfo }> {
+  const headers = await buildOwnerPortalHeaders(null, true);
   const res = await fetch('/api/admin-portal/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload),
   });
   return parseJsonResponse(res);
 }
 
 export async function logoutAdminPortal(token: string): Promise<void> {
+  const headers = await buildOwnerPortalHeaders(token);
   await fetch('/api/admin-portal/auth/logout', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
+    headers,
   }).catch(() => {});
 }
 
 export async function fetchAdminPortalDashboard(token: string): Promise<AdminPortalDashboardData> {
-  const res = await fetch('/api/admin-portal/dashboard', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const headers = await buildOwnerPortalHeaders(token);
+  const res = await fetch('/api/admin-portal/dashboard', { headers });
   return parseJsonResponse(res);
 }
 
@@ -179,12 +199,10 @@ export async function saveAdminPortalConfig(
   token: string,
   config: PlatformConfig
 ): Promise<{ config: PlatformConfig; broadcastCount: number }> {
+  const headers = await buildOwnerPortalHeaders(token, true);
   const res = await fetch('/api/admin-portal/config', {
     method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers,
     body: JSON.stringify({ config }),
   });
   return parseJsonResponse(res);
@@ -201,12 +219,10 @@ export async function upsertUserPlanOverride(
     note?: string;
   }
 ): Promise<{ userOverrides: UserPlanOverride[] }> {
+  const headers = await buildOwnerPortalHeaders(token, true);
   const res = await fetch('/api/admin-portal/users', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers,
     body: JSON.stringify(override),
   });
   return parseJsonResponse(res);
@@ -216,9 +232,10 @@ export async function deleteUserPlanOverride(
   token: string,
   email: string
 ): Promise<{ userOverrides: UserPlanOverride[] }> {
+  const headers = await buildOwnerPortalHeaders(token);
   const res = await fetch(`/api/admin-portal/users/${encodeURIComponent(email)}`, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
+    headers,
   });
   return parseJsonResponse(res);
 }
@@ -229,12 +246,10 @@ export async function replyToSupportTicket(
   replyText: string,
   status?: SupportTicket['status']
 ): Promise<{ ticket: SupportTicket }> {
+  const headers = await buildOwnerPortalHeaders(token, true);
   const res = await fetch(`/api/admin-portal/tickets/${encodeURIComponent(ticketId)}/reply`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers,
     body: JSON.stringify({ replyText, status }),
   });
   return parseJsonResponse(res);
@@ -245,12 +260,10 @@ export async function updateSupportTicketStatus(
   ticketId: string,
   status: SupportTicket['status']
 ): Promise<{ ticket: SupportTicket }> {
+  const headers = await buildOwnerPortalHeaders(token, true);
   const res = await fetch(`/api/admin-portal/tickets/${encodeURIComponent(ticketId)}/status`, {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers,
     body: JSON.stringify({ status }),
   });
   return parseJsonResponse(res);

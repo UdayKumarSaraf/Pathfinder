@@ -10,6 +10,8 @@ import {
   ExternalLink,
   Copy,
   Check,
+  RotateCcw,
+  X,
 } from 'lucide-react';
 import {
   PortfolioCaseStudy,
@@ -44,6 +46,15 @@ export function PortfolioView({
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [copiedHtml, setCopiedHtml] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'reset' | 'remove' | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  const flashNotice = (msg: string) => {
+    setStatusNotice(msg);
+    window.setTimeout(() => {
+      setStatusNotice((curr) => (curr === msg ? null : curr));
+    }, 3200);
+  };
 
   const syncedProjectCount = (profile.projects || []).filter((p) => p.addedToPortfolio).length;
 
@@ -90,7 +101,7 @@ export function PortfolioView({
           solution: p.solution,
           architecture: p.architecture,
           impactMetrics: p.impactMetrics,
-          liveDemoUrl: p.gitConfig.liveDemoUrl || undefined,
+          liveDemoUrl: p.gitConfig?.liveDemoUrl || undefined,
         }));
 
       onUpdateProfile((prev) => ({
@@ -176,8 +187,75 @@ export function PortfolioView({
     });
   };
 
+  const handleResetPortfolioToSynced = () => {
+    const syncedFromProjects = (profile.projects || [])
+      .filter((p) => p.addedToPortfolio)
+      .map((p): PortfolioCaseStudy => ({
+        id: p.id,
+        title: p.title,
+        role: p.role || 'Builder / Engineer',
+        stack: p.stack,
+        problem: p.problem,
+        solution: p.solution,
+        architecture: p.architecture,
+        impactMetrics: p.impactMetrics,
+        liveDemoUrl: p.gitConfig?.liveDemoUrl || undefined,
+      }));
+    const resetSpec: PortfolioSpec = {
+      displayName: profile.name,
+      heroHeadline: `${profile.targetRole || 'Builder'} · ${profile.yearsExperience || 'Portfolio'}`,
+      aboutBio: profile.refinedProblemStatement || profile.background || '',
+      coreSkills: profile.skills.length > 0 ? profile.skills : [],
+      contactEmail: '',
+      githubUrl: '',
+      linkedinUrl: '',
+      caseStudies: syncedFromProjects,
+    };
+    setDisplayName(resetSpec.displayName);
+    setHeadline(resetSpec.heroHeadline);
+    setContactEmail('');
+    setGithubUrl('');
+    setLinkedinUrl('');
+    setShowPreview(false);
+    setConfirmAction(null);
+    onUpdateProfile((prev) => ({
+      ...prev,
+      savedPortfolio: resetSpec,
+      updatedAt: new Date().toISOString(),
+    }));
+    flashNotice('Portfolio reset cleanly to your workspace defaults and synced projects.');
+  };
+
+  const handleRemovePortfolioData = () => {
+    setShowPreview(false);
+    setConfirmAction(null);
+    setContactEmail('');
+    setGithubUrl('');
+    setLinkedinUrl('');
+    onUpdateProfile((prev) => ({
+      ...prev,
+      savedPortfolio: null,
+      projects: (prev.projects || []).map((p) => ({ ...p, addedToPortfolio: false })),
+      updatedAt: new Date().toISOString(),
+    }));
+    flashNotice('Portfolio data removed from your workspace. Re-add anytime when needed.');
+  };
+
   return (
     <div className="space-y-6">
+      {statusNotice && (
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+          <span>{statusNotice}</span>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            aria-label="Dismiss notice"
+            className="text-emerald-600 hover:text-emerald-900 dark:hover:text-emerald-100"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -221,6 +299,79 @@ export function PortfolioView({
           )}
         </div>
       </div>
+
+      {/* Dynamic Portfolio Data Management Bar */}
+      {savedPortfolio ? (
+        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-slate-600 dark:text-slate-400">
+            Portfolio is currently <strong className="text-emerald-600 dark:text-emerald-400">included</strong> in your workspace data ({savedPortfolio.caseStudies.length} case stud{savedPortfolio.caseStudies.length === 1 ? 'y' : 'ies'}).
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {confirmAction === 'reset' ? (
+              <div className="flex items-center gap-2 text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2.5 py-1 rounded-lg">
+                <span className="text-amber-800 dark:text-amber-200">Reset to synced projects?</span>
+                <button
+                  type="button"
+                  onClick={handleResetPortfolioToSynced}
+                  className="px-2 py-0.5 rounded bg-amber-600 text-white font-semibold"
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  className="px-1.5 py-0.5 text-slate-600 dark:text-slate-300"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmAction('reset')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset Portfolio
+              </button>
+            )}
+
+            {confirmAction === 'remove' ? (
+              <div className="flex items-center gap-2 text-xs bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-2.5 py-1 rounded-lg">
+                <span className="text-rose-700 dark:text-rose-200">Remove all portfolio data?</span>
+                <button
+                  type="button"
+                  onClick={handleRemovePortfolioData}
+                  className="px-2 py-0.5 rounded bg-rose-600 text-white font-semibold"
+                >
+                  Remove
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  className="px-1.5 py-0.5 text-slate-600 dark:text-slate-300"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmAction('remove')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Remove Portfolio from Data
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="px-4 py-3 rounded-xl bg-slate-100/90 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+          Portfolio data is currently <strong className="text-slate-900 dark:text-slate-100">not included</strong> in your workspace. Generate a portfolio below, add a custom case study, or sync projects from Project Studio whenever you want to include it.
+        </div>
+      )}
 
       {/* Live Preview Frame */}
       {showPreview && savedPortfolio ? (

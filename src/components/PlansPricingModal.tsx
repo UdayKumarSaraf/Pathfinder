@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Lock, Sparkles, X, ShieldCheck, ArrowUpRight, Crown } from 'lucide-react';
 import { usePlatformConfig } from '../context/PlatformConfigContext';
 import { PlanTier } from '../types/platform';
+import { ModalPortal } from './ModalPortal';
 
 function formatLimit(n: number, suffix = ''): string {
   if (n < 0) return 'Unlimited';
@@ -27,15 +28,19 @@ export function PlansPricingModal({
   const tiers: PlanTier[] = ['free', 'pro', 'enterprise'];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-6 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Free and Paid Plans"
-    >
-      <div className="w-full max-w-5xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden my-auto">
-        {/* Header */}
-        <div className="px-5 sm:px-7 py-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-4">
+    <ModalPortal onEscape={() => setPricingModalOpen(false)}>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-2.5 sm:p-6 pt-safe pb-safe pl-safe pr-safe"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Free and Paid Plans"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setPricingModalOpen(false);
+        }}
+      >
+        <div className="w-full max-w-5xl max-h-[calc(100dvh-1.25rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+          {/* Header */}
+          <div className="shrink-0 px-4 sm:px-7 py-4 sm:py-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider accent-text">
               <Crown className="w-3.5 h-3.5" />
@@ -65,8 +70,10 @@ export function PlansPricingModal({
           </button>
         </div>
 
+        {/* Scrollable Content (Controls + Pricing Cards + Feature Summary) */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
         {/* Currency & Billing Controls */}
-        <div className="px-5 sm:px-7 py-3 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 sm:px-7 py-3 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-slate-600 dark:text-slate-300">
             Your active account tier:{' '}
             <span className="font-semibold uppercase text-slate-900 dark:text-slate-100">
@@ -326,7 +333,9 @@ export function PlansPricingModal({
             </div>
           </div>
         </div>
+        </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

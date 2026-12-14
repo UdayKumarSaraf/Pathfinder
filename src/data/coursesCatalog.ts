@@ -478,4 +478,503 @@ git push -u origin feat/rate-limiter-middleware`,
       },
     ],
   },
+  {
+    id: 'course-git-github-foundations',
+    title: 'Git, GitHub & Modern Developer Foundations',
+    subtitle:
+      'Start from scratch with repositories, commits, branches, pull requests, clean READMEs, and safe secret management.',
+    category: 'Developer Foundations',
+    level: 'Beginner',
+    estimatedHours: '4 hrs',
+    modules: [
+      {
+        id: 'mod-git-beg-1',
+        title: 'Module 1: Everyday Git Commits, Branching & Recovery',
+        objective: 'Track changes confidently, isolate work on branches, and undo mistakes without losing code.',
+        lessons: [
+          {
+            id: 'les-git-beg-1-1',
+            title: 'Working Tree, Staging Area & Clean Commit History',
+            duration: '15 min',
+            summary:
+              'Understand the three Git states and write small, atomic commits that teammates can review in seconds.',
+            contentMarkdown: `Git manages your code across three areas: the Working Directory (files you edit), the Staging Area (changes queued for your next snapshot), and the Repository history (committed snapshots).
+
+1. Check status before every commit with git status and git diff so unintended files never slip in.
+2. Stage focused changes (git add src/feature.ts) instead of dumping unrelated edits into one giant commit.
+3. Write descriptive commit messages in imperative mood (e.g., "feat: add level filter to course catalog").
+4. Always create a .gitignore file on day one to exclude node_modules/, .env, and build artifacts.`,
+            codeExample: `# Initialize a repo and make your first clean commit
+git init -b main
+git status
+git add README.md src/
+git commit -m "feat: add initial project scaffold and README"
+git log --oneline -n 5`,
+            keyTakeaways: [
+              'Review git status and git diff before committing.',
+              'Keep each commit small and focused on one logical change.',
+              'Always ignore .env and dependency folders with .gitignore.',
+            ],
+            quiz: {
+              id: 'q-git-beg-1-1',
+              question: 'Which Git command lets you inspect unstaged line-by-line changes before running git add?',
+              options: ['git push', 'git diff', 'git init', 'git tag'],
+              correctIndex: 1,
+              explanation:
+                'git diff shows exact line additions and removals in your working tree compared to the staging area.',
+            },
+          },
+          {
+            id: 'les-git-beg-1-2',
+            title: 'Feature Branches, Pull Requests & Resolving Conflicts',
+            duration: '20 min',
+            summary:
+              'Work cleanly on feature branches, open clear pull requests, and resolve merge conflicts calmly.',
+            contentMarkdown: `Never develop risky changes directly on main. Feature branches let you experiment freely while keeping main always deployable.
+
+1. Create a branch per task: git checkout -b feat/user-profile.
+2. Sync frequently with main (git fetch origin && git merge origin/main) to keep conflicts tiny.
+3. When a merge conflict occurs, Git marks both versions between <<<<<<< and >>>>>>> — pick the right code, remove the markers, test locally, and commit.`,
+            codeExample: `# Safe feature branch flow
+git checkout -b feat/search-filter
+# ... edit and test ...
+git add .
+git commit -m "feat: add difficulty level filter"
+git push -u origin feat/search-filter`,
+            keyTakeaways: [
+              'Use one short-lived branch per feature or bug fix.',
+              'Sync with main regularly to minimize merge conflicts.',
+              'Always run tests locally after resolving any conflict.',
+            ],
+            quiz: {
+              id: 'q-git-beg-1-2',
+              question: 'Why do engineering teams use short-lived feature branches instead of pushing directly to main?',
+              options: [
+                'To make repositories slower',
+                'To isolate changes for code review and automated CI checks before merging',
+                'Because Git only allows commits on branches named feat',
+                'To avoid writing commit messages',
+              ],
+              correctIndex: 1,
+              explanation:
+                'Feature branches protect main so every change is reviewed and passes CI tests before shipping.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-git-beg-1',
+        title: 'Personal Developer Handbook & Starter CLI Repo',
+        difficulty: 'Beginner',
+        description:
+          'Build a clean starter repository with semantic commits, a structured README, .gitignore, .env.example, and a Pull Request checklist template.',
+        stack: ['Git', 'GitHub', 'Markdown', 'Shell'],
+        acceptanceCriteria: [
+          'Includes clean .gitignore and .env.example files',
+          'At least 4 clear atomic commits across a feature branch merged into main',
+          'Structured README with setup steps and architecture notes',
+        ],
+        freeAiPrompt:
+          'Scaffold a beginner-friendly Developer Handbook & Starter CLI repository with clean README, .gitignore, PR template, and starter script.',
+        selfCodedGuide:
+          'Step 1: Initialize repo and add .gitignore. Step 2: Create README.md and starter script on a feature branch. Step 3: Merge to main and push to GitHub.',
+      },
+    ],
+  },
+  {
+    id: 'course-web-rest-api-basics',
+    title: 'Modern Web, JavaScript & REST API Essentials',
+    subtitle:
+      'Build interactive web apps from zero — learn HTTP requests, JSON APIs, async/await, error handling, and responsive layouts.',
+    category: 'Full-Stack Web',
+    level: 'Beginner',
+    estimatedHours: '5 hrs',
+    modules: [
+      {
+        id: 'mod-web-beg-1',
+        title: 'Module 1: HTTP, JSON & Async JavaScript Fundamentals',
+        objective: 'Fetch real API data reliably with loading states, error boundaries, and clean typed parsing.',
+        lessons: [
+          {
+            id: 'les-web-beg-1-1',
+            title: 'REST Methods, Status Codes & Fetch with Error Handling',
+            duration: '20 min',
+            summary:
+              'Master GET, POST, PATCH, DELETE and learn why checking response.ok prevents silent bugs.',
+            contentMarkdown: `Almost every modern web and mobile app talks to a backend over HTTP using JSON payloads.
+
+1. HTTP Verbs: GET reads data, POST creates resources, PUT/PATCH updates them, and DELETE removes them.
+2. Status Codes: 2xx means success, 4xx means client input/auth issue (400, 401, 403, 404), and 5xx means server failure.
+3. Fetch Gotcha: Browser fetch() only rejects on network failures — it does NOT throw on 404 or 500! Always check if (!res.ok) before parsing JSON.`,
+            codeExample: `export async function fetchTaskList(apiUrl: string) {
+  const res = await fetch(apiUrl, { headers: { Accept: 'application/json' } });
+  if (!res.ok) {
+    throw new Error(\`Request failed with status \${res.status}\`);
+  }
+  return (await res.json()) as { id: string; title: string; done: boolean }[];
+}`,
+            keyTakeaways: [
+              'Always verify res.ok when using fetch() before reading JSON.',
+              'Handle loading, empty, and error UI states explicitly.',
+              'Keep API calls in a dedicated client module separate from UI components.',
+            ],
+            quiz: {
+              id: 'q-web-beg-1-1',
+              question: 'What happens when browser fetch() receives an HTTP 404 response?',
+              options: [
+                'It automatically throws an exception',
+                'It resolves normally with res.ok === false and res.status === 404',
+                'It retries 5 times automatically',
+                'It reloads the entire browser tab',
+              ],
+              correctIndex: 1,
+              explanation:
+                'fetch() only rejects on network errors; HTTP error status codes resolve with res.ok set to false.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-web-beg-1',
+        title: 'Responsive Habit & API Bookmark Dashboard',
+        difficulty: 'Beginner',
+        description:
+          'Create a clean, mobile-friendly web dashboard that fetches public REST data, filters items in real time, and persists favorites locally.',
+        stack: ['HTML', 'Tailwind CSS', 'TypeScript', 'REST API'],
+        acceptanceCriteria: [
+          'Responsive layout across mobile and desktop viewports',
+          'Explicit loading, empty, and error states for API calls',
+          'Live search filter and localStorage bookmark persistence',
+        ],
+        freeAiPrompt:
+          'Scaffold a beginner-friendly Responsive Habit & API Bookmark Dashboard using TypeScript and Tailwind CSS with clean fetch error handling.',
+        selfCodedGuide:
+          'Step 1: Build a typed fetch helper checking res.ok. Step 2: Render loading/error/data states. Step 3: Add search filter and localStorage favorites.',
+      },
+    ],
+  },
+  {
+    id: 'course-sql-data-foundations',
+    title: 'SQL, Relational Data & Analytics Foundations',
+    subtitle:
+      'Learn schema design, JOINs, GROUP BY analytics, safe parameterized queries, and indexing fundamentals from day one.',
+    category: 'Data & Analytics',
+    level: 'Beginner',
+    estimatedHours: '4.5 hrs',
+    modules: [
+      {
+        id: 'mod-sql-beg-1',
+        title: 'Module 1: Queries, Joins & Parameterized Safety',
+        objective: 'Query multi-table business datasets accurately and avoid SQL injection vulnerabilities.',
+        lessons: [
+          {
+            id: 'les-sql-beg-1-1',
+            title: 'INNER vs LEFT JOIN, Aggregations & Parameterized Queries',
+            duration: '20 min',
+            summary:
+              'Combine normalized tables without dropping rows and keep user inputs strictly parameterized.',
+            contentMarkdown: `Relational databases power most production software because they enforce data integrity and fast reporting.
+
+1. INNER JOIN returns only rows that match in both tables; LEFT JOIN keeps every row from the left table even when no match exists on the right.
+2. Use GROUP BY with COUNT, SUM, and AVG to build dashboard KPIs, and filter aggregated groups with HAVING.
+3. Never build SQL strings by concatenating user input — always pass bind parameters ($1, ?) so user text can never execute as SQL.`,
+            codeExample: `-- Monthly revenue per active customer (safe parameterized filter)
+SELECT
+  c.customer_name,
+  COUNT(o.id) AS total_orders,
+  COALESCE(SUM(o.amount_cents), 0) / 100.0 AS total_spent_usd
+FROM customers c
+LEFT JOIN orders o ON o.customer_id = c.id
+WHERE c.created_at >= $1
+GROUP BY c.id, c.customer_name
+ORDER BY total_spent_usd DESC;`,
+            keyTakeaways: [
+              'Choose LEFT JOIN when you want to keep parent records with zero child matches.',
+              'Use COALESCE to convert NULL aggregates into clean zero defaults.',
+              'Always use parameterized queries ($1 / ?) to prevent SQL injection.',
+            ],
+            quiz: {
+              id: 'q-sql-beg-1-1',
+              question: 'Which JOIN should you use to list all customers including those who have placed zero orders?',
+              options: ['INNER JOIN', 'LEFT JOIN', 'CROSS JOIN', 'SELF JOIN'],
+              correctIndex: 1,
+              explanation:
+                'LEFT JOIN preserves every row from the left table (customers) and fills unmatched order columns with NULL.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-sql-beg-1',
+        title: 'SaaS Revenue & Cohort SQL Analytics Pack',
+        difficulty: 'Beginner',
+        description:
+          'Design a 4-table relational schema (users, plans, invoices, events) and write verified SQL KPI queries for MRR, churn, and active retention.',
+        stack: ['SQL', 'PostgreSQL', 'SQLite', 'Data Modeling'],
+        acceptanceCriteria: [
+          'Normalized schema with primary/foreign keys and timestamps',
+          'Accurate MRR, active-user, and unpaid-invoice queries',
+          '100% parameterized query examples with seed dataset',
+        ],
+        freeAiPrompt:
+          'Scaffold a SaaS Revenue & Cohort SQL Analytics Pack with schema DDL, sample seed data, and parameterized KPI queries.',
+        selfCodedGuide:
+          'Step 1: Define tables with foreign keys. Step 2: Insert 20 sample records. Step 3: Write LEFT JOIN and GROUP BY queries for revenue and retention.',
+      },
+    ],
+  },
+  {
+    id: 'course-docker-cloud-cicd',
+    title: 'Docker, Cloud Containers & Automated CI/CD',
+    subtitle:
+      'Bridge development and production with multi-stage Dockerfiles, environment parity, health checks, and GitHub Actions.',
+    category: 'Cloud & DevOps',
+    level: 'Intermediate',
+    estimatedHours: '6 hrs',
+    modules: [
+      {
+        id: 'mod-dock-mid-1',
+        title: 'Module 1: Multi-Stage Containers & Cloud Run Readiness',
+        objective: 'Ship small, secure, fast-starting container images that scale to zero and pass health checks.',
+        lessons: [
+          {
+            id: 'les-dock-mid-1-1',
+            title: 'Multi-Stage Docker Builds & Non-Root Security',
+            duration: '25 min',
+            summary:
+              'Cut container image size by 70%+, run as a non-root user, and expose fast liveness endpoints.',
+            contentMarkdown: `Shipping your build toolchain (compilers, devDependencies, source caches) into production bloats images and expands attack surface.
+
+1. Multi-Stage Builds: Use a builder stage to compile TypeScript/Vite assets, then copy only dist/ and production dependencies into a slim runtime image.
+2. Layer Caching: Copy package.json and package-lock.json BEFORE copying source code so npm ci stays cached on code-only edits.
+3. Non-Root Execution: Switch to a non-root USER (like node) before CMD so container breakouts cannot gain root privileges.
+4. Bind to 0.0.0.0 and respect process.env.PORT for Cloud Run, Render, and Kubernetes compatibility.`,
+            codeExample: `FROM node:22-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=builder /app/package*.json ./
+RUN npm ci --omit=dev
+COPY --from=builder /app/dist ./dist
+USER node
+EXPOSE 3000
+CMD ["node", "dist/server.js"]`,
+            keyTakeaways: [
+              'Use multi-stage Dockerfiles to keep production images lean and fast.',
+              'Copy lockfiles before source code to maximize build cache hits.',
+              'Always run production containers as a non-root user.',
+            ],
+            quiz: {
+              id: 'q-dock-mid-1-1',
+              question: 'Why should package.json and package-lock.json be copied before the rest of your source code in a Dockerfile?',
+              options: [
+                'Docker refuses to run npm ci otherwise',
+                'So Docker can reuse the cached dependency layer when only application code changes',
+                'To include .env secrets in the image',
+                'To skip compiling TypeScript',
+              ],
+              correctIndex: 1,
+              explanation:
+                'Ordering dependency installation before copying app code lets Docker skip reinstalling packages on every code edit.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-dock-mid-1',
+        title: 'Zero-Downtime Containerized API + CI Pipeline',
+        difficulty: 'Intermediate',
+        description:
+          'Containerize a Node/TypeScript service with a multi-stage Dockerfile, /api/health probe, and automated GitHub Actions lint + build + Docker check.',
+        stack: ['Docker', 'GitHub Actions', 'Node.js', 'Cloud Run'],
+        acceptanceCriteria: [
+          'Multi-stage Dockerfile running as non-root user',
+          'Health endpoint verifying process readiness under 50ms',
+          'CI workflow automatically running lint, test, and container build',
+        ],
+        freeAiPrompt:
+          'Scaffold a containerized Node/TypeScript microservice with a multi-stage non-root Dockerfile, /api/health endpoint, and GitHub Actions CI workflow.',
+        selfCodedGuide:
+          'Step 1: Add /api/health route binding 0.0.0.0:PORT. Step 2: Write two-stage Alpine Dockerfile. Step 3: Add .github/workflows/ci.yml and verify locally.',
+      },
+    ],
+  },
+  {
+    id: 'course-distributed-systems-scale',
+    title: 'Distributed Systems, High-Scale Architecture & Reliability',
+    subtitle:
+      'Expert-level patterns for idempotent APIs, event-driven backpressure, distributed caching, SLO budgets, and graceful degradation.',
+    category: 'Cloud & System Design',
+    level: 'Advanced',
+    estimatedHours: '8 hrs',
+    modules: [
+      {
+        id: 'mod-dist-pro-1',
+        title: 'Module 1: Idempotency, Outbox Pattern & Backpressure',
+        objective: 'Guarantee safe retries and zero silent data corruption across unreliable networks.',
+        lessons: [
+          {
+            id: 'les-dist-pro-1-1',
+            title: 'Idempotency Keys & Transactional Outbox Delivery',
+            duration: '30 min',
+            summary:
+              'Prevent double-charges and lost events when networks drop mid-request between databases and message brokers.',
+            contentMarkdown: `In distributed systems, networks fail after a server commits a write but before the client receives HTTP 200. When the client retries, non-idempotent APIs duplicate side effects.
+
+1. Idempotency Keys: Require clients to pass an Idempotency-Key UUID header on mutating endpoints. Persist the key + response hash atomically alongside the domain write so retries return the exact original outcome.
+2. Dual-Write Bug: Writing to PostgreSQL and then publishing to Kafka/PubSub without a transaction can leave state out of sync if the process crashes between the two calls.
+3. Transactional Outbox: Insert the domain row AND an outbox_events row in the same database transaction; a background relay polls and publishes events with at-least-once delivery.`,
+            codeExample: `export async function handleIdempotentWrite<T>(
+  key: string,
+  store: Map<string, T>,
+  execute: () => Promise<T>
+): Promise<{ replayed: boolean; result: T }> {
+  const existing = store.get(key);
+  if (existing !== undefined) {
+    return { replayed: true, result: existing };
+  }
+  const result = await execute();
+  store.set(key, result);
+  return { replayed: false, result };
+}`,
+            keyTakeaways: [
+              'Require Idempotency-Key headers on every retryable financial or state-mutating endpoint.',
+              'Avoid naive dual writes between databases and message brokers.',
+              'Use the Transactional Outbox pattern with idempotent consumers.',
+            ],
+            quiz: {
+              id: 'q-dist-pro-1-1',
+              question: 'What problem does the Transactional Outbox pattern solve?',
+              options: [
+                'Slow CSS rendering on mobile browsers',
+                'Inconsistency caused when a database write succeeds but publishing the follow-up event to a queue fails',
+                'Choosing between REST and GraphQL',
+                'Compressing image uploads',
+              ],
+              correctIndex: 1,
+              explanation:
+                'Writing the event into an outbox table inside the same DB transaction eliminates partial dual-write failures.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-dist-pro-1',
+        title: 'Idempotent Ledger & Event Outbox Processor',
+        difficulty: 'Advanced',
+        description:
+          'Build an expert-grade payment/credit ledger supporting Idempotency-Key deduplication, transactional outbox relay, dead-letter queue handling, and load test benchmarks.',
+        stack: ['TypeScript', 'PostgreSQL', 'Redis', 'Event Queues'],
+        acceptanceCriteria: [
+          'Concurrent duplicate requests with the same Idempotency-Key execute exactly once',
+          'Outbox worker retries failed deliveries with exponential backoff and DLQ routing',
+          'Includes p50/p95/p99 latency benchmark and failure-mode runbook',
+        ],
+        freeAiPrompt:
+          'Scaffold an expert-level Idempotent Ledger & Transactional Outbox Processor in TypeScript with retry backoff, DLQ handling, and concurrency tests.',
+        selfCodedGuide:
+          'Step 1: Model ledger + idempotency + outbox tables. Step 2: Implement atomic transaction handler. Step 3: Build relay worker with DLQ and concurrency tests.',
+      },
+    ],
+  },
+  {
+    id: 'course-enterprise-ai-security-evals',
+    title: 'Enterprise Multi-Agent AI, Security Hardening & Evals',
+    subtitle:
+      'Pro-level LLM engineering: prompt-injection defense, RBAC tool scoping, golden eval pipelines, model routing, and full audit trails.',
+    category: 'AI Engineering',
+    level: 'Advanced',
+    estimatedHours: '7.5 hrs',
+    modules: [
+      {
+        id: 'mod-ai-pro-1',
+        title: 'Module 1: Agent Security Boundaries & Deterministic Evals',
+        objective: 'Deploy multi-agent workflows with zero unauthorized tool execution and measurable regression gates.',
+        lessons: [
+          {
+            id: 'les-ai-pro-1-1',
+            title: 'Least-Privilege Tool Scoping & Prompt-Injection Defense',
+            duration: '30 min',
+            summary:
+              'Never trust LLM outputs to enforce authorization — enforce RBAC and parameter allowlists in deterministic server code.',
+            contentMarkdown: `When an AI agent can read untrusted external content (emails, web pages, PDFs) AND call tools, indirect prompt injection becomes a critical security risk.
+
+1. Server-Side Authorization Only: Every tool invocation must verify the authenticated user's real role/tenant ID in backend code — never accept userId or role solely from model arguments.
+2. Action Classification: Separate read-only tools from state-mutating tools; require explicit user confirmation before destructive or external-send actions.
+3. Golden Eval Suites: Run automated evals on every prompt or model update measuring JSON validity, citation groundedness, refusal accuracy on adversarial prompts, and P95 latency.`,
+            codeExample: `export interface ToolContext {
+  authenticatedUserId: string;
+  role: 'owner' | 'member' | 'guest';
+}
+
+export function authorizeToolCall(
+  ctx: ToolContext,
+  toolName: 'read_notes' | 'delete_workspace' | 'admin_config'
+): void {
+  if (toolName === 'admin_config' && ctx.role !== 'owner') {
+    throw new Error('403 Forbidden: owner privileges required');
+  }
+  if (toolName === 'delete_workspace' && ctx.role === 'guest') {
+    throw new Error('403 Forbidden: guests cannot delete workspaces');
+  }
+}`,
+            keyTakeaways: [
+              'Enforce RBAC and tenant isolation deterministically in server code, never via prompt instructions alone.',
+              'Gate destructive agent actions behind explicit user confirmation.',
+              'Automate regression and adversarial eval suites before deploying prompt changes.',
+            ],
+            quiz: {
+              id: 'q-ai-pro-1-1',
+              question: 'Where must role-based access control (RBAC) be enforced when an AI agent invokes backend tools?',
+              options: [
+                'Only inside the system prompt text',
+                'Deterministically in server-side tool execution code using verified session identity',
+                'In a browser localStorage flag',
+                'Inside the model temperature parameter',
+              ],
+              correctIndex: 1,
+              explanation:
+                'Prompts can be bypassed via prompt injection; only server-side enforcement against verified user identity is secure.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-ai-pro-1',
+        title: 'Guardrailed Multi-Agent Router & Automated Eval Harness',
+        difficulty: 'Advanced',
+        description:
+          'Build a production-grade agent orchestrator with RBAC tool guards, fast/reasoning model routing, injection test fixtures, and CI eval scorecards.',
+        stack: ['TypeScript', 'Gemini API', 'Zod', 'Security Evals'],
+        acceptanceCriteria: [
+          'Enforces server-side RBAC on every tool call with audit logging',
+          'Routes simple queries to low-latency Flash and complex reasoning appropriately',
+          'Automated eval runner scoring >= 95% on schema validity and injection resistance',
+        ],
+        freeAiPrompt:
+          'Scaffold an Enterprise Multi-Agent Router & Automated Eval Harness in TypeScript with RBAC tool authorization, Zod schemas, and adversarial eval tests.',
+        selfCodedGuide:
+          'Step 1: Define typed tool registry with RBAC middleware. Step 2: Implement model router + fallback. Step 3: Build CLI eval runner over 25 golden + adversarial test cases.',
+      },
+    ],
+  },
 ];
+

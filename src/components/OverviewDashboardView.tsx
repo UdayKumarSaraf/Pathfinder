@@ -120,7 +120,7 @@ function computeWorkspaceMetrics(profile: WorkspaceProfile): WorkspaceScoreBreak
   const totalRisks = profile.blindSpots.length;
   const openRisks = profile.blindSpots.filter((b) => !b.addressed).length;
   const riskMitigationPct =
-    totalRisks > 0 ? Math.round(((totalRisks - openRisks) / totalRisks) * 100) : 100;
+    totalRisks > 0 ? Math.round(((totalRisks - openRisks) / totalRisks) * 100) : 0;
 
   const reports = profile.interviewReports || [];
   const interviewCount = reports.length;
@@ -130,9 +130,13 @@ function computeWorkspaceMetrics(profile: WorkspaceProfile): WorkspaceScoreBreak
       : null;
 
   const interviewRiskPct =
-    avgInterviewScore !== null
+    avgInterviewScore !== null && totalRisks > 0
       ? Math.round(avgInterviewScore * 0.65 + riskMitigationPct * 0.35)
-      : Math.round(riskMitigationPct * 0.7);
+      : avgInterviewScore !== null
+        ? avgInterviewScore
+        : totalRisks > 0
+          ? riskMitigationPct
+          : 0;
 
   // Weighted Overall Readiness Score (0-100)
   const overallScore = Math.round(
@@ -200,18 +204,20 @@ function RadialProgressGauge({
           strokeWidth={stroke}
           className="text-slate-100 dark:text-slate-800"
         />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-          className="transition-all duration-500"
-        />
+        {clamped > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            className="transition-all duration-500"
+          />
+        )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span className="font-mono-num text-xl font-bold text-slate-900 dark:text-slate-100">
@@ -422,7 +428,12 @@ export function OverviewDashboardView({
           title: 'Brain Dump & Reframer',
           description: 'Multi-mode capture, voice dictation, blind-spot triage, and searchable Reframe Log.',
           metric: `${profile.brainDumpHistory.length} logs · ${metrics.openRisks} open risks`,
-          progressPct: metrics.totalRisks > 0 ? Math.round(((metrics.totalRisks - metrics.openRisks) / metrics.totalRisks) * 100) : 100,
+          progressPct:
+            metrics.totalRisks > 0
+              ? Math.round(((metrics.totalRisks - metrics.openRisks) / metrics.totalRisks) * 100)
+              : profile.brainDumpHistory.length > 0
+                ? 100
+                : 0,
           icon: <Brain className="w-4 h-4" />,
         },
         {
@@ -497,8 +508,8 @@ export function OverviewDashboardView({
           view: 'ats',
           title: 'ATS Scanner & Outreach',
           description: 'Check live resume keyword coverage and generate tailored cover letters and recruiter notes.',
-          metric: profile.atsVault ? `${profile.atsVault.region.split(' ')[0]} vault` : 'Ready to scan',
-          progressPct: profile.atsVault ? 100 : 15,
+          metric: profile.atsVault ? `${profile.atsVault.region.split(' ')[0]} vault` : 'Not scanned yet',
+          progressPct: profile.atsVault ? 100 : 0,
           icon: <FileSearch className="w-4 h-4" />,
         },
         {
@@ -563,7 +574,10 @@ export function OverviewDashboardView({
     {
       label: 'Risks & Interview Prep',
       value: metrics.interviewRiskPct,
-      detail: `${metrics.openRisks} open risks · ${metrics.interviewCount} interviews`,
+      detail:
+        metrics.totalRisks === 0 && metrics.interviewCount === 0
+          ? 'No risks or interviews yet'
+          : `${metrics.openRisks} open risks · ${metrics.interviewCount} interviews`,
       color: 'bg-rose-500',
       view: 'interview' as WorkspaceView,
     },
@@ -850,7 +864,7 @@ export function OverviewDashboardView({
                       <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${bar.color}`}
-                          style={{ width: `${Math.max(2, bar.value)}%` }}
+                          style={{ width: `${bar.value}%` }}
                         />
                       </div>
                     </button>
@@ -1025,6 +1039,16 @@ export function OverviewDashboardView({
                       </div>
                     ))}
                   </div>
+                ) : metrics.totalTasks === 0 ? (
+                  <div className="py-6 text-center space-y-1.5">
+                    <Sparkles className="w-5 h-5 accent-text mx-auto" />
+                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      No tasks added yet
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Run a Brain Dump or add tasks in Priority Matrix to build your daily action queue.
+                    </p>
+                  </div>
                 ) : (
                   <div className="py-6 text-center space-y-1">
                     <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto" />
@@ -1154,19 +1178,106 @@ export function OverviewDashboardView({
             </div>
           </section>
 
-          {/* Multi-Workspace Comparison Table (Switch & monitor across all workspaces) */}
+          {/* Multi-Workspace Comparison (Responsive cards on mobile + full table on tablet/desktop) */}
           <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
                   All Personal Workspaces Comparison ({allProfiles.length})
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Monitor progress across every workspace and switch in one click.
+                  Monitor progress across every workspace and switch in one tap.
                 </p>
               </div>
             </div>
-            <div className="overflow-x-auto">
+
+            {/* Mobile Touch Cards (Zero horizontal scrollbar or clipped columns) */}
+            <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+              {allProfilesBreakdown.map(({ profile: p, metrics: m }) => {
+                const isCurrent = p.id === profile.id;
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-4 space-y-3 ${
+                      isCurrent ? 'bg-slate-50/70 dark:bg-slate-800/30' : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                            {p.name}
+                          </span>
+                          {isCurrent && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded accent-soft-bg accent-text shrink-0">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                          {p.targetRole || DOMAIN_META[p.domain].label} · {p.targetDeadline}
+                        </div>
+                      </div>
+                      <span className="font-mono-num text-sm font-bold text-slate-900 dark:text-slate-100 shrink-0">
+                        {m.overallScore}%
+                      </span>
+                    </div>
+
+                    <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full accent-bg rounded-full transition-all duration-500"
+                        style={{ width: `${m.overallScore}%` }}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                        <div className="text-[10px] uppercase tracking-wider text-slate-400">Tasks</div>
+                        <div className="font-mono-num text-xs font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                          {m.completedTasks}/{m.totalTasks}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                        <div className="text-[10px] uppercase tracking-wider text-slate-400">Roadmap</div>
+                        <div className="font-mono-num text-xs font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                          {m.doneMilestones}/{m.totalMilestones}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                        <div className="text-[10px] uppercase tracking-wider text-slate-400">Projects</div>
+                        <div className="font-mono-num text-xs font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                          {m.projectCount}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      {isCurrent ? (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateView('brain-dump')}
+                          className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold accent-soft-bg accent-text rounded-lg"
+                        >
+                          <span>Continue in Workspace</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectProfile(p.id)}
+                          className="w-full min-h-[40px] inline-flex items-center justify-center px-3 py-2 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          Switch Workspace
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Tablet & Desktop Comparison Table */}
+            <div className="hidden sm:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-[11px] uppercase tracking-wider text-slate-500">
@@ -1288,7 +1399,7 @@ export function OverviewDashboardView({
                       <div className="h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div
                           className="h-full accent-bg rounded-full"
-                          style={{ width: `${Math.max(4, item.progressPct)}%` }}
+                          style={{ width: `${item.progressPct}%` }}
                         />
                       </div>
                     </div>

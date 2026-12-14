@@ -54,22 +54,13 @@ function formatTimer(totalSeconds: number): string {
 function getDefaultMindset(profile: WorkspaceProfile): MindsetStudioState {
   return (
     profile.mindset ?? {
-      affirmations: [
-        {
-          id: 'aff_init_1',
-          category: 'Experience',
-          text: `My background as ${profile.currentRole} (${profile.yearsExperience}) equips me with real problem-solving clarity.`,
-          favorite: true,
-        },
-      ],
-      visualizationTitle: 'Calm Authority Before Your Next Milestone',
-      visualizationMilestone: `Walking calmly into my next ${profile.targetRole} milestone`,
-      visualizationScript:
-        'Take a slow breath in for four seconds, hold softly, and exhale for six seconds. Picture yourself speaking clearly and steadily, trusting your preparation and experience.',
+      affirmations: [],
+      visualizationTitle: '',
+      visualizationMilestone: '',
+      visualizationScript: '',
       visualizationFavorite: false,
       savedVisualizations: [],
-      calmResetScript:
-        'Drop your shoulders and soften your jaw. Breathe in for four seconds, hold gently, and breathe out for six seconds. You have prepared for this moment—speak calmly, one clear thought at a time.',
+      calmResetScript: '',
       preferredPreset: 'ambient-pad',
       speakingRate: 0.9,
       voiceVolume: 0.9,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -51,7 +51,7 @@ export function usePWAInstall() {
     };
   }, []);
 
-  const install = async () => {
+  const install = useCallback(async () => {
     if (!deferredPrompt) return false;
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
@@ -61,7 +61,7 @@ export function usePWAInstall() {
       return true;
     }
     return false;
-  };
+  }, [deferredPrompt]);
 
   return {
     isInstallable: !!deferredPrompt,

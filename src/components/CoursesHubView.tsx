@@ -45,6 +45,32 @@ function slugifyRepo(name: string): string {
   );
 }
 
+type CourseLevelFilter = 'All' | 'Beginner' | 'Intermediate' | 'Advanced';
+
+const LEVEL_META: Record<
+  'Beginner' | 'Intermediate' | 'Advanced',
+  { label: string; shortLabel: string; badgeClass: string }
+> = {
+  Beginner: {
+    label: 'Beginner',
+    shortLabel: 'Beginner',
+    badgeClass:
+      'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+  },
+  Intermediate: {
+    label: 'Mid-Level / Intermediate',
+    shortLabel: 'Mid-Level · Intermediate',
+    badgeClass:
+      'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
+  },
+  Advanced: {
+    label: 'Pro / Expert',
+    shortLabel: 'Pro / Expert',
+    badgeClass:
+      'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+  },
+};
+
 export function CoursesHubView({
   profile,
   onUpdateProfile,
@@ -63,6 +89,7 @@ export function CoursesHubView({
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [quizSelection, setQuizSelection] = useState<Record<string, number>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [levelFilter, setLevelFilter] = useState<CourseLevelFilter>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
 
   // Generate Custom AI Course form
@@ -105,12 +132,24 @@ export function CoursesHubView({
     [allCourses]
   );
 
+  const levelCounts = useMemo(
+    () => ({
+      All: allCourses.length,
+      Beginner: allCourses.filter((c) => c.level === 'Beginner').length,
+      Intermediate: allCourses.filter((c) => c.level === 'Intermediate').length,
+      Advanced: allCourses.filter((c) => c.level === 'Advanced').length,
+    }),
+    [allCourses]
+  );
+
   const filteredCourses = useMemo(
     () =>
-      categoryFilter === 'All'
-        ? allCourses
-        : allCourses.filter((c) => c.category === categoryFilter),
-    [allCourses, categoryFilter]
+      allCourses.filter((c) => {
+        const matchesLevel = levelFilter === 'All' || c.level === levelFilter;
+        const matchesCategory = categoryFilter === 'All' || c.category === categoryFilter;
+        return matchesLevel && matchesCategory;
+      }),
+    [allCourses, levelFilter, categoryFilter]
   );
 
   const getCourseProgress = (course: CourseItem) => {
@@ -408,10 +447,14 @@ export function CoursesHubView({
               All Courses
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <span>{activeCourse.category}</span>
                 <span>·</span>
-                <span>{activeCourse.level}</span>
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${LEVEL_META[activeCourse.level].badgeClass}`}
+                >
+                  {LEVEL_META[activeCourse.level].shortLabel}
+                </span>
                 <span>·</span>
                 <span className="font-mono-num">{activeCourse.estimatedHours}</span>
               </div>
@@ -1042,8 +1085,8 @@ export function CoursesHubView({
                 className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
               >
                 <option value="Beginner">Beginner</option>
-                <option value="Intermediate">Intermediate</option>
-                <option value="Advanced">Advanced</option>
+                <option value="Intermediate">Mid-Level / Intermediate</option>
+                <option value="Advanced">Pro / Expert</option>
               </select>
             </div>
             <div className="md:col-span-4">
@@ -1082,25 +1125,69 @@ export function CoursesHubView({
         </form>
       )}
 
-      {/* Category Filter */}
-      <div className="flex flex-wrap items-center gap-2">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setCategoryFilter(cat)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
-              categoryFilter === cat
-                ? 'accent-border accent-soft-bg accent-text'
-                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
+      {/* Skill Level Filter Tabs (Beginner, Mid-Level / Intermediate, Pro / Expert) */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { id: 'All', label: `All Levels (${levelCounts.All})` },
+              { id: 'Beginner', label: `Beginner (${levelCounts.Beginner})` },
+              { id: 'Intermediate', label: `Mid-Level / Intermediate (${levelCounts.Intermediate})` },
+              { id: 'Advanced', label: `Pro / Expert (${levelCounts.Advanced})` },
+            ] as { id: CourseLevelFilter; label: string }[]
+          ).map((lvl) => (
+            <button
+              key={lvl.id}
+              type="button"
+              onClick={() => setLevelFilter(lvl.id)}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                levelFilter === lvl.id
+                  ? 'accent-bg text-white border-transparent shadow-xs'
+                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+              }`}
+            >
+              {lvl.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Category Filter */}
+        <div className="flex flex-wrap items-center gap-2">
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                categoryFilter === cat
+                  ? 'accent-border accent-soft-bg accent-text'
+                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Course Cards */}
+      {filteredCourses.length === 0 ? (
+        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-3">
+          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+            No courses match this skill level and category combination.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setLevelFilter('All');
+              setCategoryFilter('All');
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white accent-bg rounded-lg"
+          >
+            Reset Filters
+          </button>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredCourses.map((course) => {
           const prog = getCourseProgress(course);
@@ -1110,11 +1197,18 @@ export function CoursesHubView({
               className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span>
-                    {course.category} · {course.level}
-                    {course.isCustom ? ' · Custom' : ''}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${LEVEL_META[course.level].badgeClass}`}
+                    >
+                      {LEVEL_META[course.level].shortLabel}
+                    </span>
+                    <span>
+                      {course.category}
+                      {course.isCustom ? ' · Custom' : ''}
+                    </span>
+                  </div>
                   <span className="font-mono-num">
                     {course.estimatedHours} · {prog.total} lessons
                   </span>
@@ -1178,6 +1272,7 @@ export function CoursesHubView({
           );
         })}
       </div>
+      )}
     </div>
   );
 }

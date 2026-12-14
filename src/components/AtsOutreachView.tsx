@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ModalPortal } from './ModalPortal';
 import {
   Sparkles,
   Loader2,
@@ -1034,30 +1035,34 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
 
       {/* Quick Gmail Composer Modal */}
       {gmailModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Mail className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Send or Draft via Gmail
-                </h3>
+        <ModalPortal onEscape={() => setGmailModalOpen(false)}>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-3 sm:p-4 pt-safe pb-safe pl-safe pr-safe"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setGmailModalOpen(false);
+            }}
+          >
+            <div className="w-full max-w-lg max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
+              <div className="shrink-0 px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                  <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Send or Draft via Gmail
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGmailModalOpen(false)}
+                  aria-label="Close Gmail composer"
+                  className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setGmailModalOpen(false)}
-                aria-label="Close Gmail composer"
-                className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="p-5 space-y-4">
+              <div className="flex-1 min-h-0 p-5 space-y-4 overflow-y-auto overscroll-contain">
               {!hasGoogleWorkspaceAccess ? (
                 <div className="py-4 text-center space-y-3">
                   <p className="text-xs text-slate-600 dark:text-slate-300">
@@ -1112,7 +1117,7 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
             </div>
 
             {hasGoogleWorkspaceAccess && (
-              <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-end gap-2">
+              <div className="shrink-0 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => requestGmailSendOrDraft('draft')}
@@ -1131,8 +1136,9 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
                 </button>
               </div>
             )}
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       <WorkspaceConfirmModal

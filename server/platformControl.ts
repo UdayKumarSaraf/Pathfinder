@@ -1,8 +1,10 @@
 import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { GoogleGenAI, Type } from '@google/genai';
+import { requireOwnerFirebaseAuth } from './ownerAuth.ts';
 import type {
   AdminPortalUserInfo,
   EffectiveUserEntitlement,
@@ -17,7 +19,26 @@ import type {
   UserPlanOverride,
 } from '../src/types/platform';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+function resolveWritableDataDir(): string {
+  const candidates = [
+    path.resolve(process.cwd(), 'data'),
+    path.join(os.tmpdir(), 'pathfinder-studio-data'),
+  ];
+  for (const dir of candidates) {
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      fs.accessSync(dir, fs.constants.W_OK);
+      return dir;
+    } catch {
+      // Try next writable candidate
+    }
+  }
+  return path.join(os.tmpdir(), 'pathfinder-studio-data');
+}
+
+const DATA_DIR = resolveWritableDataDir();
 const CONFIG_FILE_PATH = path.resolve(DATA_DIR, 'platform-config.json');
 
 const ADMIN_OWNER_EMAIL = 'sarafudaykumar@gmail.com';
@@ -565,8 +586,10 @@ export function registerPlatformControlRoutes(
   });
 
   // ==========================================================================
-  // 2. SEPARATE ADMIN PORTAL AUTHENTICATION (LOGIN / SIGNUP / LOGOUT)
+  // 2. SEPARATE ADMIN PORTAL AUTHENTICATION (OWNER-ONLY SERVER-SIDE ENFORCEMENT)
   // ==========================================================================
+  app.use('/api/admin-portal', requireOwnerFirebaseAuth);
+
   app.get('/api/admin-portal/auth/status', (req, res) => {
     const session = getValidPortalSession(req);
     return res.json({
@@ -597,6 +620,11 @@ export function registerPlatformControlRoutes(
     }
     if (!isValidEmail(email)) {
       return res.status(400).json({ error: 'Please enter a valid admin email address.' });
+    }
+    if (email !== ADMIN_OWNER_EMAIL) {
+      return res.status(403).json({
+        error: 'Admin Portal registration is restricted exclusively to the application owner.',
+      });
     }
     if (password.length < 8 || password.length > 128) {
       return res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });

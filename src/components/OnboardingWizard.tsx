@@ -30,6 +30,7 @@ import {
 } from '../types';
 import { generateWorkspaceWithAI } from '../services/aiClient';
 import { buildProfileFromGeneration } from '../utils/workspaceHelpers';
+import { ModalPortal } from './ModalPortal';
 
 interface OnboardingWizardProps {
   isOpen: boolean;
@@ -209,49 +210,50 @@ export function OnboardingWizard({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="wizard-title"
-    >
-      <div className="w-full max-w-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden my-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">
-              Step {step} of 3 · New Custom Workspace
-            </p>
-            <h2
-              id="wizard-title"
-              className="text-lg font-semibold text-slate-900 dark:text-slate-100 mt-0.5"
+    <ModalPortal onEscape={isGenerating ? undefined : onClose}>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-3 sm:p-4 pt-safe pb-safe pl-safe pr-safe"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wizard-title"
+      >
+        <div className="w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
+          <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">
+                Step {step} of 3 · New Custom Workspace
+              </p>
+              <h2
+                id="wizard-title"
+                className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 mt-0.5"
+              >
+                {step === 1 && 'Goal & Background'}
+                {step === 2 && 'AI Coach, Prioritization & Experience Level'}
+                {step === 3 && 'Visual Theme & Landing View'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isGenerating}
+              aria-label="Close setup wizard"
+              className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-40"
             >
-              {step === 1 && 'Goal & Background'}
-              {step === 2 && 'AI Coach, Prioritization & Experience Level'}
-              {step === 3 && 'Visual Theme & Landing View'}
-            </h2>
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isGenerating}
-            aria-label="Close setup wizard"
-            className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-40"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        <div className="grid grid-cols-3 h-1 bg-slate-100 dark:bg-slate-800">
-          <div className="accent-bg transition-opacity duration-200 opacity-100" />
-          <div
-            className={`accent-bg transition-opacity duration-200 ${step >= 2 ? 'opacity-100' : 'opacity-0'}`}
-          />
-          <div
-            className={`accent-bg transition-opacity duration-200 ${step >= 3 ? 'opacity-100' : 'opacity-0'}`}
-          />
-        </div>
+          <div className="shrink-0 grid grid-cols-3 h-1 bg-slate-100 dark:bg-slate-800">
+            <div className="accent-bg transition-opacity duration-200 opacity-100" />
+            <div
+              className={`accent-bg transition-opacity duration-200 ${step >= 2 ? 'opacity-100' : 'opacity-0'}`}
+            />
+            <div
+              className={`accent-bg transition-opacity duration-200 ${step >= 3 ? 'opacity-100' : 'opacity-0'}`}
+            />
+          </div>
 
-        <div className="p-6 max-h-[70vh] overflow-y-auto">
+          <div className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto overscroll-contain">
           {error && (
             <div className="mb-5 flex items-start gap-2.5 p-3.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-300">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -636,7 +638,7 @@ export function OnboardingWizard({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+        <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
           {step > 1 ? (
             <button
               type="button"
@@ -693,6 +695,7 @@ export function OnboardingWizard({
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

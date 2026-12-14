@@ -15,6 +15,7 @@ import {
   generateCustomRoleRoadmapWithAI,
 } from '../services/aiClient';
 import { WorkspaceProfile } from '../types';
+import { ModalPortal } from './ModalPortal';
 
 export type RoadmapApplyMode =
   | 'replace-both'
@@ -154,37 +155,41 @@ export function CustomRoadmapGeneratorModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 overflow-y-auto backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Build Custom Role and Skills Roadmap"
-    >
-      <div className="w-full max-w-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden my-auto">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-mono-num accent-text">
-              <span>Role &amp; Skill Gap Architect</span>
-              <span>·</span>
-              <span>Tailored Mind Map &amp; Timeline</span>
+    <ModalPortal onEscape={loading ? undefined : onClose}>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-3 sm:p-4 pt-safe pb-safe pl-safe pr-safe backdrop-blur-xs"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Build Custom Role and Skills Roadmap"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !loading) onClose();
+        }}
+      >
+        <div className="w-full max-w-3xl max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+          {/* Header */}
+          <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-mono-num accent-text">
+                <span>Role &amp; Skill Gap Architect</span>
+                <span>·</span>
+                <span>Tailored Mind Map &amp; Timeline</span>
+              </div>
+              <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                Generate Custom Role &amp; Skills Roadmap
+              </h2>
             </div>
-            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-              Generate Custom Role &amp; Skills Roadmap
-            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              aria-label="Close custom roadmap builder"
+              className="p-2 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-lg"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            aria-label="Close custom roadmap builder"
-            className="p-2 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-lg"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        <form onSubmit={handleGenerate} className="p-6 space-y-5 max-h-[78vh] overflow-y-auto">
+          <form onSubmit={handleGenerate} className="flex-1 min-h-0 p-4 sm:p-6 space-y-5 overflow-y-auto overscroll-contain">
           {/* Quick Role Starting Points */}
           <div className="space-y-2">
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
@@ -422,7 +427,8 @@ export function CustomRoadmapGeneratorModal({
             </div>
           </div>
         </form>
+        </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

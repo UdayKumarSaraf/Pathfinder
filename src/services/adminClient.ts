@@ -158,6 +158,25 @@ export function sendTelemetryEvent(payload: {
   }
 }
 
+async function buildOwnerAdminHeaders(
+  token?: string | null,
+  includeJson = false
+): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  if (includeJson) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+  try {
+    const { auth } = await import('../firebase');
+    const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+    if (idToken) {
+      headers['X-Firebase-Id-Token'] = idToken;
+    }
+  } catch {
+    // Non-owner or unauthenticated callers simply omit the header and are rejected server-side
+  }
+  return headers;
+}
+
 async function parseAdminResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -167,8 +186,7 @@ async function parseAdminResponse<T>(res: Response): Promise<T> {
 }
 
 export async function getAdminAuthStatus(token?: string | null): Promise<AdminAuthStatus> {
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const headers = await buildOwnerAdminHeaders(token);
   const res = await fetch('/api/admin/auth/status', { headers });
   return parseAdminResponse<AdminAuthStatus>(res);
 }
@@ -176,9 +194,10 @@ export async function getAdminAuthStatus(token?: string | null): Promise<AdminAu
 export async function setupAdminPasscode(
   passcode: string
 ): Promise<{ token: string; expiresAt: string; mode: string }> {
+  const headers = await buildOwnerAdminHeaders(null, true);
   const res = await fetch('/api/admin/auth/setup', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ passcode }),
   });
   return parseAdminResponse(res);
@@ -187,25 +206,26 @@ export async function setupAdminPasscode(
 export async function loginAdmin(
   passcode: string
 ): Promise<{ token: string; expiresAt: string; mode: string }> {
+  const headers = await buildOwnerAdminHeaders(null, true);
   const res = await fetch('/api/admin/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ passcode }),
   });
   return parseAdminResponse(res);
 }
 
 export async function logoutAdmin(token: string): Promise<void> {
+  const headers = await buildOwnerAdminHeaders(token);
   await fetch('/api/admin/auth/logout', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
+    headers,
   }).catch(() => {});
 }
 
 export async function fetchAdminOverview(token: string): Promise<AdminOverviewData> {
-  const res = await fetch('/api/admin/overview', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const headers = await buildOwnerAdminHeaders(token);
+  const res = await fetch('/api/admin/overview', { headers });
   return parseAdminResponse<AdminOverviewData>(res);
 }
 
@@ -213,12 +233,10 @@ export async function clearAdminLogs(
   token: string,
   scope: 'all' | 'requests' | 'telemetry' = 'all'
 ): Promise<{ cleared: boolean; scope: string; timestamp: string }> {
+  const headers = await buildOwnerAdminHeaders(token, true);
   const res = await fetch('/api/admin/logs/clear', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers,
     body: JSON.stringify({ scope }),
   });
   return parseAdminResponse(res);

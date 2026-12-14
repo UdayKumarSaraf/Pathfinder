@@ -140,6 +140,8 @@
 html,
 body {
   overscroll-behavior-y: contain;
+  overflow-x: clip;
+  max-width: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -155,6 +157,14 @@ a,
 
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pl-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.pr-safe {
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 .no-scrollbar {
@@ -178,6 +188,24 @@ a,
 
 .animate-sheet-up {
   animation: sheetSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Compact chrome on rotated phones (landscape with short viewport height) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .landscape-compact-header {
+    height: 44px !important;
+  }
+  .landscape-compact-tabbar {
+    height: 46px !important;
+  }
+  .landscape-compact-tabbar button {
+    min-height: 40px !important;
+    flex-direction: row !important;
+    gap: 0.3rem !important;
+  }
+  .landscape-compact-fab {
+    bottom: calc(3.25rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
 }
 
 /* Prevent iOS Safari auto-zoom when focusing inputs on mobile phones */

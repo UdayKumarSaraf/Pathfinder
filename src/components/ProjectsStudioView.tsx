@@ -19,17 +19,26 @@ import {
   BookmarkCheck,
   BookmarkPlus,
   Wrench,
+  Lock,
+  RotateCcw,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
 import {
   GitProvider,
   PortfolioCaseStudy,
   ProjectBuildMode,
+  ProjectGitConfig,
   ProjectStatus,
   UserProjectItem,
   WorkspaceProfile,
   WorkspaceView,
 } from '../types';
-import { PROJECT_TEMPLATES, createProjectFromTemplate } from '../data/projectTemplates';
+import {
+  PROJECT_TEMPLATES,
+  createProjectFromTemplate,
+  getBaseTemplateById,
+} from '../data/projectTemplates';
 import { generateProjectScaffoldWithAI } from '../services/aiClient';
 import { downloadTextFile } from '../utils/workspaceHelpers';
 
@@ -96,9 +105,23 @@ function slugifyRepo(name: string): string {
   );
 }
 
+function createDefaultGitConfig(title: string, usernameHint = 'your-username'): ProjectGitConfig {
+  return {
+    provider: 'github',
+    username: usernameHint,
+    repoName: slugifyRepo(title),
+    branch: 'main',
+    visibility: 'public',
+    commitMessage: `feat: initial implementation of ${title}`,
+    liveDemoUrl: '',
+  };
+}
+
 function projectToCaseStudy(project: UserProjectItem): PortfolioCaseStudy {
-  const providerMeta =
-    GIT_PROVIDERS.find((p) => p.id === project.gitConfig.provider) || GIT_PROVIDERS[0];
+  const git = project.gitConfig;
+  const providerMeta = git
+    ? GIT_PROVIDERS.find((p) => p.id === git.provider) || GIT_PROVIDERS[0]
+    : null;
   return {
     id: project.id,
     title: project.title,
@@ -109,10 +132,10 @@ function projectToCaseStudy(project: UserProjectItem): PortfolioCaseStudy {
     architecture: project.architecture,
     impactMetrics: project.impactMetrics,
     repoUrl:
-      project.gitConfig.username && project.gitConfig.username !== 'your-username'
-        ? providerMeta.browserUrl(project.gitConfig.username, project.gitConfig.repoName)
+      git && providerMeta && git.username && git.username !== 'your-username'
+        ? providerMeta.browserUrl(git.username, git.repoName)
         : undefined,
-    liveDemoUrl: project.gitConfig.liveDemoUrl || undefined,
+    liveDemoUrl: git?.liveDemoUrl || undefined,
   };
 }
 
@@ -121,6 +144,16 @@ function syncProjectPortfolio(
   updatedProjects: UserProjectItem[]
 ): WorkspaceProfile {
   const portfolioProjects = updatedProjects.filter((p) => p.addedToPortfolio);
+
+  // If user intentionally removed portfolio data and has no projects opted in, keep savedPortfolio null
+  if (!prev.savedPortfolio && portfolioProjects.length === 0) {
+    return {
+      ...prev,
+      projects: updatedProjects,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
   const existingPortfolio = prev.savedPortfolio || {
     displayName: prev.name,
     heroHeadline: `${prev.targetRole} · ${prev.yearsExperience || 'Portfolio'}`,
@@ -133,9 +166,12 @@ function syncProjectPortfolio(
   };
 
   // Preserve manual case studies that don't correspond to a project ID, and upsert synced ones
-  const projectIds = new Set(updatedProjects.map((p) => p.id));
+  const allKnownProjectIds = new Set([
+    ...(prev.projects || []).map((p) => p.id),
+    ...updatedProjects.map((p) => p.id),
+  ]);
   const manualCases = existingPortfolio.caseStudies.filter(
-    (cs) => !cs.id || !projectIds.has(cs.id)
+    (cs) => !cs.id || !allKnownProjectIds.has(cs.id)
   );
   const syncedCases = portfolioProjects.map(projectToCaseStudy);
 
@@ -184,6 +220,17 @@ export function ProjectsStudioView({
   const [newFilename, setNewFilename] = useState('');
   const [newStackInput, setNewStackInput] = useState('');
   const [newFeatureInput, setNewFeatureInput] = useState('');
+
+  // Dynamic reset & removal confirmation states (never window.confirm)
+  const [confirmAction, setConfirmAction] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  const flashStatus = (msg: string) => {
+    setStatusNotice(msg);
+    window.setTimeout(() => {
+      setStatusNotice((curr) => (curr === msg ? null : curr));
+    }, 3200);
+  };
 
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === selectedProjectId) || null,
@@ -242,10 +289,79 @@ export function ProjectsStudioView({
       const nextProjects = (prev.projects || []).filter((p) => p.id !== projectId);
       return syncProjectPortfolio(prev, nextProjects);
     });
+    setConfirmAction(null);
     if (selectedProjectId === projectId) {
       setSelectedProjectId(null);
       setSection('my-projects');
     }
+    flashStatus('Removed project from your workspace data. Base templates remain untouched.');
+  };
+
+  const handleResetProjectToBaseTemplate = (project: UserProjectItem) => {
+    const baseTpl = getBaseTemplateById(project.sourceTemplateId);
+    if (!baseTpl) return;
+    const usernameHint =
+      profile.savedPortfolio?.githubUrl?.replace(/\/$/, '').split('/').pop() || 'your-username';
+    updateProject(project.id, (p) => ({
+      ...p,
+      title: `${baseTpl.title} (My Copy)`,
+      tagline: baseTpl.tagline,
+      category: baseTpl.category,
+      difficulty: baseTpl.difficulty,
+      role: baseTpl.role,
+      stack: [...baseTpl.stack],
+      problem: baseTpl.problem,
+      solution: baseTpl.solution,
+      architecture: baseTpl.architecture,
+      impactMetrics: baseTpl.impactMetrics,
+      features: [...baseTpl.features],
+      folderStructure: baseTpl.folderStructure,
+      readmeMarkdown: baseTpl.readmeMarkdown,
+      files: baseTpl.files.map((f) => ({ ...f })),
+      gitConfig: p.gitConfig ? createDefaultGitConfig(baseTpl.title, usernameHint) : null,
+      status: 'in-progress',
+    }));
+    setActiveFileIdx(0);
+    setConfirmAction(null);
+    flashStatus(`Reset copy back to "${baseTpl.title}" base template defaults.`);
+  };
+
+  const handleClearAllProjects = () => {
+    onUpdateProfile((prev) => syncProjectPortfolio(prev, []));
+    setSelectedProjectId(null);
+    setConfirmAction(null);
+    flashStatus('Removed all projects from your workspace data.');
+  };
+
+  const handleResetGitConfig = (project: UserProjectItem) => {
+    const usernameHint =
+      profile.savedPortfolio?.githubUrl?.replace(/\/$/, '').split('/').pop() || 'your-username';
+    updateProject(project.id, (p) => ({
+      ...p,
+      gitConfig: createDefaultGitConfig(p.title, usernameHint),
+    }));
+    setConfirmAction(null);
+    flashStatus('Version Control configuration reset to clean defaults.');
+  };
+
+  const handleRemoveGitConfig = (projectId: string) => {
+    updateProject(projectId, (p) => ({
+      ...p,
+      gitConfig: null,
+      status: p.status === 'deployed' ? 'ready' : p.status,
+    }));
+    setConfirmAction(null);
+    flashStatus('Version Control data removed from this project.');
+  };
+
+  const handleEnableGitConfig = (project: UserProjectItem) => {
+    const usernameHint =
+      profile.savedPortfolio?.githubUrl?.replace(/\/$/, '').split('/').pop() || 'your-username';
+    updateProject(project.id, (p) => ({
+      ...p,
+      gitConfig: createDefaultGitConfig(p.title, usernameHint),
+    }));
+    flashStatus('Version Control configuration enabled for this project.');
   };
 
   const handleCreateCustomProject = async (e: React.FormEvent) => {
@@ -388,14 +504,15 @@ export function ProjectsStudioView({
   };
 
   const buildBootstrapScript = (proj: UserProjectItem) => {
+    const git = proj.gitConfig || createDefaultGitConfig(proj.title);
     const provider =
-      GIT_PROVIDERS.find((p) => p.id === proj.gitConfig.provider) || GIT_PROVIDERS[0];
-    const remote = provider.remoteUrl(proj.gitConfig.username, proj.gitConfig.repoName);
+      GIT_PROVIDERS.find((p) => p.id === git.provider) || GIT_PROVIDERS[0];
+    const remote = provider.remoteUrl(git.username, git.repoName);
     const lines: string[] = [
       '#!/usr/bin/env bash',
       'set -euo pipefail',
       '',
-      `PROJECT_DIR="${proj.gitConfig.repoName || slugifyRepo(proj.title)}"`,
+      `PROJECT_DIR="${git.repoName || slugifyRepo(proj.title)}"`,
       'mkdir -p "$PROJECT_DIR"',
       'cd "$PROJECT_DIR"',
       '',
@@ -417,48 +534,65 @@ export function ProjectsStudioView({
     });
 
     lines.push('git init');
-    lines.push(`git branch -M ${proj.gitConfig.branch || 'main'}`);
+    lines.push(`git branch -M ${git.branch || 'main'}`);
     lines.push('git add .');
     lines.push(
-      `git commit -m "${(proj.gitConfig.commitMessage || 'feat: initial commit').replace(/"/g, '\\"')}"`
+      `git commit -m "${(git.commitMessage || 'feat: initial commit').replace(/"/g, '\\"')}"`
     );
     lines.push(`git remote add origin ${remote}`);
     lines.push(`# Create the empty repo on ${provider.label} first, then push:`);
-    lines.push(`git push -u origin ${proj.gitConfig.branch || 'main'}`);
+    lines.push(`git push -u origin ${git.branch || 'main'}`);
     return lines.join('\n');
   };
 
   // ==================== DEDICATED PROJECT EDITOR & GIT DEPLOY PAGE ====================
   if (selectedProject) {
-    const providerMeta =
-      GIT_PROVIDERS.find((p) => p.id === selectedProject.gitConfig.provider) || GIT_PROVIDERS[0];
-    const remoteUrl = providerMeta.remoteUrl(
-      selectedProject.gitConfig.username,
-      selectedProject.gitConfig.repoName
-    );
+    const gitCfg = selectedProject.gitConfig || null;
+    const providerMeta = gitCfg
+      ? GIT_PROVIDERS.find((p) => p.id === gitCfg.provider) || GIT_PROVIDERS[0]
+      : GIT_PROVIDERS[0];
+    const remoteUrl = gitCfg
+      ? providerMeta.remoteUrl(gitCfg.username, gitCfg.repoName)
+      : '';
     const activeFile = selectedProject.files[activeFileIdx] || selectedProject.files[0];
+    const sourceBaseTemplate = getBaseTemplateById(selectedProject.sourceTemplateId);
 
-    const gitCommands = [
-      {
-        label: '1. Initialize repository & set branch',
-        cmd: `git init && git branch -M ${selectedProject.gitConfig.branch || 'main'}`,
-      },
-      {
-        label: '2. Stage & commit your project files',
-        cmd: `git add . && git commit -m "${(selectedProject.gitConfig.commitMessage || 'feat: initial commit').replace(/"/g, '\\"')}"`,
-      },
-      {
-        label: `3. Connect to ${providerMeta.label} remote`,
-        cmd: `git remote add origin ${remoteUrl}`,
-      },
-      {
-        label: '4. Push to remote repository',
-        cmd: `git push -u origin ${selectedProject.gitConfig.branch || 'main'}`,
-      },
-    ];
+    const gitCommands = gitCfg
+      ? [
+          {
+            label: '1. Initialize repository & set branch',
+            cmd: `git init && git branch -M ${gitCfg.branch || 'main'}`,
+          },
+          {
+            label: '2. Stage & commit your project files',
+            cmd: `git add . && git commit -m "${(gitCfg.commitMessage || 'feat: initial commit').replace(/"/g, '\\"')}"`,
+          },
+          {
+            label: `3. Connect to ${providerMeta.label} remote`,
+            cmd: `git remote add origin ${remoteUrl}`,
+          },
+          {
+            label: '4. Push to remote repository',
+            cmd: `git push -u origin ${gitCfg.branch || 'main'}`,
+          },
+        ]
+      : [];
 
     return (
       <div className="space-y-6">
+        {statusNotice && (
+          <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+            <span>{statusNotice}</span>
+            <button
+              type="button"
+              onClick={() => setStatusNotice(null)}
+              aria-label="Dismiss notice"
+              className="text-emerald-600 hover:text-emerald-900 dark:hover:text-emerald-100"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
         {/* Top bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-3 min-w-0">
@@ -474,14 +608,24 @@ export function ProjectsStudioView({
               All Projects
             </button>
             <div className="min-w-0">
-              <h1 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 truncate">
-                {selectedProject.title}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {selectedProject.title}
+                </h1>
+                {sourceBaseTemplate && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+                    Your Editable Copy of Base Template
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {selectedProject.category} ·{' '}
                 {selectedProject.buildMode === 'ai-assisted'
                   ? 'Built with Free AI Scaffold'
                   : 'Built with Own Coding Skills'}
+                {selectedProject.sourceTemplateTitle
+                  ? ` · Base: ${selectedProject.sourceTemplateTitle}`
+                  : ''}
               </p>
             </div>
           </div>
@@ -788,19 +932,83 @@ export function ProjectsStudioView({
                 </div>
               </div>
 
-              {/* Danger zone */}
-              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-center justify-between gap-3">
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Remove this project from workspace
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteProject(selectedProject.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 whitespace-nowrap shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Delete Project
-                </button>
+              {/* Dynamic Data Control: Reset Copy or Remove from Workspace Data */}
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+                <div>
+                  <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Project Data Controls
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {sourceBaseTemplate
+                      ? 'You are editing your personal copy. You can reset it to the protected base template or remove it from your data anytime.'
+                      : 'Remove this project anytime if you do not want it included in your workspace data.'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {sourceBaseTemplate &&
+                    (confirmAction === `reset-tpl-${selectedProject.id}` ? (
+                      <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs">
+                        <span className="text-amber-800 dark:text-amber-200 font-medium">
+                          Reset all edits to base template?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleResetProjectToBaseTemplate(selectedProject)}
+                          className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+                        >
+                          Yes, Reset
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmAction(null)}
+                          className="px-2 py-1 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction(`reset-tpl-${selectedProject.id}`)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/40 whitespace-nowrap"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Reset Copy to Base Template
+                      </button>
+                    ))}
+
+                  {confirmAction === `del-proj-${selectedProject.id}` ? (
+                    <div className="flex items-center gap-2 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs">
+                      <span className="text-rose-700 dark:text-rose-200 font-medium">
+                        Remove from your data?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProject(selectedProject.id)}
+                        className="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+                      >
+                        Confirm Remove
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction(null)}
+                        className="px-2 py-1 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction(`del-proj-${selectedProject.id}`)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Remove from My Data
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -1006,238 +1214,305 @@ export function ProjectsStudioView({
           </div>
         )}
 
-        {/* Tab 3: Deploy into Version Control Tools */}
+        {/* Tab 3: Deploy into Version Control Tools (Optional, Resettable & Removable) */}
         {editorTab === 'git-deploy' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-              <div>
+          !gitCfg ? (
+            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-4 max-w-2xl">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto text-slate-500 dark:text-slate-400">
+                <GitBranch className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
                 <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                  Version Control Configuration
+                  Version Control Excluded from Project Data
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Configure your target Git platform to generate exact push commands and a 1-file bootstrap script.
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  No Git repository, remote URL, or commit configuration is stored for this project. Enable Version Control anytime if you decide to connect GitHub, GitLab, Bitbucket, or Azure DevOps.
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => handleEnableGitConfig(selectedProject)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white accent-bg rounded-lg"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Enable Version Control for This Project
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                      Version Control Configuration
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Configure your target Git platform, reset to defaults, or remove Version Control from your project data.
+                    </p>
+                  </div>
+                </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Git Hosting Platform
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {GIT_PROVIDERS.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() =>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Git Hosting Platform
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {GIT_PROVIDERS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() =>
+                          updateProject(selectedProject.id, (proj) => ({
+                            ...proj,
+                            gitConfig: { ...(proj.gitConfig || gitCfg), provider: p.id },
+                          }))
+                        }
+                        className={`px-3 py-2 text-xs font-medium rounded-lg border text-left transition-colors ${
+                          gitCfg.provider === p.id
+                            ? 'accent-border accent-soft-bg accent-text'
+                            : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Username / Org
+                    </label>
+                    <input
+                      type="text"
+                      value={gitCfg.username}
+                      onChange={(e) =>
                         updateProject(selectedProject.id, (proj) => ({
                           ...proj,
-                          gitConfig: { ...proj.gitConfig, provider: p.id },
+                          gitConfig: { ...(proj.gitConfig || gitCfg), username: e.target.value },
                         }))
                       }
-                      className={`px-3 py-2 text-xs font-medium rounded-lg border text-left transition-colors ${
-                        selectedProject.gitConfig.provider === p.id
-                          ? 'accent-border accent-soft-bg accent-text'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Username / Org
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedProject.gitConfig.username}
-                    onChange={(e) =>
-                      updateProject(selectedProject.id, (proj) => ({
-                        ...proj,
-                        gitConfig: { ...proj.gitConfig, username: e.target.value },
-                      }))
-                    }
-                    placeholder="your-handle"
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Repository Name
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedProject.gitConfig.repoName}
-                    onChange={(e) =>
-                      updateProject(selectedProject.id, (proj) => ({
-                        ...proj,
-                        gitConfig: { ...proj.gitConfig, repoName: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Default Branch
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedProject.gitConfig.branch}
-                    onChange={(e) =>
-                      updateProject(selectedProject.id, (proj) => ({
-                        ...proj,
-                        gitConfig: { ...proj.gitConfig, branch: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Live Demo URL (optional)
-                  </label>
-                  <input
-                    type="url"
-                    value={selectedProject.gitConfig.liveDemoUrl || ''}
-                    onChange={(e) =>
-                      updateProject(selectedProject.id, (proj) => ({
-                        ...proj,
-                        gitConfig: { ...proj.gitConfig, liveDemoUrl: e.target.value },
-                      }))
-                    }
-                    placeholder="https://..."
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Initial Commit Message
-                </label>
-                <input
-                  type="text"
-                  value={selectedProject.gitConfig.commitMessage}
-                  onChange={(e) =>
-                    updateProject(selectedProject.id, (proj) => ({
-                      ...proj,
-                      gitConfig: { ...proj.gitConfig, commitMessage: e.target.value },
-                    }))
-                  }
-                  className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div className="pt-2 flex flex-wrap gap-2">
-                <a
-                  href={providerMeta.createRepoUrl(selectedProject.gitConfig.repoName)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white accent-bg rounded-lg whitespace-nowrap"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Create Empty Repo on {providerMeta.label}
-                </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const script = buildBootstrapScript(selectedProject);
-                    downloadTextFile(
-                      `setup-${selectedProject.gitConfig.repoName || 'project'}.sh`,
-                      script,
-                      'text/x-shellscript;charset=utf-8'
-                    );
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download 1-Click Setup & Git Push Script (.sh)
-                </button>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 space-y-4">
-              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Terminal className="w-4 h-4 accent-text" />
-                    <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      Step-by-Step Git CLI Commands ({providerMeta.label})
-                    </h3>
+                      placeholder="your-handle"
+                      className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                    />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyText(
-                        'all-git',
-                        gitCommands.map((c) => c.cmd).join('\n')
-                      )
-                    }
-                    className="inline-flex items-center gap-1 text-xs accent-text hover:underline"
-                  >
-                    {copiedKey === 'all-git' ? (
-                      <Check className="w-3.5 h-3.5" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                    {copiedKey === 'all-git' ? 'Copied All' : 'Copy All'}
-                  </button>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Repository Name
+                    </label>
+                    <input
+                      type="text"
+                      value={gitCfg.repoName}
+                      onChange={(e) =>
+                        updateProject(selectedProject.id, (proj) => ({
+                          ...proj,
+                          gitConfig: { ...(proj.gitConfig || gitCfg), repoName: e.target.value },
+                        }))
+                      }
+                      className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
                 </div>
 
-                <div className="space-y-3">
-                  {gitCommands.map((item, idx) => (
-                    <div key={idx} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                        <span>{item.label}</span>
-                        <button
-                          type="button"
-                          onClick={() => copyText(`git-${idx}`, item.cmd)}
-                          className="accent-text hover:underline"
-                        >
-                          {copiedKey === `git-${idx}` ? 'Copied' : 'Copy'}
-                        </button>
-                      </div>
-                      <pre className="px-3 py-2 text-xs font-mono bg-slate-950 text-emerald-300 rounded-lg overflow-x-auto">
-                        {item.cmd}
-                      </pre>
-                    </div>
-                  ))}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Default Branch
+                    </label>
+                    <input
+                      type="text"
+                      value={gitCfg.branch}
+                      onChange={(e) =>
+                        updateProject(selectedProject.id, (proj) => ({
+                          ...proj,
+                          gitConfig: { ...(proj.gitConfig || gitCfg), branch: e.target.value },
+                        }))
+                      }
+                      className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Live Demo URL (optional)
+                    </label>
+                    <input
+                      type="url"
+                      value={gitCfg.liveDemoUrl || ''}
+                      onChange={(e) =>
+                        updateProject(selectedProject.id, (proj) => ({
+                          ...proj,
+                          gitConfig: { ...(proj.gitConfig || gitCfg), liveDemoUrl: e.target.value },
+                        }))
+                      }
+                      placeholder="https://..."
+                      className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
                 </div>
 
-                <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  <strong className="text-slate-900 dark:text-slate-100">CI/CD & Hosting Tip:</strong>{' '}
-                  {providerMeta.ciHint}
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    Finished pushing your repo? Mark it deployed and add to Portfolio.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateProject(selectedProject.id, (p) => ({
-                        ...p,
-                        status: 'deployed',
-                        addedToPortfolio: true,
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Initial Commit Message
+                  </label>
+                  <input
+                    type="text"
+                    value={gitCfg.commitMessage}
+                    onChange={(e) =>
+                      updateProject(selectedProject.id, (proj) => ({
+                        ...proj,
+                        gitConfig: { ...(proj.gitConfig || gitCfg), commitMessage: e.target.value },
                       }))
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg whitespace-nowrap shrink-0"
+                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="pt-2 flex flex-wrap gap-2">
+                  <a
+                    href={providerMeta.createRepoUrl(gitCfg.repoName)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white accent-bg rounded-lg whitespace-nowrap"
                   >
-                    <Check className="w-3.5 h-3.5" />
-                    Mark Deployed & Sync Portfolio
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Create Empty Repo on {providerMeta.label}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const script = buildBootstrapScript(selectedProject);
+                      downloadTextFile(
+                        `setup-${gitCfg.repoName || 'project'}.sh`,
+                        script,
+                        'text/x-shellscript;charset=utf-8'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download 1-Click Setup & Git Push Script (.sh)
                   </button>
+                </div>
+
+                {/* Reset or Remove Version Control Config */}
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleResetGitConfig(selectedProject)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset Git Config
+                  </button>
+
+                  {confirmAction === `remove-git-${selectedProject.id}` ? (
+                    <div className="flex items-center gap-2 p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs">
+                      <span className="text-rose-700 dark:text-rose-200">Remove VC data?</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveGitConfig(selectedProject.id)}
+                        className="px-2 py-0.5 rounded bg-rose-600 text-white font-semibold"
+                      >
+                        Remove
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction(null)}
+                        className="px-1.5 py-0.5 text-slate-600 dark:text-slate-300"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction(`remove-git-${selectedProject.id}`)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Remove VC from Data
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 space-y-4">
+                <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Terminal className="w-4 h-4 accent-text" />
+                      <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        Step-by-Step Git CLI Commands ({providerMeta.label})
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyText(
+                          'all-git',
+                          gitCommands.map((c) => c.cmd).join('\n')
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-xs accent-text hover:underline"
+                    >
+                      {copiedKey === 'all-git' ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      {copiedKey === 'all-git' ? 'Copied All' : 'Copy All'}
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {gitCommands.map((item, idx) => (
+                      <div key={idx} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                          <span>{item.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyText(`git-${idx}`, item.cmd)}
+                            className="accent-text hover:underline"
+                          >
+                            {copiedKey === `git-${idx}` ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                        <pre className="px-3 py-2 text-xs font-mono bg-slate-950 text-emerald-300 rounded-lg overflow-x-auto">
+                          {item.cmd}
+                        </pre>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong className="text-slate-900 dark:text-slate-100">CI/CD & Hosting Tip:</strong>{' '}
+                    {providerMeta.ciHint}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      Finished pushing your repo? Mark it deployed and add to Portfolio.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateProject(selectedProject.id, (p) => ({
+                          ...p,
+                          status: 'deployed',
+                          addedToPortfolio: true,
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      Mark Deployed & Sync Portfolio
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          )
         )}
       </div>
     );
@@ -1281,16 +1556,30 @@ export function ProjectsStudioView({
         </div>
       </div>
 
+      {statusNotice && (
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+          <span>{statusNotice}</span>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            aria-label="Dismiss notice"
+            className="text-emerald-600 hover:text-emerald-900 dark:hover:text-emerald-100"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* SECTION 1: MY PROJECTS */}
       {section === 'my-projects' && (
         <div className="space-y-4">
           {projects.length === 0 ? (
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-4">
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                No projects in your studio yet.
+                No projects included in your workspace data.
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                Start from a customizable portfolio template or build your own project using free AI scaffolding or your own coding skills.
+                Copy any protected base template to customize for your own needs, or create a brand-new project from scratch.
               </p>
               <div className="flex flex-wrap justify-center gap-2.5">
                 <button
@@ -1299,7 +1588,7 @@ export function ProjectsStudioView({
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white accent-bg rounded-lg"
                 >
                   <Layers className="w-3.5 h-3.5" />
-                  Browse Project Templates
+                  Browse Base Templates
                 </button>
                 <button
                   type="button"
@@ -1312,98 +1601,195 @@ export function ProjectsStudioView({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {projects.map((proj) => (
-                <div
-                  key={proj.id}
-                  className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          {proj.category} · {proj.buildMode === 'ai-assisted' ? 'Free AI Scaffold' : 'Self-Coded'}
-                        </span>
-                        <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
-                          {proj.title}
-                        </h3>
-                      </div>
-                      <span className="text-[11px] font-mono-num uppercase tracking-wide text-slate-500 dark:text-slate-400 shrink-0">
-                        {proj.status}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
-                      {proj.tagline || proj.problem}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
-                      {proj.stack.slice(0, 5).join(' · ')}
-                    </p>
-                  </div>
+            <>
+              {/* Dynamic Projects Data Control Bar */}
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-slate-600 dark:text-slate-400">
+                  <strong className="text-slate-900 dark:text-slate-100">{projects.length}</strong>{' '}
+                  project{projects.length === 1 ? '' : 's'} in your workspace ·{' '}
+                  <strong className="text-slate-900 dark:text-slate-100">
+                    {projects.filter((p) => p.addedToPortfolio).length}
+                  </strong>{' '}
+                  in Portfolio ·{' '}
+                  <strong className="text-slate-900 dark:text-slate-100">
+                    {projects.filter((p) => Boolean(p.gitConfig)).length}
+                  </strong>{' '}
+                  with Version Control
+                </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                {confirmAction === 'clear-all-projects' ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-rose-600 dark:text-rose-400 font-medium">
+                      Remove all {projects.length} project(s) from your data?
+                    </span>
                     <button
                       type="button"
-                      onClick={() =>
-                        updateProject(proj.id, (p) => ({
-                          ...p,
-                          addedToPortfolio: !p.addedToPortfolio,
-                        }))
-                      }
-                      className={`inline-flex items-center gap-1 text-xs font-medium ${
-                        proj.addedToPortfolio
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                      }`}
+                      onClick={handleClearAllProjects}
+                      className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold"
                     >
-                      {proj.addedToPortfolio ? (
-                        <>
-                          <BookmarkCheck className="w-3.5 h-3.5" />
-                          In Portfolio
-                        </>
-                      ) : (
-                        <>
-                          <BookmarkPlus className="w-3.5 h-3.5" />
-                          Add to Portfolio
-                        </>
-                      )}
+                      Yes, Clear All
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction(null)}
+                      className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction('clear-all-projects')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Reset / Remove All Projects from Data
+                  </button>
+                )}
+              </div>
 
-                    <div className="flex items-center gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {projects.map((proj) => (
+                  <div
+                    key={proj.id}
+                    className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            {proj.category} ·{' '}
+                            {proj.buildMode === 'ai-assisted' ? 'Free AI Scaffold' : 'Self-Coded'}
+                            {proj.sourceTemplateTitle ? ' · Template Copy' : ''}
+                          </span>
+                          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+                            {proj.title}
+                          </h3>
+                        </div>
+                        <span className="text-[11px] font-mono-num uppercase tracking-wide text-slate-500 dark:text-slate-400 shrink-0">
+                          {proj.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                        {proj.tagline || proj.problem}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-mono truncate">
+                          {proj.stack.slice(0, 5).join(' · ')}
+                        </span>
+                        {!proj.gitConfig && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px]">
+                            VC Excluded
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
                       <button
                         type="button"
-                        onClick={() => {
-                          setSelectedProjectId(proj.id);
-                          setActiveFileIdx(0);
-                          setEditorTab('git-deploy');
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                        onClick={() =>
+                          updateProject(proj.id, (p) => ({
+                            ...p,
+                            addedToPortfolio: !p.addedToPortfolio,
+                          }))
+                        }
+                        className={`inline-flex items-center gap-1 text-xs font-medium ${
+                          proj.addedToPortfolio
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        }`}
                       >
-                        <GitBranch className="w-3.5 h-3.5" />
-                        Git Deploy
+                        {proj.addedToPortfolio ? (
+                          <>
+                            <BookmarkCheck className="w-3.5 h-3.5" />
+                            In Portfolio
+                          </>
+                        ) : (
+                          <>
+                            <BookmarkPlus className="w-3.5 h-3.5" />
+                            Add to Portfolio
+                          </>
+                        )}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedProjectId(proj.id);
-                          setActiveFileIdx(0);
-                          setEditorTab('overview');
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white accent-bg rounded-lg whitespace-nowrap"
-                      >
-                        Customize
-                      </button>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {confirmAction === `card-del-${proj.id}` ? (
+                          <div className="inline-flex items-center gap-1.5 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteProject(proj.id)}
+                              className="px-2 py-1 rounded-md bg-rose-600 text-white font-semibold"
+                            >
+                              Remove
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmAction(null)}
+                              className="px-2 py-1 rounded-md text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAction(`card-del-${proj.id}`)}
+                            title="Remove this project from your data"
+                            aria-label={`Remove ${proj.title}`}
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-500 hover:border-rose-200 dark:hover:border-rose-900/60"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedProjectId(proj.id);
+                            setActiveFileIdx(0);
+                            setEditorTab('git-deploy');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                        >
+                          <GitBranch className="w-3.5 h-3.5" />
+                          Git
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedProjectId(proj.id);
+                            setActiveFileIdx(0);
+                            setEditorTab('overview');
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white accent-bg rounded-lg whitespace-nowrap"
+                        >
+                          Customize
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}
 
-      {/* SECTION 2: TEMPLATES & IDEAS GALLERY */}
+      {/* SECTION 2: PROTECTED BASE TEMPLATES GALLERY (COPY & CUSTOMIZE ONLY — NEVER DELETABLE) */}
       {section === 'templates' && (
         <div className="space-y-4">
+          <div className="px-4 py-3 rounded-xl bg-slate-100/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+            <ShieldCheck className="w-4 h-4 accent-text shrink-0 mt-0.5" />
+            <div>
+              <strong className="text-slate-900 dark:text-slate-100">
+                Protected Base Templates (Read-Only):
+              </strong>{' '}
+              Base templates cannot be modified or deleted. Click <strong>Use &amp; Make Copy</strong>{' '}
+              to clone a template into <em>My Projects</em> and customize every file, architecture detail, or Git config to match your requirements.
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             {templateCategories.map((cat) => (
               <button
@@ -1422,42 +1808,49 @@ export function ProjectsStudioView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredTemplates.map((tpl) => (
-              <div
-                key={tpl.id}
-                className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>{tpl.category}</span>
-                    <span className="font-mono-num">{tpl.difficulty}</span>
+            {filteredTemplates.map((tpl) => {
+              const userCopyCount = projects.filter((p) => p.sourceTemplateId === tpl.id).length;
+              return (
+                <div
+                  key={tpl.id}
+                  className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Lock className="w-3 h-3 text-slate-400" />
+                        <span>Base Template · {tpl.category}</span>
+                      </span>
+                      <span className="font-mono-num">{tpl.difficulty}</span>
+                    </div>
+                    <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                      {tpl.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {tpl.tagline}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      {tpl.stack.join(' · ')}
+                    </p>
                   </div>
-                  <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {tpl.title}
-                  </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {tpl.tagline}
-                  </p>
-                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                    {tpl.stack.join(' · ')}
-                  </p>
-                </div>
 
-                <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Includes {tpl.files.length} starter files + README + Git deploy
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleUseTemplate(tpl.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white accent-bg rounded-lg whitespace-nowrap shrink-0"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Use & Customize
-                  </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {tpl.files.length} starter files · Read-only base
+                      {userCopyCount > 0 ? ` · ${userCopyCount} copy created` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleUseTemplate(tpl.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white accent-bg rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      Use &amp; Make Copy
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

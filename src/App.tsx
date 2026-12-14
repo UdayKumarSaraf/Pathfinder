@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import {
   LayoutDashboard,
   Brain,
@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import {
   AppState,
+  AssistantHistoryEntry,
   COACH_TONE_META,
   ExperienceLevel,
   FRAMEWORK_META,
@@ -110,8 +111,8 @@ const MockInterviewerView = React.lazy(() =>
 const MindsetStudioView = React.lazy(() =>
   import('./components/MindsetStudioView').then((m) => ({ default: m.MindsetStudioView }))
 );
-const AdminMonitorView = React.lazy(() =>
-  import('./components/AdminMonitorView').then((m) => ({ default: m.AdminMonitorView }))
+const SeparateAdminApp = React.lazy(() =>
+  import('./components/SeparateAdminApp').then((m) => ({ default: m.SeparateAdminApp }))
 );
 const SeparateAdminPortal = React.lazy(() =>
   import('./components/SeparateAdminPortal').then((m) => ({ default: m.SeparateAdminPortal }))
@@ -237,13 +238,6 @@ const NAV_ITEMS: NavItem[] = [
     shortLabel: 'Mindset',
     icon: <Wind className="w-4 h-4 shrink-0" />,
   },
-  {
-    id: 'admin',
-    group: 'system',
-    label: 'Admin & System Monitor',
-    shortLabel: 'Admin',
-    icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
-  },
 ];
 
 const NEXT_VIEW_MAP: Record<WorkspaceView, WorkspaceView> = {
@@ -268,31 +262,39 @@ const MOBILE_PRIMARY_VIEWS: WorkspaceView[] = ['overview', 'daily-focus', 'cours
 function resolveRouteFromPathname(
   pathname: string,
   fallbackView: WorkspaceView
-): { authRoute: AuthPageMode | null; adminPortalRoute: boolean; view: WorkspaceView } {
+): {
+  authRoute: AuthPageMode | null;
+  adminAppRoute: boolean;
+  adminPortalRoute: boolean;
+  view: WorkspaceView;
+} {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (
     clean === '/admin-portal' ||
     clean === '/admin-portal/login' ||
     clean === '/admin-portal/signup'
   ) {
-    return { authRoute: null, adminPortalRoute: true, view: fallbackView };
+    return { authRoute: null, adminAppRoute: false, adminPortalRoute: true, view: fallbackView };
+  }
+  if (clean === '/admin' || clean === '/admin-app') {
+    return { authRoute: null, adminAppRoute: true, adminPortalRoute: false, view: fallbackView };
   }
   if (clean === '/login' || clean === '/signin') {
-    return { authRoute: 'login', adminPortalRoute: false, view: fallbackView };
+    return { authRoute: 'login', adminAppRoute: false, adminPortalRoute: false, view: fallbackView };
   }
   if (clean === '/signup' || clean === '/register') {
-    return { authRoute: 'signup', adminPortalRoute: false, view: fallbackView };
+    return { authRoute: 'signup', adminAppRoute: false, adminPortalRoute: false, view: fallbackView };
   }
   if (clean === '/reset-password') {
-    return { authRoute: 'reset', adminPortalRoute: false, view: fallbackView };
+    return { authRoute: 'reset', adminAppRoute: false, adminPortalRoute: false, view: fallbackView };
   }
   const match = (Object.keys(VIEW_META) as WorkspaceView[]).find(
-    (v) => VIEW_META[v].path === clean
+    (v) => v !== 'admin' && VIEW_META[v].path === clean
   );
   if (match) {
-    return { authRoute: null, adminPortalRoute: false, view: match };
+    return { authRoute: null, adminAppRoute: false, adminPortalRoute: false, view: match };
   }
-  return { authRoute: null, adminPortalRoute: false, view: fallbackView };
+  return { authRoute: null, adminAppRoute: false, adminPortalRoute: false, view: fallbackView };
 }
 
 const GATED_VIEW_FEATURE_MAP: Partial<Record<WorkspaceView, FeatureKey>> = {
@@ -319,7 +321,7 @@ function PageLoader() {
 }
 
 export default function App() {
-  const { user, localGuest, authReady, isAuthenticated, displayName, authBadgeLabel, logout } = useAuth();
+  const { user, localGuest, authReady, isAuthenticated, isAppOwner, displayName, authBadgeLabel, logout } = useAuth();
   const {
     config: platformConfig,
     entitlement,
@@ -340,8 +342,11 @@ export default function App() {
   );
 
   const [authRoute, setAuthRoute] = useState<AuthPageMode | null>(initialRoute.authRoute);
+  const [adminAppRoute, setAdminAppRoute] = useState<boolean>(initialRoute.adminAppRoute);
   const [adminPortalRoute, setAdminPortalRoute] = useState<boolean>(initialRoute.adminPortalRoute);
-  const [activeView, setActiveView] = useState<WorkspaceView>(initialRoute.view);
+  const [activeView, setActiveView] = useState<WorkspaceView>(
+    initialRoute.view === 'admin' ? 'overview' : initialRoute.view
+  );
   const [focusedProjectId, setFocusedProjectId] = useState<string | null>(null);
   const [workspaceHubInitialTab, setWorkspaceHubInitialTab] = useState<'gmail' | 'sheets'>('gmail');
   const [supportPromptTrigger, setSupportPromptTrigger] = useState<{ id: number; text?: string } | null>(null);
@@ -367,31 +372,89 @@ export default function App() {
     }, 3600);
   }, []);
 
-  const navigateToView = useCallback((view: WorkspaceView) => {
+  const visibleNavGroups = useMemo(
+    () => (isAppOwner ? NAV_GROUPS : NAV_GROUPS.filter((g) => g.id !== 'system')),
+    [isAppOwner]
+  );
+  const visibleNavItems = useMemo(
+    () =>
+      isAppOwner
+        ? NAV_ITEMS
+        : NAV_ITEMS.filter((i) => i.group !== 'system' && i.id !== 'admin'),
+    [isAppOwner]
+  );
+
+  const navigateToView = useCallback(
+    (view: WorkspaceView) => {
+      if (view === 'admin') {
+        if (!isAppOwner) {
+          setAuthRoute(null);
+          setAdminAppRoute(false);
+          setAdminPortalRoute(false);
+          setActiveView('overview');
+          if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+            window.history.pushState({ view: 'overview' }, '', '/');
+          }
+          return;
+        }
+        setAuthRoute(null);
+        setAdminPortalRoute(false);
+        setAdminAppRoute(true);
+        setMobileMenuOpen(false);
+        if (typeof window !== 'undefined' && window.location.pathname !== '/admin') {
+          window.history.pushState({ adminApp: true }, '', '/admin');
+        }
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        return;
+      }
+      setAuthRoute(null);
+      setAdminAppRoute(false);
+      setAdminPortalRoute(false);
+      setActiveView(view);
+      if (view !== 'projects') {
+        setFocusedProjectId(null);
+      }
+      const targetPath = VIEW_META[view]?.path || '/';
+      if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+        window.history.pushState({ view }, '', targetPath);
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    },
+    [isAppOwner]
+  );
+
+  const navigateToAdminApp = useCallback(() => {
+    if (!isAppOwner) {
+      navigateToView('overview');
+      return;
+    }
     setAuthRoute(null);
     setAdminPortalRoute(false);
-    setActiveView(view);
-    if (view !== 'projects') {
-      setFocusedProjectId(null);
-    }
-    const targetPath = VIEW_META[view]?.path || '/';
-    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
-      window.history.pushState({ view }, '', targetPath);
+    setAdminAppRoute(true);
+    setMobileMenuOpen(false);
+    if (typeof window !== 'undefined' && window.location.pathname !== '/admin') {
+      window.history.pushState({ adminApp: true }, '', '/admin');
     }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, []);
+  }, [isAppOwner, navigateToView]);
 
   const navigateToAdminPortal = useCallback(() => {
+    if (!isAppOwner) {
+      navigateToView('overview');
+      return;
+    }
     setAuthRoute(null);
+    setAdminAppRoute(false);
     setAdminPortalRoute(true);
     setMobileMenuOpen(false);
     if (typeof window !== 'undefined' && window.location.pathname !== '/admin-portal') {
       window.history.pushState({ adminPortal: true }, '', '/admin-portal');
     }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, []);
+  }, [isAppOwner, navigateToView]);
 
   const navigateToAuth = useCallback((mode: AuthPageMode) => {
+    setAdminAppRoute(false);
     setAdminPortalRoute(false);
     setAuthRoute(mode);
     const path = mode === 'signup' ? '/signup' : mode === 'reset' ? '/reset-password' : '/login';
@@ -404,6 +467,19 @@ export default function App() {
     setSupportPromptTrigger({ id: Date.now(), text: prefill });
   }, []);
 
+  // Redirect any non-owner away from /admin, /admin-app, or /admin-portal immediately once auth state resolves
+  useEffect(() => {
+    if (!authReady || isAppOwner) return;
+    if (adminPortalRoute || adminAppRoute || activeView === 'admin') {
+      setAdminAppRoute(false);
+      setAdminPortalRoute(false);
+      setActiveView('overview');
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({ view: 'overview' }, '', '/');
+      }
+    }
+  }, [authReady, isAppOwner, adminPortalRoute, adminAppRoute, activeView]);
+
   // Browser back/forward URL sync
   useEffect(() => {
     const onPopState = () => {
@@ -411,13 +487,22 @@ export default function App() {
         window.location.pathname,
         activeProfile.preferences.defaultView || 'overview'
       );
+      if (!isAppOwner && (resolved.adminPortalRoute || resolved.adminAppRoute || resolved.view === 'admin')) {
+        setAuthRoute(null);
+        setAdminAppRoute(false);
+        setAdminPortalRoute(false);
+        setActiveView('overview');
+        window.history.replaceState({ view: 'overview' }, '', '/');
+        return;
+      }
       setAuthRoute(resolved.authRoute);
+      setAdminAppRoute(resolved.adminAppRoute);
       setAdminPortalRoute(resolved.adminPortalRoute);
-      setActiveView(resolved.view);
+      setActiveView(resolved.view === 'admin' ? 'overview' : resolved.view);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [activeProfile.preferences.defaultView]);
+  }, [activeProfile.preferences.defaultView, isAppOwner]);
 
   // Reload user-scoped state whenever authenticated account changes
   const activeScopeRef = useRef<string | null>(storageScope);
@@ -580,9 +665,11 @@ export default function App() {
       activeProfile.tasks.length === 0 &&
       (activeProfile.projects?.length || 0) === 0 &&
       activeProfile.brainDumpHistory.length === 0 &&
-      activeProfile.tracker.rows.length === 0;
+      activeProfile.tracker.rows.length === 0 &&
+      (activeProfile.assistantHistory?.length || 0) === 0 &&
+      !activeProfile.savedPortfolio;
     if (isUntouchedStarter) return;
-    const payloadHash = `${user.uid}:${activeProfile.id}:${activeProfile.updatedAt}:${activeProfile.tasks.length}:${activeProfile.projects?.length || 0}:${activeProfile.completedLessonIds?.length || 0}`;
+    const payloadHash = `${user.uid}:${activeProfile.id}:${activeProfile.updatedAt}:${activeProfile.tasks.length}:${activeProfile.projects?.length || 0}:${activeProfile.completedLessonIds?.length || 0}:${activeProfile.assistantHistory?.length || 0}:${activeProfile.savedPortfolio ? 1 : 0}`;
     if (payloadHash === lastSyncedHashRef.current) return;
 
     const timer = window.setTimeout(async () => {
@@ -633,7 +720,7 @@ export default function App() {
       }
       if (wizardOpen || settingsOpen) return;
 
-      const matched = NAV_ITEMS.find((n) => n.shortcut === e.key);
+      const matched = visibleNavItems.find((n) => n.shortcut === e.key);
       if (matched) {
         e.preventDefault();
         navigateToView(matched.id);
@@ -644,7 +731,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPro, wizardOpen, settingsOpen, authRoute, navigateToView]);
+  }, [isPro, wizardOpen, settingsOpen, authRoute, visibleNavItems, navigateToView]);
 
   const updateActiveProfile = useCallback(
     (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => {
@@ -832,18 +919,6 @@ export default function App() {
     [activeProfile.skills, activeProfile.targetRole, updateActiveProfile, handleOpenProjectInStudio, showToast]
   );
 
-  // ==================== STANDALONE SEPARATE ADMIN PORTAL (/admin-portal) ====================
-  if (adminPortalRoute) {
-    return (
-      <Suspense fallback={<PageLoader />}>
-        <SeparateAdminPortal
-          onBackToApp={() => navigateToView(activeView)}
-          onOpenSystemMonitor={() => navigateToView('admin')}
-        />
-      </Suspense>
-    );
-  }
-
   // ==================== AUTH SESSION HYDRATION SCREEN ====================
   if (!authReady) {
     return (
@@ -873,6 +948,31 @@ export default function App() {
     );
   }
 
+  // ==================== OWNER-ONLY SEPARATE ADMIN APPLICATION (/admin, /admin-app) ====================
+  if (adminAppRoute && isAppOwner) {
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <SeparateAdminApp
+          onBackToApp={() => navigateToView(activeView)}
+          onOpenAdminPortal={navigateToAdminPortal}
+          ownerEmail={user?.email}
+        />
+      </Suspense>
+    );
+  }
+
+  // ==================== OWNER-ONLY SEPARATE ADMIN PORTAL (/admin-portal) ====================
+  if (adminPortalRoute && isAppOwner) {
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <SeparateAdminPortal
+          onBackToApp={() => navigateToView(activeView)}
+          onOpenSystemMonitor={navigateToAdminApp}
+        />
+      </Suspense>
+    );
+  }
+
   const completedTasks = activeProfile.tasks.filter((t) => t.completed).length;
   const nextSuggestedView = NEXT_VIEW_MAP[activeView];
   const gatedFeatureKey = GATED_VIEW_FEATURE_MAP[activeView];
@@ -881,10 +981,10 @@ export default function App() {
     : { allowed: true };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100">
+    <div className="min-h-dvh flex bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 overflow-x-clip">
       {/* Collapsible Desktop Sidebar with Clean Grouped Pages */}
       <aside
-        className={`hidden md:flex md:flex-col md:shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] sticky top-0 h-screen transition-all duration-200 ${
+        className={`hidden md:flex md:flex-col md:shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] sticky top-0 h-dvh transition-all duration-200 pl-safe ${
           sidebarCollapsed ? 'md:w-[68px]' : 'md:w-64'
         }`}
       >
@@ -920,8 +1020,8 @@ export default function App() {
 
         {/* Grouped Navigation Links */}
         <nav className="flex-1 px-2.5 py-3 space-y-4 overflow-y-auto" aria-label="Workspace pages">
-          {NAV_GROUPS.map((group) => {
-            const items = NAV_ITEMS.filter((i) => i.group === group.id);
+          {visibleNavGroups.map((group) => {
+            const items = visibleNavItems.filter((i) => i.group === group.id);
             return (
               <div key={group.id} className="space-y-0.5">
                 {!sidebarCollapsed && (
@@ -966,20 +1066,35 @@ export default function App() {
                     </button>
                   );
                 })}
-                {group.id === 'system' && (
-                  <button
-                    type="button"
-                    title={sidebarCollapsed ? 'Separate Admin Portal' : undefined}
-                    onClick={navigateToAdminPortal}
-                    className={`w-full flex items-center ${
-                      sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
-                    } py-2 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap text-left text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <KeyRound className="w-4 h-4 shrink-0 text-indigo-500" />
-                      {!sidebarCollapsed && <span className="truncate">Admin Portal (Plans)</span>}
-                    </span>
-                  </button>
+                {isAppOwner && group.id === 'system' && (
+                  <>
+                    <button
+                      type="button"
+                      title={sidebarCollapsed ? 'Separate Admin Application (/admin)' : undefined}
+                      onClick={navigateToAdminApp}
+                      className={`w-full flex items-center ${
+                        sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                      } py-2 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap text-left text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <ShieldCheck className="w-4 h-4 shrink-0 text-indigo-500" />
+                        {!sidebarCollapsed && <span className="truncate">Admin Application</span>}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      title={sidebarCollapsed ? 'Separate Admin Portal (/admin-portal)' : undefined}
+                      onClick={navigateToAdminPortal}
+                      className={`w-full flex items-center ${
+                        sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                      } py-2 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap text-left text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <KeyRound className="w-4 h-4 shrink-0 text-indigo-500" />
+                        {!sidebarCollapsed && <span className="truncate">Admin Portal</span>}
+                      </span>
+                    </button>
+                  </>
                 )}
               </div>
             );
@@ -1030,8 +1145,8 @@ export default function App() {
       <MobileBottomSheet
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        navGroups={NAV_GROUPS}
-        navItems={NAV_ITEMS.map((item) => {
+        navGroups={visibleNavGroups}
+        navItems={visibleNavItems.map((item) => {
           const fKey = GATED_VIEW_FEATURE_MAP[item.id];
           const fAccess = fKey ? checkFeatureAccess(fKey) : { allowed: true };
           return {
@@ -1045,6 +1160,7 @@ export default function App() {
         })}
         activeView={activeView}
         onNavigateView={navigateToView}
+        onNavigateAdminApp={navigateToAdminApp}
         onNavigateAdminPortal={navigateToAdminPortal}
         profiles={appState.profiles}
         activeProfile={activeProfile}
@@ -1067,6 +1183,7 @@ export default function App() {
         }
         displayName={displayName}
         isCloudUser={Boolean(user)}
+        isAppOwner={isAppOwner}
         isInstalled={isInstalled}
         onLogout={async () => {
           await logout();
@@ -1077,9 +1194,9 @@ export default function App() {
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar (Compact 52px mobile header + safe-area top padding) */}
-        <header className="sticky top-0 z-30 pt-safe border-b border-slate-200 dark:border-slate-800 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md">
-          <div className="h-[52px] sm:h-14 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
+        {/* Top Bar (Compact 52px mobile header + safe-area top/side padding) */}
+        <header className="sticky top-0 z-30 pt-safe pl-safe pr-safe border-b border-slate-200 dark:border-slate-800 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md">
+          <div className="landscape-compact-header h-[52px] sm:h-14 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -1107,12 +1224,12 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Plans / Free vs Pro Badge (Desktop/Tablet header; mobile lives in Bottom Sheet) */}
+            {/* Plans / Free vs Pro Badge (Desktop header; mobile/landscape lives in Bottom Sheet) */}
             {(platformConfig?.showPricingInApp ?? true) && (
               <button
                 type="button"
                 onClick={() => setPricingModalOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 whitespace-nowrap shrink-0"
+                className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 whitespace-nowrap shrink-0"
               >
                 <Crown className="w-3.5 h-3.5 shrink-0" />
                 <span>
@@ -1134,7 +1251,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Experience mode"
-              className="hidden sm:inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shrink-0"
+              className="hidden lg:inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shrink-0"
             >
               <button
                 type="button"
@@ -1176,7 +1293,7 @@ export default function App() {
 
             {/* Account / Login & Signup Controls */}
             {isAuthenticated ? (
-              <div className="hidden sm:flex items-center gap-1.5 pl-1 border-l border-slate-200 dark:border-slate-800">
+              <div className="hidden md:flex items-center gap-1.5 pl-1 border-l border-slate-200 dark:border-slate-800">
                 <span
                   title={authBadgeLabel}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-900 rounded-lg whitespace-nowrap"
@@ -1205,7 +1322,7 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <div className="hidden sm:flex items-center gap-1.5 pl-1 border-l border-slate-200 dark:border-slate-800">
+              <div className="hidden md:flex items-center gap-1.5 pl-1 border-l border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => navigateToAuth('login')}
@@ -1281,9 +1398,9 @@ export default function App() {
 
         {/* Dedicated Route Viewport */}
         <main
-          className={`flex-1 px-3.5 sm:px-6 lg:px-8 ${
+          className={`flex-1 min-w-0 px-3.5 sm:px-6 lg:px-8 pl-safe pr-safe ${
             isPro ? 'py-4 sm:py-6' : 'py-4 sm:py-7'
-          } pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 max-w-7xl w-full mx-auto`}
+          } pb-[calc(8rem+env(safe-area-inset-bottom,0px))] md:pb-12 max-w-7xl w-full mx-auto`}
         >
           <Suspense fallback={<PageLoader />}>
             {!activeFeatureAccess.allowed ? (
@@ -1392,19 +1509,18 @@ export default function App() {
                     onUpdateProfile={updateActiveProfile}
                   />
                 )}
-                {activeView === 'admin' && <AdminMonitorView />}
               </>
             )}
           </Suspense>
         </main>
       </div>
 
-      {/* Native Mobile Bottom Tab Bar (56px + safe-area inset, <=15% viewport height with header) */}
+      {/* Native Mobile Bottom Tab Bar (56px + safe-area inset; compacts cleanly in landscape) */}
       <nav
         aria-label="Mobile quick navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe pl-safe pr-safe"
       >
-        <div className="h-14 grid grid-cols-5 items-stretch">
+        <div className="landscape-compact-tabbar h-14 grid grid-cols-5 items-stretch">
           {MOBILE_PRIMARY_VIEWS.map((viewId) => {
             const item = NAV_ITEMS.find((n) => n.id === viewId)!;
             const active = activeView === viewId;
@@ -1471,7 +1587,7 @@ export default function App() {
       {/* Live Free vs. Paid Plans Modal */}
       <PlansPricingModal onOpenSupport={handleOpenSupport} />
 
-      {/* Live Real-Time AI Support Agent & Free Google AI Mode (Gemini) Widget */}
+      {/* Live Real-Time AI Support Agent, Free Google AI Mode (Gemini) & Detailed History Reports */}
       <SupportAgentWidget
         currentRoute={VIEW_META[activeView]?.path || '/'}
         externalOpenPrompt={supportPromptTrigger}
@@ -1481,6 +1597,40 @@ export default function App() {
           name: activeProfile.name,
           targetRole: activeProfile.targetRole || undefined,
           skills: activeProfile.skills.slice(0, 8),
+        }}
+        assistantHistory={activeProfile.assistantHistory || []}
+        onAddHistoryEntry={(entry: AssistantHistoryEntry) => {
+          updateActiveProfile((prev) => ({
+            ...prev,
+            assistantHistory: [entry, ...(prev.assistantHistory || [])].slice(0, 120),
+            updatedAt: new Date().toISOString(),
+          }));
+        }}
+        onToggleKeepHistory={(id: string) => {
+          updateActiveProfile((prev) => ({
+            ...prev,
+            assistantHistory: (prev.assistantHistory || []).map((item) =>
+              item.id === id ? { ...item, kept: !item.kept } : item
+            ),
+            updatedAt: new Date().toISOString(),
+          }));
+        }}
+        onDeleteHistoryEntry={(id: string) => {
+          updateActiveProfile((prev) => ({
+            ...prev,
+            assistantHistory: (prev.assistantHistory || []).filter((item) => item.id !== id),
+            updatedAt: new Date().toISOString(),
+          }));
+        }}
+        onClearHistoryChannel={(channel: 'ai-mode' | 'help', unkeptOnly: boolean) => {
+          updateActiveProfile((prev) => ({
+            ...prev,
+            assistantHistory: (prev.assistantHistory || []).filter((item) => {
+              if (item.channel !== channel) return true;
+              return unkeptOnly ? item.kept : false;
+            }),
+            updatedAt: new Date().toISOString(),
+          }));
         }}
       />
     </div>

@@ -16,6 +16,7 @@ import {
   WorkspaceView,
 } from '../types';
 import { exportWorkspaceAsMarkdown } from '../utils/workspaceHelpers';
+import { ModalPortal } from './ModalPortal';
 
 interface WorkspaceSettingsModalProps {
   isOpen: boolean;
@@ -122,39 +123,43 @@ export function WorkspaceSettingsModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="settings-modal-title"
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden my-auto"
+    <ModalPortal onEscape={onClose}>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-3 sm:p-4 pt-safe pb-safe pl-safe pr-safe"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <h2
-              id="settings-modal-title"
-              className="text-base font-semibold text-slate-900 dark:text-slate-100"
+        <form
+          onSubmit={handleSubmit}
+          className="w-full max-w-xl max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden"
+        >
+          <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h2
+                id="settings-modal-title"
+                className="text-base font-semibold text-slate-900 dark:text-slate-100"
+              >
+                Workspace Profile & Preferences
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Synced across ATS Studio, Mock Interviewer, Matrix, and localStorage
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close workspace settings"
+              className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              Workspace Profile & Preferences
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Synced across ATS Studio, Mock Interviewer, Matrix, and localStorage
-            </p>
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close workspace settings"
-            className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+          <div className="flex-1 min-h-0 p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -430,7 +435,7 @@ export function WorkspaceSettingsModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+        <div className="shrink-0 flex items-center justify-end gap-2.5 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
           <button
             type="button"
             onClick={onClose}
@@ -445,7 +450,8 @@ export function WorkspaceSettingsModal({
             Save Preferences
           </button>
         </div>
-      </form>
-    </div>
+        </form>
+      </div>
+    </ModalPortal>
   );
 }

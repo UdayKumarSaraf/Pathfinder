@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert, X } from 'lucide-react';
+import { ModalPortal } from './ModalPortal';
 
 export interface WorkspaceConfirmSpec {
   title: string;
@@ -50,14 +51,18 @@ export function WorkspaceConfirmModal({
     );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="workspace-confirm-title"
-    >
-      <div className="w-full max-w-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+    <ModalPortal onEscape={busy ? undefined : onCancel}>
+      <div
+        className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/70 backdrop-blur-[2px] p-3 sm:p-4 pt-safe pb-safe pl-safe pr-safe"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="workspace-confirm-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !busy) onCancel();
+        }}
+      >
+        <div className="w-full max-w-lg max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
+          <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div className="mt-0.5">{headerIcon}</div>
             <div className="min-w-0">
@@ -83,7 +88,7 @@ export function WorkspaceConfirmModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 max-h-[68vh] overflow-y-auto">
+        <div className="flex-1 min-h-0 p-5 space-y-4 overflow-y-auto overscroll-contain">
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             {spec.description}
           </p>
@@ -118,7 +123,7 @@ export function WorkspaceConfirmModal({
           )}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-end gap-2.5">
+        <div className="shrink-0 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-end gap-2.5">
           <button
             type="button"
             disabled={busy}
@@ -137,7 +142,8 @@ export function WorkspaceConfirmModal({
             {spec.confirmLabel}
           </button>
         </div>
+        </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

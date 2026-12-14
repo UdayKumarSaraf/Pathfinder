@@ -2,7 +2,6 @@ import { AppState, WorkspaceProfile } from '../types';
 import { createSampleProfile } from '../data/sampleProfile';
 
 const STORAGE_KEY_PREFIX = 'pathfinder_studio_state_v2';
-const LEGACY_STORAGE_KEY = 'pathfinder_studio_state_v1';
 export const CLEAN_STARTER_PROFILE_ID = 'personal-workspace-starter';
 
 function getScopedStorageKey(scope?: string | null): string {
@@ -18,8 +17,7 @@ export function createCleanStarterProfile(ownerName?: string): WorkspaceProfile 
     name: cleanName,
     domain: 'career',
     rawProblem: '',
-    refinedProblemStatement:
-      'Define your target role, project, or learning goal to generate a tailored roadmap, mind map, and daily execution plan.',
+    refinedProblemStatement: '',
     background: '',
     currentRole: '',
     targetRole: '',
@@ -41,37 +39,8 @@ export function createCleanStarterProfile(ownerName?: string): WorkspaceProfile 
     },
     blindSpots: [],
     tasks: [],
-    mindMapNodes: [
-      {
-        id: 'root_starter',
-        parentId: null,
-        label: 'My Execution Plan',
-        notes: 'Use Create Custom Workspace or add branches here to map out your goals and skills.',
-        x: 380,
-        y: 220,
-        depth: 0,
-        importance: 'must-know',
-        whyImportant: 'Anchor your roadmap around one clear primary objective.',
-      },
-    ],
-    roadmapPhases: [
-      {
-        id: 'phase_starter_1',
-        title: 'Phase 1: Clarify Goal & Core Milestones',
-        timeframe: 'Week 1',
-        objective: 'Set your target role or project objective and generate a personalized execution plan.',
-        milestones: [
-          {
-            id: 'ms_starter_1',
-            title: 'Create your custom workspace or run a Brain Dump',
-            completed: false,
-            estimatedTime: '10m',
-            importance: 'must-know',
-            whyImportant: 'Tailors every roadmap, mind map, and ATS tool to your exact goal.',
-          },
-        ],
-      },
-    ],
+    mindMapNodes: [],
+    roadmapPhases: [],
     tracker: {
       title: 'Execution Tracker',
       columns: [
@@ -93,29 +62,15 @@ export function createCleanStarterProfile(ownerName?: string): WorkspaceProfile 
     lessonNotes: {},
     interviewReports: [],
     customRoadmapMeta: null,
+    assistantHistory: [],
     mindset: {
-      affirmations: [
-        {
-          id: 'aff_starter_1',
-          category: 'Clarity',
-          text: 'Focused, consistent daily execution moves me steadily toward my goals.',
-          favorite: true,
-        },
-        {
-          id: 'aff_starter_2',
-          category: 'Momentum',
-          text: 'One clear step completed today beats ten unstarted plans.',
-          favorite: false,
-        },
-      ],
-      visualizationTitle: 'Calm Focus Before Your Next Milestone',
-      visualizationMilestone: 'Showing up clear, prepared, and steady',
-      visualizationScript:
-        'Take a slow breath in for four counts, and exhale gently for six counts. Picture yourself working calmly on your highest-priority milestone with clear focus and steady momentum.',
+      affirmations: [],
+      visualizationTitle: '',
+      visualizationMilestone: '',
+      visualizationScript: '',
       visualizationFavorite: false,
       savedVisualizations: [],
-      calmResetScript:
-        'Drop your shoulders and soften your jaw. Inhale slowly for four seconds, hold gently, and exhale for six seconds. Focus on one concrete next step.',
+      calmResetScript: '',
       preferredPreset: 'ambient-pad',
       speakingRate: 0.9,
       voiceVolume: 0.9,
@@ -244,19 +199,79 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
       interviewReports: Array.isArray(raw.interviewReports) && raw.interviewReports.length > 0
         ? raw.interviewReports
         : sample.interviewReports,
+      assistantHistory: Array.isArray(raw.assistantHistory) ? raw.assistantHistory : [],
       mindset: raw.mindset ?? sample.mindset,
     };
   }
 
+  // Scrub legacy pre-seeded starter placeholders on untouched clean-starter workspaces
+  const isUntouchedStarter =
+    raw.id === CLEAN_STARTER_PROFILE_ID &&
+    !raw.rawProblem &&
+    (raw.tasks || []).length === 0 &&
+    (raw.projects || []).length === 0 &&
+    (raw.brainDumpHistory || []).length === 0 &&
+    (raw.interviewReports || []).length === 0 &&
+    (raw.tracker?.rows || []).length === 0;
+
+  const cleanedMindMapNodes =
+    isUntouchedStarter &&
+    enrichedMindMapNodes.length === 1 &&
+    enrichedMindMapNodes[0].id === 'root_starter'
+      ? []
+      : enrichedMindMapNodes;
+
+  const cleanedRoadmapPhases =
+    isUntouchedStarter &&
+    enrichedRoadmapPhases.length === 1 &&
+    enrichedRoadmapPhases[0].id === 'phase_starter_1' &&
+    enrichedRoadmapPhases[0].milestones.every((m) => m.id === 'ms_starter_1' && !m.completed)
+      ? []
+      : enrichedRoadmapPhases;
+
+  const defaultLegacyStatement =
+    'Define your target role, project, or learning goal to generate a tailored roadmap, mind map, and daily execution plan.';
+  const cleanedStatement =
+    isUntouchedStarter && raw.refinedProblemStatement === defaultLegacyStatement
+      ? ''
+      : raw.refinedProblemStatement || '';
+
+  const rawAffirmations = raw.mindset?.affirmations || [];
+  const hasOnlyLegacyStarterAffirmations =
+    isUntouchedStarter &&
+    rawAffirmations.length > 0 &&
+    rawAffirmations.every((a) => a.id === 'aff_starter_1' || a.id === 'aff_starter_2');
+
+  const cleanedMindset =
+    raw.mindset && !hasOnlyLegacyStarterAffirmations
+      ? raw.mindset
+      : isSample
+        ? sample.mindset
+        : {
+            affirmations: [],
+            visualizationTitle: '',
+            visualizationMilestone: '',
+            visualizationScript: '',
+            visualizationFavorite: false,
+            savedVisualizations: [],
+            calmResetScript: '',
+            preferredPreset: raw.mindset?.preferredPreset || 'ambient-pad',
+            speakingRate: raw.mindset?.speakingRate ?? 0.9,
+            voiceVolume: raw.mindset?.voiceVolume ?? 0.9,
+            ambienceVolume: raw.mindset?.ambienceVolume ?? 0.35,
+            sessionMinutes: raw.mindset?.sessionMinutes ?? 3,
+          };
+
   return {
     ...raw,
-    currentRole: raw.currentRole || 'Software Engineer',
-    targetRole: raw.targetRole || raw.name,
-    yearsExperience: raw.yearsExperience || 'Not specified',
+    refinedProblemStatement: cleanedStatement,
+    currentRole: raw.currentRole || '',
+    targetRole: raw.targetRole || '',
+    yearsExperience: raw.yearsExperience || '',
     skills: Array.isArray(raw.skills) ? raw.skills : [],
     constraints: raw.constraints || raw.background || '',
-    mindMapNodes: enrichedMindMapNodes,
-    roadmapPhases: enrichedRoadmapPhases,
+    mindMapNodes: cleanedMindMapNodes,
+    roadmapPhases: cleanedRoadmapPhases,
     customRoadmapMeta: raw.customRoadmapMeta ?? (isSample ? sample.customRoadmapMeta ?? null : null),
     preferences: {
       coachTone: raw.preferences?.coachTone || 'strategist',
@@ -277,45 +292,8 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
     customCourses: Array.isArray(raw.customCourses) ? raw.customCourses : [],
     completedLessonIds: Array.isArray(raw.completedLessonIds) ? raw.completedLessonIds : [],
     lessonNotes: raw.lessonNotes && typeof raw.lessonNotes === 'object' ? raw.lessonNotes : {},
-    mindset:
-      raw.mindset ??
-      (isSample
-        ? sample.mindset
-        : {
-            affirmations: [
-              {
-                id: 'aff_def_1',
-                category: 'Experience',
-                text: `My background as ${raw.currentRole || 'a builder'} gives me durable skills I can apply calmly under pressure.`,
-                favorite: true,
-              },
-              {
-                id: 'aff_def_2',
-                category: 'Clarity',
-                text: 'I can pause, take a slow breath, and communicate my ideas clearly without rushing.',
-                favorite: false,
-              },
-              {
-                id: 'aff_def_3',
-                category: 'Momentum',
-                text: `Focused daily execution moves me steadily toward ${raw.targetRole || raw.name}.`,
-                favorite: false,
-              },
-            ],
-            visualizationTitle: 'Steady Clarity Before Your Next Milestone',
-            visualizationMilestone: `Showing up calm, prepared, and articulate for ${raw.targetRole || raw.name}`,
-            visualizationScript:
-              'Take a slow breath in for four counts, and exhale gently for six counts. Picture yourself arriving at your next milestone prepared, grounded, and unhurried. Hear yourself speaking clearly, pausing comfortably when needed, and trusting the work you have already done. Notice the calm confidence in your posture as you finish strong.',
-            visualizationFavorite: false,
-            savedVisualizations: [],
-            calmResetScript:
-              'Drop your shoulders and soften your jaw. Inhale slowly for four seconds, hold gently, and breathe out for six seconds. Remember: clarity beats speed. You have prepared for this moment, and you can answer one clear thought at a time. Take one more steady breath and begin.',
-            preferredPreset: 'ambient-pad',
-            speakingRate: 0.9,
-            voiceVolume: 0.9,
-            ambienceVolume: 0.35,
-            sessionMinutes: 3,
-          }),
+    assistantHistory: Array.isArray(raw.assistantHistory) ? raw.assistantHistory : [],
+    mindset: cleanedMindset,
   };
 }
 
@@ -336,31 +314,11 @@ export function loadAppState(scope?: string | null, ownerName?: string): AppStat
       }
     }
 
-    // Migrate real user-created workspaces from legacy v1 storage (skipping unmodified sample profile)
-    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (legacyRaw) {
-      const legacyParsed = JSON.parse(legacyRaw);
-      if (legacyParsed && Array.isArray(legacyParsed.profiles)) {
-        const sampleId = createSampleProfile().id;
-        const userProfiles = legacyParsed.profiles
-          .filter((p: WorkspaceProfile) => p && p.id !== sampleId)
-          .map(normalizeProfile);
-        if (userProfiles.length > 0) {
-          const activeExists = userProfiles.some(
-            (p: WorkspaceProfile) => p.id === legacyParsed.activeProfileId
-          );
-          return {
-            version: 2,
-            activeProfileId: activeExists ? legacyParsed.activeProfileId : userProfiles[0].id,
-            profiles: userProfiles,
-          };
-        }
-      }
-    }
   } catch (err) {
     console.warn('Failed to read PathFinder Studio state from localStorage:', err);
   }
 
+  // Always start brand-new users and guests with a completely clean 0% workspace
   const starter = createCleanStarterProfile(ownerName);
   return {
     version: 2,

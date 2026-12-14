@@ -8,6 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { registerPlatformControlRoutes } from './server/platformControl.ts';
+import { requireOwnerFirebaseAuth } from './server/ownerAuth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -314,6 +315,12 @@ async function startServer() {
   app.set('trust proxy', true);
   app.use(express.json({ limit: '2mb' }));
 
+  // Allow Firebase OAuth / Google Workspace popups to communicate cleanly across mobile & desktop browsers
+  app.use((_req, res, next) => {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
+
   // Live Server Telemetry Middleware for all /api/* endpoints
   app.use('/api', (req, res, next) => {
     const start = Date.now();
@@ -459,8 +466,10 @@ async function startServer() {
   });
 
   // ============================================================================
-  // SECURE ADMIN AUTH & MONITORING ROUTES
+  // SECURE ADMIN AUTH & MONITORING ROUTES (OWNER-ONLY SERVER-SIDE ENFORCEMENT)
   // ============================================================================
+  app.use('/api/admin', requireOwnerFirebaseAuth);
+
   app.get('/api/admin/auth/status', (req, res) => {
     const token = extractBearerToken(req);
     const session = token ? adminSessions.get(token) : undefined;
@@ -2524,9 +2533,46 @@ Instructions:
     }
   });
 
+  app.get('/healthz', (_req, res) => {
+    res.status(200).json({ status: 'ok', service: 'pathfinder-studio' });
+  });
+
   const httpServer = http.createServer(app);
 
-  if (process.env.NODE_ENV !== 'production') {
+  const distCandidates = [
+    path.resolve(__dirname, 'dist'),
+    path.resolve(process.cwd(), 'dist'),
+    ...(fs.existsSync(path.join(__dirname, 'assets')) ? [__dirname] : []),
+  ];
+  const distPath =
+    distCandidates.find((dir) => fs.existsSync(path.join(dir, 'index.html'))) ||
+    path.resolve(__dirname, 'dist');
+  const hasDistBuild = fs.existsSync(path.join(distPath, 'index.html'));
+  const isCloudRun = Boolean(process.env.K_SERVICE || process.env.CLOUD_RUN_JOB);
+  const isDevEnv = process.env.NODE_ENV === 'development';
+  const isProduction =
+    !isDevEnv &&
+    (process.env.NODE_ENV === 'production' || isCloudRun || hasDistBuild);
+
+  if (!isProduction) {
+    // Self-heal any browser tab stuck on an old cached Service Worker in dev preview
+    app.get('/sw.js', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=UTF-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.send(
+        `self.addEventListener('install', () => self.skipWaiting());\n` +
+          `self.addEventListener('activate', (e) => {\n` +
+          `  e.waitUntil((async () => {\n` +
+          `    const keys = await caches.keys();\n` +
+          `    await Promise.all(keys.map((k) => caches.delete(k)));\n` +
+          `    await self.registration.unregister();\n` +
+          `    const clients = await self.clients.matchAll({ type: 'window' });\n` +
+          `    clients.forEach((c) => c.navigate(c.url));\n` +
+          `  })());\n` +
+          `});\n`
+      );
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -2539,21 +2585,58 @@ Instructions:
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = fs.existsSync(path.resolve(__dirname, 'index.html'))
-      ? __dirname
-      : path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === 'index.html' ||
+            base === 'sw.js' ||
+            base === 'registerSW.js' ||
+            base === 'manifest.webmanifest'
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.use((req, res, next) => {
       if (req.method !== 'GET' || req.path.startsWith('/api/')) {
         return next();
       }
-      return res.sendFile(path.join(distPath, 'index.html'));
+      // Never serve index.html for missing JS/CSS/media/manifest assets (prevents blank MIME mismatch errors)
+      if (
+        req.path.startsWith('/assets/') ||
+        /\.(?:js|mjs|css|map|png|jpg|jpeg|svg|ico|webp|woff|woff2|json|webmanifest|txt)$/i.test(
+          req.path
+        )
+      ) {
+        return res.status(404).end();
+      }
+      const indexFile = path.join(distPath, 'index.html');
+      if (!fs.existsSync(indexFile)) {
+        return res.status(503).json({ error: 'Application build assets not found.' });
+      }
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      return res.sendFile(indexFile);
     });
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`PathFinder Studio running on http://localhost:${PORT}`);
+    console.log(
+      `PathFinder Studio running on http://0.0.0.0:${PORT} (${isProduction ? 'production' : 'development'})`
+    );
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down PathFinder Studio gracefully...`);
+    httpServer.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer().catch((err) => {

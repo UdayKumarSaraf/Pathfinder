@@ -16,6 +16,8 @@ import {
   GitBranch,
   Mic,
   ArrowLeft,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { FIREBASE_PROJECT_ID } from '../firebase';
@@ -56,6 +58,27 @@ export function AuthPage({
   const [loadingMethod, setLoadingMethod] = useState<'google' | 'email' | 'guest' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
+
+  const currentHost =
+    typeof window !== 'undefined' && window.location.hostname ? window.location.hostname : '';
+  const consoleAuthUrl = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`;
+  const consoleDomainsUrl = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`;
+  const isUnauthorizedDomainError = Boolean(
+    error &&
+      (error.includes('Authorized Domains') || error.includes('auth/unauthorized-domain'))
+  );
+
+  const handleCopyDomain = async () => {
+    if (!currentHost) return;
+    try {
+      await navigator.clipboard.writeText(currentHost);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
 
   const switchMode = (next: AuthPageMode) => {
     setMode(next);
@@ -140,13 +163,11 @@ export function AuthPage({
     }
   };
 
-  const consoleAuthUrl = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`;
-
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-dvh bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
       {/* Minimal Top Bar */}
-      <header className="pt-safe border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-        <div className="h-[52px] sm:h-14 px-4 sm:px-6 flex items-center justify-between gap-2">
+      <header className="pt-safe pl-safe pr-safe border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
+        <div className="landscape-compact-header h-[52px] sm:h-14 px-4 sm:px-6 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
           <span className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap truncate">
             PathFinder Studio
@@ -194,7 +215,7 @@ export function AuthPage({
       </header>
 
       {/* Main Split Body (Auth Card first on mobile for immediate above-the-fold sign-in) */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 lg:py-14 pb-safe grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pl-safe pr-safe py-5 sm:py-10 lg:py-14 pb-safe grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Left Editorial Column (Desktop Left, Mobile Below Auth Card) */}
         <section className="order-2 lg:order-1 lg:col-span-6 space-y-5 sm:space-y-6">
           <div className="space-y-3">
@@ -435,11 +456,58 @@ export function AuthPage({
               )}
 
               {error && (
-                <div className="flex items-start gap-2 p-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300 leading-relaxed">
+                <div className="flex items-start gap-2.5 p-3.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300 leading-relaxed">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p>{error}</p>
-                    {error.includes('Firebase Console') && (
+                  <div className="space-y-2 min-w-0 flex-1">
+                    <p className="break-words">{error}</p>
+                    {isUnauthorizedDomainError && (
+                      <div className="pt-1 space-y-2">
+                        {currentHost && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <code className="px-2 py-1 rounded-md bg-white/80 dark:bg-slate-900 border border-red-200 dark:border-red-800/70 text-[11px] font-mono-num text-slate-900 dark:text-slate-100 break-all">
+                              {currentHost}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={handleCopyDomain}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800 text-[11px] font-semibold text-red-700 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/40"
+                            >
+                              {copiedDomain ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                  <span>Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copy Domain</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <a
+                            href={consoleDomainsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 underline font-semibold"
+                          >
+                            Open Firebase Authorized Domains →
+                          </a>
+                          <button
+                            type="button"
+                            onClick={handleGuest}
+                            disabled={loadingMethod !== null}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-semibold"
+                          >
+                            <Compass className="w-3 h-3" />
+                            <span>Continue as Guest Now</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {!isUnauthorizedDomainError && error.includes('Firebase Console') && (
                       <a
                         href={consoleAuthUrl}
                         target="_blank"

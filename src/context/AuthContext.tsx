@@ -6,6 +6,8 @@ import {
   workspaceGoogleProvider,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInAnonymously,
@@ -17,6 +19,8 @@ import {
   setCachedGoogleAccessToken,
   clearCachedGoogleAccessToken,
 } from '../firebase';
+
+export const APP_OWNER_EMAIL = 'sarafudaykumar@gmail.com';
 
 export interface LocalGuestSession {
   uid: string;
@@ -30,6 +34,7 @@ interface AuthContextValue {
   localGuest: LocalGuestSession | null;
   authReady: boolean;
   isAuthenticated: boolean;
+  isAppOwner: boolean;
   displayName: string;
   userEmail: string;
   authBadgeLabel: string;
@@ -47,13 +52,35 @@ interface AuthContextValue {
 }
 
 const LOCAL_GUEST_KEY = 'pathfinder_local_guest_session_v1';
+const PENDING_WORKSPACE_REDIRECT_KEY = 'pathfinder_pending_ws_redirect_v1';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function isStandaloneMobileBrowser(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  let isTopLevel = true;
+  try {
+    isTopLevel = window.self === window.top;
+  } catch {
+    isTopLevel = false;
+  }
+  if (!isTopLevel) return false;
+  return /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
+}
 
 function formatAuthError(err: unknown): Error {
   const code = (err as { code?: string })?.code || '';
   const msg = err instanceof Error ? err.message : 'Authentication failed.';
 
+  if (code === 'auth/unauthorized-domain') {
+    const host =
+      typeof window !== 'undefined' && window.location.hostname
+        ? window.location.hostname
+        : 'this domain';
+    return new Error(
+      `Google sign-in is blocked on "${host}" because it is not listed in Firebase Authorized Domains (project "${FIREBASE_PROJECT_ID}"). Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains, or continue instantly with Guest Access or Email & Password.`
+    );
+  }
   if (code === 'auth/operation-not-allowed') {
     return new Error(
       `This sign-in provider is not yet enabled in Firebase Console. Enable it under Authentication > Sign-in method for project "${FIREBASE_PROJECT_ID}", or use Continue with Google / Guest Access.`
@@ -104,6 +131,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Recover any top-level mobile browser redirect sign-in result cleanly
+    getRedirectResult(auth)
+      .then((result) => {
+        if (!result) return;
+        let wasWorkspaceRedirect = false;
+        try {
+          wasWorkspaceRedirect = sessionStorage.getItem(PENDING_WORKSPACE_REDIRECT_KEY) === '1';
+          sessionStorage.removeItem(PENDING_WORKSPACE_REDIRECT_KEY);
+        } catch {
+          // ignore
+        }
+        if (wasWorkspaceRedirect) {
+          const credential = GoogleAuthProvider.credentialFromResult(result);
+          const token = credential?.accessToken || null;
+          if (token) {
+            setCachedGoogleAccessToken(token);
+            setGoogleAccessTokenState(token);
+          }
+        }
+      })
+      .catch(() => {
+        try {
+          sessionStorage.removeItem(PENDING_WORKSPACE_REDIRECT_KEY);
+        } catch {
+          // ignore
+        }
+      });
+
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       if (firebaseUser) {
@@ -128,6 +183,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await signInWithPopup(auth, googleProvider);
       // Do not store basic login accessToken as a Workspace token — Workspace APIs require explicit Gmail/Sheets scopes via connectGoogleWorkspace().
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (
+        isStandaloneMobileBrowser() &&
+        (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
       throw formatAuthError(err);
     }
   }, []);
@@ -149,6 +212,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setGoogleAccessTokenState(token);
       return token;
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (
+        isStandaloneMobileBrowser() &&
+        (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        try {
+          sessionStorage.setItem(PENDING_WORKSPACE_REDIRECT_KEY, '1');
+        } catch {
+          // ignore
+        }
+        await signInWithRedirect(auth, workspaceGoogleProvider);
+        return '';
+      }
       throw formatAuthError(err);
     }
   }, []);
@@ -184,7 +260,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+      if (
+        code === 'auth/operation-not-allowed' ||
+        code === 'auth/admin-restricted-operation' ||
+        code === 'auth/unauthorized-domain' ||
+        code === 'auth/network-request-failed' ||
+        code === 'auth/internal-error'
+      ) {
         const guest: LocalGuestSession = {
           uid: `local_guest_${Date.now()}`,
           displayName: guestName?.trim() || 'Guest Builder',
@@ -225,6 +307,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [clearGoogleAccessToken]);
 
   const isAuthenticated = Boolean(user || localGuest);
+  const isAppOwner = Boolean(
+    user &&
+      !user.isAnonymous &&
+      user.email &&
+      user.email.trim().toLowerCase() === APP_OWNER_EMAIL
+  );
   const displayName =
     user?.displayName ||
     (user?.email ? user.email.split('@')[0] : '') ||
@@ -247,6 +335,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         localGuest,
         authReady,
         isAuthenticated,
+        isAppOwner,
         displayName,
         userEmail,
         authBadgeLabel,

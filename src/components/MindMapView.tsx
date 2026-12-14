@@ -747,6 +747,59 @@ export function MindMapView({
           onWheel={handleWheel}
           className="xl:col-span-8 relative h-[480px] sm:h-[560px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1320] mindmap-grid overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing"
         >
+          {nodes.length === 0 && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center p-6 pointer-events-auto">
+              <div className="max-w-sm w-full bg-white/95 dark:bg-[#111827]/95 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center space-y-3 shadow-sm">
+                <div className="w-10 h-10 rounded-xl accent-soft-bg accent-text flex items-center justify-center mx-auto">
+                  <GitFork className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Your Mind Map is Empty
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Start from a single goal node or generate a full custom role &amp; skills map tailored to your objective.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rootId = uid('node');
+                      const rootNode: MindMapNode = {
+                        id: rootId,
+                        parentId: null,
+                        label: profile.targetRole?.trim() || profile.name || 'Primary Goal',
+                        notes: 'Click to edit or add child branches.',
+                        x: 380,
+                        y: 220,
+                        depth: 0,
+                        importance: 'must-know',
+                      };
+                      onUpdateProfile((prev) => ({
+                        ...prev,
+                        mindMapNodes: [rootNode],
+                        updatedAt: new Date().toISOString(),
+                      }));
+                      setSelectedId(rootId);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Root Node
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPickerOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white accent-bg rounded-lg"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Generate Role Map
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           <div
             style={{
               transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,

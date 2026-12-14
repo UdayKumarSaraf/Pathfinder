@@ -233,9 +233,11 @@ export interface UserProjectItem {
   folderStructure: string;
   readmeMarkdown: string;
   files: ProjectCodeFile[];
-  gitConfig: ProjectGitConfig;
+  gitConfig?: ProjectGitConfig | null;
   addedToPortfolio: boolean;
   sourceCourseId?: string;
+  sourceTemplateId?: string;
+  sourceTemplateTitle?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -414,6 +416,23 @@ export interface GoogleWorkspaceMeta {
   syncHistory: SheetSyncHistoryItem[];
 }
 
+export interface AssistantHistoryEntry {
+  id: string;
+  channel: 'ai-mode' | 'help';
+  title: string;
+  query: string;
+  response: string;
+  modeLabel: string;
+  route: string;
+  sources?: { title: string; uri: string }[];
+  searchQueries?: string[];
+  googleAiModeUrl?: string;
+  ticketId?: string;
+  escalated?: boolean;
+  kept: boolean;
+  createdAt: string;
+}
+
 export interface WorkspaceProfile {
   id: string;
   name: string;
@@ -447,6 +466,7 @@ export interface WorkspaceProfile {
   interviewReports: InterviewReport[];
   mindset?: MindsetStudioState;
   googleWorkspace?: GoogleWorkspaceMeta;
+  assistantHistory?: AssistantHistoryEntry[];
   createdAt: string;
   updatedAt: string;
 }

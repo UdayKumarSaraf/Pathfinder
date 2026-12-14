@@ -467,6 +467,11 @@ Clean reference implementation of high-throughput API protection patterns common
   },
 ];
 
+export function getBaseTemplateById(templateId?: string): ProjectTemplate | undefined {
+  if (!templateId) return undefined;
+  return PROJECT_TEMPLATES.find((tpl) => tpl.id === templateId);
+}
+
 export function createProjectFromTemplate(
   template: ProjectTemplate,
   usernameHint = 'your-username'
@@ -480,7 +485,7 @@ export function createProjectFromTemplate(
 
   return {
     id: `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    title: template.title,
+    title: `${template.title} (My Copy)`,
     tagline: template.tagline,
     category: template.category,
     difficulty: template.difficulty,
@@ -506,6 +511,8 @@ export function createProjectFromTemplate(
       liveDemoUrl: '',
     },
     addedToPortfolio: false,
+    sourceTemplateId: template.id,
+    sourceTemplateTitle: template.title,
     createdAt: now,
     updatedAt: now,
   };
