@@ -922,7 +922,13 @@ export function registerPlatformControlRoutes(
   });
 
   app.delete('/api/admin-portal/users/:email', requirePortalAuth, (req, res) => {
-    const targetEmail = cleanStr(decodeURIComponent(req.params.email || ''), 254).toLowerCase();
+    let rawEmail = req.params.email || '';
+    try {
+      rawEmail = decodeURIComponent(rawEmail);
+    } catch {
+      return res.status(400).json({ error: 'Malformed email parameter.' });
+    }
+    const targetEmail = cleanStr(rawEmail, 254).toLowerCase();
     if (!targetEmail) {
       return res.status(400).json({ error: 'Email parameter is required.' });
     }
@@ -1069,7 +1075,7 @@ LIVE PLATFORM CONFIGURATION (Absolute Truth — always reflect these exact curre
 - Enterprise / Team Plan: $${store.config.plans.enterprise.priceUsdMonthly}/mo or ₹${store.config.plans.enterprise.priceInrMonthly}/mo (Unlimited workspaces & AI usage, priority support).
 - Admin Support Email: ${store.config.supportAgent.supportEmail}
 - App Navigation Routes available to suggest:
-  / (Workspace Overview & Personal Dashboard), /brain-dump (Brain Dump & Reframer), /matrix (Priority Matrix), /mind-map (Interactive Mind Map), /roadmap (Custom Role & Skills Roadmap), /daily-focus (Daily Focus & Tracker), /courses (Courses & Learning Hub), /projects (Projects Studio & Git Deploy), /portfolio (Portfolio Studio), /ats (ATS Scanner & Outreach), /interviews (Real-Time Interviews), /mindset (Mindset & Calm Audio).
+  / (Workspace Overview & Personal Dashboard), /profile (Career Profile, Resume & Cover Letter Vault, AI Profile Optimizer & AI Resume Builder), /brain-dump (Brain Dump & Reframer), /matrix (Priority Matrix), /mind-map (Interactive Mind Map), /roadmap (Custom Role & Skills Roadmap), /daily-focus (Daily Focus & Tracker), /courses (Courses & Learning Hub), /projects (Projects Studio & Git Deploy), /portfolio (Portfolio Studio), /ats (ATS Scanner & Outreach), /google-workspace (Gmail & Google Sheets Sync), /interviews (Real-Time Interviews), /mindset (Mindset & Calm Audio).
 
 ADMIN CUSTOM KNOWLEDGE BASE FAQS:
 ${faqsText || 'None'}

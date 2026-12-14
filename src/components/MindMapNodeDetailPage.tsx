@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { MindMapNode, MindMapNodeDetail, TopicImportance, WorkspaceProfile } from '../types';
 import { generateMindMapNodeDetailWithAI } from '../services/aiClient';
-import { uid } from '../utils/workspaceHelpers';
+import { toSafeExternalUrl, uid } from '../utils/workspaceHelpers';
 
 interface MindMapNodeDetailPageProps {
   profile: WorkspaceProfile;
@@ -551,25 +551,45 @@ export function MindMapNodeDetailPage({
                 06. Curated Free Documentation &amp; Guides
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {node.detail.resources.map((res, idx) => (
-                  <a
-                    key={idx}
-                    href={res.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 flex items-center justify-between gap-2 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {res.title}
+                {node.detail.resources.map((res, idx) => {
+                  const safeUrl = toSafeExternalUrl(res.url);
+                  if (!safeUrl) {
+                    return (
+                      <div
+                        key={idx}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {res.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {res.type}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {res.type} · {res.url}
+                    );
+                  }
+                  return (
+                    <a
+                      key={idx}
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 flex items-center justify-between gap-2 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {res.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {res.type} · {safeUrl}
+                        </div>
                       </div>
-                    </div>
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  </a>
-                ))}
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </a>
+                  );
+                })}
               </div>
             </section>
           )}

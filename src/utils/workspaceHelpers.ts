@@ -477,6 +477,18 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export function toSafeExternalUrl(raw?: string | null, allowMailto = false): string | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) return null;
+  if (allowMailto && /^mailto:[^\s]+$/i.test(trimmed)) return trimmed;
+  if (/^https?:\/\/[^\s]+$/i.test(trimmed)) return trimmed;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/[^\s]*)?$/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return null;
+}
+
 /**
  * Generates a complete, self-contained, responsive HTML personal portfolio webpage
  * with built-in dark/light mode toggle and zero external dependencies.
@@ -490,14 +502,16 @@ export function buildStandalonePortfolioHtml(spec: PortfolioSpec): string {
     .join(' · ');
 
   const links: string[] = [];
-  if (spec.contactEmail) {
-    links.push(`<a href="mailto:${escapeHtml(spec.contactEmail)}" class="btn primary">Email Me</a>`);
+  if (spec.contactEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(spec.contactEmail.trim())) {
+    links.push(`<a href="mailto:${escapeHtml(spec.contactEmail.trim())}" class="btn primary">Email Me</a>`);
   }
-  if (spec.githubUrl) {
-    links.push(`<a href="${escapeHtml(spec.githubUrl)}" target="_blank" rel="noopener noreferrer" class="btn">GitHub</a>`);
+  const safeGithub = toSafeExternalUrl(spec.githubUrl);
+  if (safeGithub) {
+    links.push(`<a href="${escapeHtml(safeGithub)}" target="_blank" rel="noopener noreferrer" class="btn">GitHub</a>`);
   }
-  if (spec.linkedinUrl) {
-    links.push(`<a href="${escapeHtml(spec.linkedinUrl)}" target="_blank" rel="noopener noreferrer" class="btn">LinkedIn</a>`);
+  const safeLinkedin = toSafeExternalUrl(spec.linkedinUrl);
+  if (safeLinkedin) {
+    links.push(`<a href="${escapeHtml(safeLinkedin)}" target="_blank" rel="noopener noreferrer" class="btn">LinkedIn</a>`);
   }
 
   const studiesHtml = (spec.caseStudies || [])
@@ -614,12 +628,13 @@ export function buildStandalonePortfolioHtml(spec: PortfolioSpec): string {
   </div>
   <script>
     const btn = document.getElementById('themeToggle');
-    const saved = localStorage.getItem('pf_portfolio_theme');
+    let saved = null;
+    try { saved = localStorage.getItem('pf_portfolio_theme'); } catch {}
     if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     btn.addEventListener('click', () => {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
-      localStorage.setItem('pf_portfolio_theme', isDark ? 'light' : 'dark');
+      try { localStorage.setItem('pf_portfolio_theme', isDark ? 'light' : 'dark'); } catch {}
     });
   </script>
 </body>

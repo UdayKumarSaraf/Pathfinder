@@ -499,9 +499,15 @@ export function SupportAgentWidget({
       return;
     }
     if (actionItem.route) {
-      const matchedView = (Object.keys(VIEW_META) as WorkspaceView[]).find(
-        (v) => VIEW_META[v].path === actionItem.route
-      );
+      const normalized = actionItem.route.replace(/\/+$/, '') || '/';
+      const routeAliases: Record<string, WorkspaceView> = {
+        '/interview': 'interview',
+        '/career-profile': 'profile',
+        '/workspace-sync': 'google-workspace',
+      };
+      const matchedView =
+        routeAliases[normalized] ||
+        (Object.keys(VIEW_META) as WorkspaceView[]).find((v) => VIEW_META[v].path === normalized);
       if (matchedView) {
         onNavigateView(matchedView);
         setOpen(false);

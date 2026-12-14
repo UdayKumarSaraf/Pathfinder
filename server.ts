@@ -19,6 +19,77 @@ const FREE_LITE_MODEL_NAME = 'gemini-3.5-flash-lite';
 const SERVER_STARTED_AT = Date.now();
 const ADMIN_OWNER_EMAIL = 'sarafudaykumar@gmail.com';
 
+function normalizeAiJsonText(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '{}';
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  try {
+    JSON.parse(candidate);
+    return candidate;
+  } catch {
+    const firstObj = candidate.indexOf('{');
+    const lastObj = candidate.lastIndexOf('}');
+    if (firstObj !== -1 && lastObj > firstObj) {
+      const sliced = candidate.slice(firstObj, lastObj + 1);
+      try {
+        JSON.parse(sliced);
+        return sliced;
+      } catch {
+        // Fall through
+      }
+    }
+    const firstArr = candidate.indexOf('[');
+    const lastArr = candidate.lastIndexOf(']');
+    if (firstArr !== -1 && lastArr > firstArr) {
+      const sliced = candidate.slice(firstArr, lastArr + 1);
+      try {
+        JSON.parse(sliced);
+        return sliced;
+      } catch {
+        // Fall through
+      }
+    }
+    return candidate;
+  }
+}
+
+function getErrorStatusCode(err: unknown): number {
+  const e = err as { statusCode?: number; status?: number; code?: number; message?: string };
+  if (typeof e?.statusCode === 'number') return e.statusCode;
+  if (typeof e?.status === 'number') return e.status;
+  if (typeof e?.code === 'number') return e.code;
+  const msg = typeof e?.message === 'string' ? e.message : '';
+  if (msg.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(msg) as { error?: { code?: number } };
+      if (typeof parsed?.error?.code === 'number') return parsed.error.code;
+    } catch {
+      // ignore
+    }
+  }
+  if (/503|UNAVAILABLE|high demand/i.test(msg)) return 503;
+  if (/429|RESOURCE_EXHAUSTED/i.test(msg)) return 429;
+  if (/504|DEADLINE_EXCEEDED|timed out/i.test(msg)) return 504;
+  return 500;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(Object.assign(new Error(`${label} timed out. Please try again.`), { statusCode: 504 }));
+      }, ms);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+let primaryModelCooldownUntil = 0;
+
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -27,7 +98,7 @@ function getAiClient(): GoogleGenAI {
       { statusCode: 503 }
     );
   }
-  return new GoogleGenAI({
+  const client = new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
@@ -35,6 +106,81 @@ function getAiClient(): GoogleGenAI {
       },
     },
   });
+
+  // Wrap generateContent with timeout protection, automatic fallback from primary Flash
+  // to Flash Lite on transient 429/500/503/504 spikes (with a 2-min circuit breaker),
+  // and safe JSON fence normalization.
+  const rawGenerateContent = client.models.generateContent.bind(client.models);
+  client.models.generateContent = (async (params: Parameters<typeof rawGenerateContent>[0]) => {
+    const reqObj = params as {
+      model?: string;
+      config?: { responseMimeType?: string; tools?: unknown[]; thinkingConfig?: unknown };
+    };
+    const isJsonRequested = reqObj?.config?.responseMimeType === 'application/json';
+    const hasTools = Array.isArray(reqObj?.config?.tools) && reqObj.config.tools.length > 0;
+    const isPrimaryModel = reqObj?.model === MODEL_NAME;
+
+    const normalizeResponse = <R extends { text?: string }>(resp: R): R => {
+      if (!isJsonRequested || typeof resp?.text !== 'string') return resp;
+      const cleaned = normalizeAiJsonText(resp.text);
+      if (cleaned === resp.text) return resp;
+      return Object.create(
+        Object.getPrototypeOf(resp),
+        {
+          ...Object.getOwnPropertyDescriptors(resp),
+          text: { value: cleaned, enumerable: true, configurable: true },
+        }
+      ) as R;
+    };
+
+    const runFallback = async () => {
+      const fallbackConfig = reqObj.config ? { ...reqObj.config } : undefined;
+      if (fallbackConfig && 'thinkingConfig' in fallbackConfig) {
+        delete fallbackConfig.thinkingConfig;
+      }
+      const fallbackParams = {
+        ...params,
+        model: FREE_LITE_MODEL_NAME,
+        ...(fallbackConfig ? { config: fallbackConfig } : {}),
+      } as Parameters<typeof rawGenerateContent>[0];
+
+      const fallbackResp = await withTimeout(
+        rawGenerateContent(fallbackParams),
+        28000,
+        'Gemini fallback request'
+      );
+      return normalizeResponse(fallbackResp);
+    };
+
+    // If primary model recently returned 503/timeout, route straight to Flash Lite during cooldown
+    if (isPrimaryModel && !hasTools && Date.now() < primaryModelCooldownUntil) {
+      return runFallback();
+    }
+
+    try {
+      const resp = await withTimeout(
+        rawGenerateContent(params),
+        isPrimaryModel && !hasTools ? 12000 : 28000,
+        'Gemini request'
+      );
+      return normalizeResponse(resp);
+    } catch (err: unknown) {
+      const status = getErrorStatusCode(err);
+      const shouldFallback =
+        isPrimaryModel &&
+        !hasTools &&
+        (status === 429 || status === 500 || status === 502 || status === 503 || status === 504);
+
+      if (!shouldFallback) {
+        throw err;
+      }
+
+      primaryModelCooldownUntil = Date.now() + 2 * 60 * 1000;
+      return runFallback();
+    }
+  }) as typeof client.models.generateContent;
+
+  return client;
 }
 
 function coachTonePrompt(tone: string): string {
@@ -68,12 +214,13 @@ async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promi
       return await fn();
     } catch (err: unknown) {
       lastError = err;
-      const status = (err as { status?: number })?.status;
-      const retryable = status === 429 || (status !== undefined && status >= 500);
+      const status = getErrorStatusCode(err);
+      const retryable = status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
       if (!retryable || attempt === maxRetries) {
         throw err;
       }
-      await new Promise((r) => setTimeout(r, 700 * Math.pow(2, attempt)));
+      const jitter = Math.floor(Math.random() * 250);
+      await new Promise((r) => setTimeout(r, 700 * Math.pow(2, attempt) + jitter));
     }
   }
   throw lastError;
@@ -81,8 +228,26 @@ async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promi
 
 function extractErrorDetails(err: unknown): { status: number; message: string } {
   const e = err as { statusCode?: number; status?: number; message?: string };
-  const status = e?.statusCode || e?.status || 500;
-  const rawMessage = e?.message || 'An unexpected error occurred while communicating with Gemini.';
+  let status = getErrorStatusCode(err);
+  let rawMessage = e?.message || 'An unexpected error occurred while communicating with Gemini.';
+
+  // Unwrap JSON-encoded SDK error strings so users never see raw JSON payloads
+  if (rawMessage.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawMessage) as {
+        error?: { code?: number; message?: string; status?: string };
+      };
+      if (parsed?.error?.message) {
+        rawMessage = parsed.error.message;
+      }
+      if (typeof parsed?.error?.code === 'number') {
+        status = parsed.error.code;
+      }
+    } catch {
+      // Keep rawMessage
+    }
+  }
+
   if (status === 403 || rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('PERMISSION_DENIED')) {
     return {
       status: 403,
@@ -92,10 +257,31 @@ function extractErrorDetails(err: unknown): { status: number; message: string } 
   if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
     return {
       status: 429,
-      message: 'Gemini API rate limit reached. Please wait a moment and try again.',
+      message: 'AI demand limit reached momentarily. Please wait a few seconds and try again.',
     };
   }
-  return { status: typeof status === 'number' && status >= 400 && status < 600 ? status : 500, message: rawMessage };
+  if (status === 503 || /high demand|UNAVAILABLE/i.test(rawMessage)) {
+    return {
+      status: 503,
+      message: 'The AI service is briefly experiencing high demand. Please retry in a moment.',
+    };
+  }
+  if (status === 504 || /timed out|DEADLINE_EXCEEDED/i.test(rawMessage)) {
+    return {
+      status: 504,
+      message: 'The AI request took too long to respond. Please try again with a slightly shorter input.',
+    };
+  }
+  if (err instanceof SyntaxError || /Unexpected token|JSON/i.test(rawMessage)) {
+    return {
+      status: 502,
+      message: 'Received an incomplete AI response. Please try generating again.',
+    };
+  }
+  return {
+    status: typeof status === 'number' && status >= 400 && status < 600 ? status : 500,
+    message: rawMessage,
+  };
 }
 
 // ============================================================================
@@ -3046,7 +3232,13 @@ Instructions:
         });
       } catch (searchErr: unknown) {
         const details = extractErrorDetails(searchErr);
-        if (details.status !== 429) {
+        const canFallback =
+          details.status === 429 ||
+          details.status === 500 ||
+          details.status === 502 ||
+          details.status === 503 ||
+          details.status === 504;
+        if (!canFallback) {
           throw searchErr;
         }
         const fallbackResponse = await generateWithRetry(() =>
@@ -3066,7 +3258,9 @@ Instructions:
           searchQueries: [],
           googleAiModeUrl,
           fallbackNote:
-            'Answered with Gemini Free (Flash Lite). Live web grounding quota is currently capped on this key — use "Open in Google AI Mode" below for live web search.',
+            details.status === 429
+              ? 'Answered with Gemini Free (Flash Lite). Live web grounding quota is currently capped on this key — use "Open in Google AI Mode" below for live web search.'
+              : 'Answered with Gemini Free (Flash Lite) while live web grounding recovers from high demand. Use "Open in Google AI Mode" below for live web search.',
           mode: 'ai-mode',
           modelLabel: 'Gemini Free (Flash Lite)',
         });
@@ -3080,6 +3274,39 @@ Instructions:
   app.get('/healthz', (_req, res) => {
     res.status(200).json({ status: 'ok', service: 'pathfinder-studio' });
   });
+
+  // Return clean JSON 404 for unknown API routes (never HTML)
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Global Express error handler returning clean JSON for malformed JSON or oversized payloads
+  app.use(
+    (
+      err: { status?: number; statusCode?: number; type?: string; message?: string },
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (!err) return next();
+      if (res.headersSent) return next(err);
+      if (err.type === 'entity.too.large' || err.status === 413) {
+        return res
+          .status(413)
+          .json({ error: 'Uploaded file or payload is too large. Keep uploads under 4 MB.' });
+      }
+      if (err.type === 'entity.parse.failed' || err.status === 400) {
+        return res.status(400).json({ error: 'Malformed JSON request payload.' });
+      }
+      if (req.path.startsWith('/api/')) {
+        const status = err.statusCode || err.status || 500;
+        return res
+          .status(status >= 400 && status < 600 ? status : 500)
+          .json({ error: err.message || 'Internal server error.' });
+      }
+      return next(err);
+    }
+  );
 
   const httpServer = http.createServer(app);
 

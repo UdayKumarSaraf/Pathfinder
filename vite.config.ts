@@ -47,7 +47,7 @@ export default defineConfig(() => {
             {
               name: 'Mock Interview',
               short_name: 'Interview',
-              url: '/interview',
+              url: '/interviews',
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
             },
           ],

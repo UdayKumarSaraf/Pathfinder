@@ -301,6 +301,19 @@ function resolveRouteFromPathname(
   if (clean === '/reset-password') {
     return { authRoute: 'reset', adminAppRoute: false, adminPortalRoute: false, view: fallbackView };
   }
+  const ROUTE_ALIASES: Record<string, WorkspaceView> = {
+    '/interview': 'interview',
+    '/career-profile': 'profile',
+    '/workspace-sync': 'google-workspace',
+  };
+  if (ROUTE_ALIASES[clean]) {
+    return {
+      authRoute: null,
+      adminAppRoute: false,
+      adminPortalRoute: false,
+      view: ROUTE_ALIASES[clean],
+    };
+  }
   const match = (Object.keys(VIEW_META) as WorkspaceView[]).find(
     (v) => v !== 'admin' && VIEW_META[v].path === clean
   );

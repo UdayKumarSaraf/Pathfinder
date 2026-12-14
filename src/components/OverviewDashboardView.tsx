@@ -25,6 +25,7 @@ import {
   Sparkles,
   BookOpen,
   UserCircle2,
+  Mail,
 } from 'lucide-react';
 import {
   COACH_TONE_META,
@@ -527,6 +528,14 @@ export function OverviewDashboardView({
           icon: <FileSearch className="w-4 h-4" />,
         },
         {
+          view: 'google-workspace',
+          title: 'Gmail & Google Sheets Sync',
+          description: 'Send recruiter outreach or drafts via Gmail and sync your workspace trackers with Google Sheets.',
+          metric: 'Live Google Workspace sync',
+          progressPct: 0,
+          icon: <Mail className="w-4 h-4" />,
+        },
+        {
           view: 'interview',
           title: 'Real-Time Scenario Interviews',
           description: 'Live escalating stakeholder scenarios with countdown timers, voice input, and STAR rewrites.',
@@ -548,6 +557,8 @@ export function OverviewDashboardView({
       ],
     },
   ];
+
+  const totalDirectoryPages = groups.reduce((acc, g) => acc + g.items.length, 0);
 
   const pillarBars = [
     {
@@ -700,7 +711,7 @@ export function OverviewDashboardView({
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              All Workspace Pages (12)
+              All Workspace Pages ({totalDirectoryPages})
             </button>
           </div>
           <span className="hidden sm:inline text-[11px] font-mono-num text-slate-400">

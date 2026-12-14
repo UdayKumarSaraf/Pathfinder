@@ -13,17 +13,23 @@ export class MindsetAmbienceEngine {
   private volume = 0.35;
   private isPlaying = false;
 
-  private ensureContext(): AudioContext {
-    if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new AudioCtx();
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      if (!this.ctx) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    } catch {
+      return null;
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
-    return this.ctx;
   }
 
   public start(preset: SoundscapePreset, volume: number, localFileUrl?: string | null): void {
@@ -51,6 +57,10 @@ export class MindsetAmbienceEngine {
     }
 
     const ctx = this.ensureContext();
+    if (!ctx) {
+      this.isPlaying = false;
+      return;
+    }
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.0001, ctx.currentTime);
     master.gain.linearRampToValueAtTime(this.effectiveGain(preset, this.volume), ctx.currentTime + 0.8);
@@ -288,11 +298,6 @@ export class MindsetAmbienceEngine {
     rightOsc.frequency.setValueAtTime(210, ctx.currentTime);
     subOsc.frequency.setValueAtTime(100, ctx.currentTime);
 
-    const leftPan = ctx.createStereoPanner();
-    const rightPan = ctx.createStereoPanner();
-    leftPan.pan.setValueAtTime(-0.85, ctx.currentTime);
-    rightPan.pan.setValueAtTime(0.85, ctx.currentTime);
-
     const leftGain = ctx.createGain();
     const rightGain = ctx.createGain();
     const subGain = ctx.createGain();
@@ -300,13 +305,27 @@ export class MindsetAmbienceEngine {
     rightGain.gain.setValueAtTime(0.32, ctx.currentTime);
     subGain.gain.setValueAtTime(0.18, ctx.currentTime);
 
-    leftOsc.connect(leftGain);
-    leftGain.connect(leftPan);
-    leftPan.connect(destination);
+    let leftPan: StereoPannerNode | null = null;
+    let rightPan: StereoPannerNode | null = null;
+    if (typeof ctx.createStereoPanner === 'function') {
+      leftPan = ctx.createStereoPanner();
+      rightPan = ctx.createStereoPanner();
+      leftPan.pan.setValueAtTime(-0.85, ctx.currentTime);
+      rightPan.pan.setValueAtTime(0.85, ctx.currentTime);
 
-    rightOsc.connect(rightGain);
-    rightGain.connect(rightPan);
-    rightPan.connect(destination);
+      leftOsc.connect(leftGain);
+      leftGain.connect(leftPan);
+      leftPan.connect(destination);
+
+      rightOsc.connect(rightGain);
+      rightGain.connect(rightPan);
+      rightPan.connect(destination);
+    } else {
+      leftOsc.connect(leftGain);
+      leftGain.connect(destination);
+      rightOsc.connect(rightGain);
+      rightGain.connect(destination);
+    }
 
     subOsc.connect(subGain);
     subGain.connect(destination);
@@ -319,8 +338,10 @@ export class MindsetAmbienceEngine {
       leftOsc.stop();
       rightOsc.stop();
       subOsc.stop();
-      leftPan.disconnect();
-      rightPan.disconnect();
+      leftPan?.disconnect();
+      rightPan?.disconnect();
+      leftGain.disconnect();
+      rightGain.disconnect();
       subGain.disconnect();
     });
   }

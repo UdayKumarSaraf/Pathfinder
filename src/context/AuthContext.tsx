@@ -124,6 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   });
   const [authReady, setAuthReady] = useState(false);
+  const [displayNameOverride, setDisplayNameOverride] = useState<string | null>(null);
 
   const clearGoogleAccessToken = useCallback(() => {
     clearCachedGoogleAccessToken();
@@ -161,6 +162,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
+      setDisplayNameOverride(null);
       if (firebaseUser) {
         setLocalGuest(null);
         try {
@@ -246,6 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       if (name.trim()) {
         await updateProfile(cred.user, { displayName: name.trim() });
+        setDisplayNameOverride(name.trim());
       }
     } catch (err) {
       throw formatAuthError(err);
@@ -257,6 +260,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cred = await signInAnonymously(auth);
       if (guestName?.trim()) {
         await updateProfile(cred.user, { displayName: guestName.trim() });
+        setDisplayNameOverride(guestName.trim());
       }
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
@@ -296,6 +300,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     clearGoogleAccessToken();
     setLocalGuest(null);
+    setDisplayNameOverride(null);
     try {
       localStorage.removeItem(LOCAL_GUEST_KEY);
     } catch {
@@ -314,6 +319,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user.email.trim().toLowerCase() === APP_OWNER_EMAIL
   );
   const displayName =
+    displayNameOverride ||
     user?.displayName ||
     (user?.email ? user.email.split('@')[0] : '') ||
     (user?.isAnonymous ? 'Cloud Guest' : '') ||

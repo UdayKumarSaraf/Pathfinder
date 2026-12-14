@@ -18,18 +18,33 @@ import {
 } from '../types';
 import { GeneratedWorkspacePayload } from '../utils/workspaceHelpers';
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+async function postJson<T>(url: string, body: unknown, timeoutMs = 60000): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${response.status})`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error((data as { error?: string }).error || `Request failed (${response.status})`);
+    }
+    return data as T;
+  } catch (err: unknown) {
+    if ((err as { name?: string })?.name === 'AbortError') {
+      throw new Error('The AI request timed out. Please try again.');
+    }
+    if (err instanceof TypeError && /fetch|network/i.test(err.message)) {
+      throw new Error('Unable to reach the server. Please check your internet connection and retry.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
   }
-  return data as T;
 }
 
 function buildProfileContext(profile: WorkspaceProfile) {

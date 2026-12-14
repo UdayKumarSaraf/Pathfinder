@@ -119,12 +119,6 @@ export function SeparateAdminPortal({
   const [newFaqQ, setNewFaqQ] = useState('');
   const [newFaqA, setNewFaqA] = useState('');
 
-  // Co-admin registration state inside Accounts tab
-  const [coAdminName, setCoAdminName] = useState('');
-  const [coAdminEmail, setCoAdminEmail] = useState('');
-  const [coAdminPass, setCoAdminPass] = useState('');
-  const [creatingCoAdmin, setCreatingCoAdmin] = useState(false);
-
   const flashNotice = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setNotice({ type, text });
     window.setTimeout(() => {
@@ -404,37 +398,6 @@ export function SeparateAdminPortal({
       flashNotice(`Ticket marked ${status}.`);
     } catch (err) {
       flashNotice(err instanceof Error ? err.message : 'Could not update status.', 'error');
-    }
-  };
-
-  const handleCreateCoAdmin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!token) return;
-    setCreatingCoAdmin(true);
-    try {
-      const res = await fetch('/api/admin-portal/auth/signup', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          fullName: coAdminName,
-          email: coAdminEmail,
-          password: coAdminPass,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'Could not register admin.');
-      setCoAdminName('');
-      setCoAdminEmail('');
-      setCoAdminPass('');
-      await loadDashboard(token, false);
-      flashNotice(`Registered co-admin account for ${data.admin.email}.`);
-    } catch (err) {
-      flashNotice(err instanceof Error ? err.message : 'Registration failed.', 'error');
-    } finally {
-      setCreatingCoAdmin(false);
     }
   };
 
@@ -2004,50 +1967,24 @@ export function SeparateAdminPortal({
         {/* TAB 5: ADMIN ACCOUNTS */}
         {activeTab === 'accounts' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <h2 className="font-display text-sm font-bold flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-indigo-500" />
-                Register New Admin Portal Account
+                <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                Owner-Only Access Enforcement
               </h2>
-              <form onSubmit={handleCreateCoAdmin} className="space-y-3">
-                <input
-                  type="text"
-                  required
-                  value={coAdminName}
-                  onChange={(e) => setCoAdminName(e.target.value)}
-                  placeholder="Full name"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
-                />
-                <input
-                  type="email"
-                  required
-                  value={coAdminEmail}
-                  onChange={(e) => setCoAdminEmail(e.target.value)}
-                  placeholder="admin@yourdomain.com"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
-                />
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={coAdminPass}
-                  onChange={(e) => setCoAdminPass(e.target.value)}
-                  placeholder="Password (min 8 characters)"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={creatingCoAdmin}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  {creatingCoAdmin ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <UserPlus className="w-3.5 h-3.5" />
-                  )}
-                  Create Admin Login
-                </button>
-              </form>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Admin Portal registration and every admin API endpoint are strictly locked on the
+                server to the verified application owner account (
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {authStatus?.ownerEmail || 'sarafudaykumar@gmail.com'}
+                </span>
+                ). No other users can see, register for, or call Admin Portal endpoints.
+              </p>
+              <div className="p-3 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 text-[11px] text-emerald-800 dark:text-emerald-200 space-y-1">
+                <div>• Verified Firebase ID Token required on every /api/admin-portal/* request</div>
+                <div>• Additional session Bearer token required for management mutations</div>
+                <div>• Rate-limited login &amp; scrypt-hashed owner credentials</div>
+              </div>
             </div>
 
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">

@@ -20,7 +20,11 @@ import {
   WorkspaceView,
 } from '../types';
 import { generatePortfolioSpecWithAI } from '../services/aiClient';
-import { buildStandalonePortfolioHtml, downloadTextFile } from '../utils/workspaceHelpers';
+import {
+  buildStandalonePortfolioHtml,
+  downloadTextFile,
+  toSafeExternalUrl,
+} from '../utils/workspaceHelpers';
 
 interface PortfolioViewProps {
   profile: WorkspaceProfile;
@@ -662,32 +666,37 @@ export function PortfolioView({
                       </div>
                     </div>
 
-                    {(cs.repoUrl || cs.liveDemoUrl) && (
-                      <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-                        {cs.repoUrl && (
-                          <a
-                            href={cs.repoUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 accent-text hover:underline"
-                          >
-                            Repository
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                        {cs.liveDemoUrl && (
-                          <a
-                            href={cs.liveDemoUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 accent-text hover:underline"
-                          >
-                            Live Demo
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                      </div>
-                    )}
+                    {(() => {
+                      const safeRepo = toSafeExternalUrl(cs.repoUrl);
+                      const safeDemo = toSafeExternalUrl(cs.liveDemoUrl);
+                      if (!safeRepo && !safeDemo) return null;
+                      return (
+                        <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                          {safeRepo && (
+                            <a
+                              href={safeRepo}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 accent-text hover:underline"
+                            >
+                              Repository
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                          {safeDemo && (
+                            <a
+                              href={safeDemo}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 accent-text hover:underline"
+                            >
+                              Live Demo
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>
