@@ -1,36 +1,40 @@
-# Linking PathFinder Studio to GitHub & Free Zero-Billing Hosting
+# Linking PathFinder Studio to GitHub & Free Zero-Billing Hosting (Render)
 
 Target GitHub Profile: `https://github.com/udaykumarsaraf`
 
 ---
 
-## Step 1: Link This Project to Your GitHub Account
+## Step 1: Sync Latest Code to Your GitHub Repository
 
-### Option A — Directly Inside Google AI Studio (Fastest, 1 Click)
+### Option A — Directly Inside Google AI Studio (1 Click)
 1. Click the **GitHub icon ("Save to GitHub")** in the top-right toolbar of Google AI Studio.
-2. Sign in and authorize your GitHub account (`udaykumarsaraf`).
-3. Create or select the repository **`pathfinder-studio`** and push directly—no local terminal required.
+2. Push the latest commit (including `.node-version`, fixed `render.yaml`, `package.json`, and `server.ts`) to `udaykumarsaraf/pathfinder-studio`.
 
-### Option B — Local Export + Automated Push Script
-1. Click **Download / Export** in Google AI Studio and unzip the project folder.
-2. Create an empty repository named **`pathfinder-studio`** under `https://github.com/udaykumarsaraf`.
-3. Run:
-   ```bash
-   bash deploy-github.sh
-   ```
-   (Or specify a custom repo: `bash deploy-github.sh https://github.com/udaykumarsaraf/<repo-name>.git main`)
+### Option B — Local Push Script
+```bash
+bash deploy-github.sh
+```
 
 ---
 
-## Step 2: Deploy Live for $0 (No Billing Required) via Render
+## Step 2: Deploy Free on Render (No Billing Required)
 
-Because PathFinder Studio includes a full Express + Gemini backend and real-time SSE streams, host it on **Render's Free Web Service tier** directly from your GitHub repository:
+### Option 1 — Automatic via Render Blueprint (`render.yaml`)
+1. Go to [https://dashboard.render.com](https://dashboard.render.com) → **New + → Blueprint** → select `udaykumarsaraf/pathfinder-studio`.
+2. Render reads `render.yaml` automatically (Node `22.14.0`, builds frontend + `dist/server.mjs`, checks `/api/health`).
+3. Fill in `GEMINI_API_KEY` and `ADMIN_PASSCODE` when prompted, then click **Apply**.
 
-1. Go to [https://dashboard.render.com](https://dashboard.render.com) and sign in with your GitHub account (`udaykumarsaraf`).
-2. Click **New + → Blueprint** (or **Web Service**) and select **`udaykumarsaraf/pathfinder-studio`**.
-3. Render automatically detects **`render.yaml`** (`plan: free`, `npm install && npm run build`, `npx tsx server.ts`, health check `/api/health`).
-4. Add your environment variables in Render:
-   - `GEMINI_API_KEY` — Your Gemini API key from Google AI Studio
-   - `ADMIN_PASSCODE` — Your chosen Admin Portal & System Monitor passcode (min 8 chars)
-   - `APP_URL` — Your live Render URL (e.g., `https://pathfinder-studio.onrender.com`)
-5. Click **Deploy** — once live, open the HTTPS URL on any phone or computer and tap **Install App** to install PathFinder Studio as a standalone PWA.
+### Option 2 — Manual Render Web Service Settings (If you already created a Web Service)
+Update these exact fields in your Render Service → **Settings**:
+- **Runtime**: `Node`
+- **Build Command**: `npm install --include=dev --legacy-peer-deps && npm run build`
+- **Start Command**: `node dist/server.mjs`
+- **Health Check Path**: `/api/health`
+- **Environment Variables**:
+  - `NODE_VERSION` = `22.14.0`
+  - `NODE_ENV` = `production`
+  - `GEMINI_API_KEY` = *(your Gemini API key)*
+  - `ADMIN_PASSCODE` = *(your chosen 8+ char Admin Portal passcode)*
+  - `APP_URL` = *(your Render URL, e.g. `https://pathfinder-studio.onrender.com`)*
+
+Then click **Manual Deploy → Clear build cache & deploy**. Once live, open the HTTPS URL on your phone and tap **Install App**!

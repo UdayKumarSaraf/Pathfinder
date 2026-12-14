@@ -2,7 +2,6 @@ import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import type {
   AdminPortalUserInfo,
@@ -18,9 +17,7 @@ import type {
   UserPlanOverride,
 } from '../src/types/platform';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
+const DATA_DIR = path.resolve(process.cwd(), 'data');
 const CONFIG_FILE_PATH = path.resolve(DATA_DIR, 'platform-config.json');
 
 const ADMIN_OWNER_EMAIL = 'sarafudaykumar@gmail.com';
