@@ -21,8 +21,36 @@ export default defineConfig(() => {
           theme_color: '#4338ca',
           background_color: '#f8fafc',
           display: 'standalone',
+          orientation: 'portrait-primary',
+          categories: ['productivity', 'education'],
           start_url: '/',
           scope: '/',
+          shortcuts: [
+            {
+              name: 'Daily Focus & Tasks',
+              short_name: 'Focus',
+              url: '/daily-focus',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Quick Brain Dump',
+              short_name: 'Dump',
+              url: '/brain-dump',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Courses & Learning',
+              short_name: 'Courses',
+              url: '/courses',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Mock Interview',
+              short_name: 'Interview',
+              url: '/interview',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',

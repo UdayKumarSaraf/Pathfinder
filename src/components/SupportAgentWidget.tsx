@@ -412,7 +412,7 @@ export function SupportAgentWidget({
     <>
       {/* Dual Floating Launcher Dock: Google AI Mode + AI Support */}
       {!open && (
-        <div className="fixed bottom-18 md:bottom-5 right-4 sm:right-5 z-40 flex items-center gap-2">
+        <div className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-5 right-3 sm:right-5 z-40 flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -420,10 +420,11 @@ export function SupportAgentWidget({
               setOpen(true);
             }}
             aria-label="Open Google AI Mode (Gemini Free)"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full shadow-lg bg-white dark:bg-[#111827] border border-indigo-200 dark:border-indigo-700/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-transform active:scale-95"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-full shadow-lg bg-white dark:bg-[#111827] border border-indigo-200 dark:border-indigo-700/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-transform active:scale-95"
           >
-            <Sparkles className="w-4 h-4 text-indigo-500" />
-            <span>Google AI Mode</span>
+            <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+            <span className="hidden sm:inline">Google AI Mode</span>
+            <span className="sm:hidden">AI Mode</span>
           </button>
 
           {supportEnabled && (
@@ -435,7 +436,7 @@ export function SupportAgentWidget({
                 setUnreadAdminReply(false);
               }}
               aria-label="Open AI Support Agent"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full shadow-lg bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-xs font-semibold transition-transform active:scale-95"
+              className="min-h-[44px] inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2.5 rounded-full shadow-lg bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-xs font-semibold transition-transform active:scale-95"
             >
               <span className="relative flex items-center justify-center">
                 <Headphones className="w-4 h-4" />
@@ -443,21 +444,28 @@ export function SupportAgentWidget({
                   <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />
                 )}
               </span>
-              <span>AI Support</span>
+              <span className="hidden sm:inline">AI Support</span>
+              <span className="sm:hidden">Help</span>
             </button>
           )}
         </div>
       )}
 
-      {/* Expandable Unified Drawer: AI Support + Google AI Mode (Gemini Free) */}
+      {/* Expandable Unified Sheet/Drawer: Mobile Native Bottom Sheet + Desktop Popover */}
       {open && (
-        <div
-          className="fixed bottom-16 md:bottom-5 right-3 sm:right-5 z-50 w-[calc(100vw-1.5rem)] max-w-md h-[560px] max-h-[82vh] bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
-          role="dialog"
-          aria-label="AI Support and Google AI Mode"
-        >
-          {/* Drawer Top Bar + Mode Switcher */}
-          <div className="px-4 pt-3 pb-2.5 bg-slate-900 dark:bg-slate-950 text-white space-y-2.5">
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs md:hidden"
+            onClick={() => setOpen(false)}
+          />
+          <div
+            className="fixed inset-x-0 bottom-0 md:inset-auto md:bottom-5 md:right-5 z-50 w-full md:w-[420px] h-[86dvh] md:h-[560px] md:max-h-[82vh] bg-white dark:bg-[#111827] border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col overflow-hidden pb-safe animate-sheet-up md:animate-none"
+            role="dialog"
+            aria-label="AI Support and Google AI Mode"
+          >
+            {/* Drawer Top Bar + Mode Switcher */}
+            <div className="px-4 pt-2.5 md:pt-3 pb-2.5 bg-slate-900 dark:bg-slate-950 text-white space-y-2.5">
+              <div className="md:hidden w-10 h-1.5 rounded-full bg-slate-700 mx-auto mb-1" />
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
@@ -665,13 +673,13 @@ export function SupportAgentWidget({
                   value={supportInput}
                   onChange={(e) => setSupportInput(e.target.value)}
                   placeholder="Ask about features, plans, or help..."
-                  className="flex-1 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-indigo-500"
+                  className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm sm:text-xs focus:outline-none focus:border-indigo-500"
                 />
                 <button
                   type="submit"
                   disabled={supportSending || !supportInput.trim()}
                   aria-label="Send support message"
-                  className="p-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white"
+                  className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white"
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -883,20 +891,21 @@ export function SupportAgentWidget({
                       ? 'Ask Google AI Mode anything (live web search)...'
                       : 'Ask Gemini Free anything...'
                   }
-                  className="flex-1 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-indigo-500"
+                  className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm sm:text-xs focus:outline-none focus:border-indigo-500"
                 />
                 <button
                   type="submit"
                   disabled={aiSending || !aiInput.trim()}
                   aria-label="Send Google AI Mode prompt"
-                  className="p-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white"
+                  className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white"
                 >
                   <Send className="w-4 h-4" />
                 </button>
               </form>
             </>
           )}
-        </div>
+          </div>
+        </>
       )}
     </>
   );

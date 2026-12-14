@@ -145,29 +145,31 @@ export function AuthPage({
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Minimal Top Bar */}
-      <header className="h-14 px-6 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
+      <header className="pt-safe border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
+        <div className="h-[52px] sm:h-14 px-4 sm:px-6 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap truncate">
             PathFinder Studio
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {onBackToApp && (
             <button
               type="button"
               onClick={onBackToApp}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-[38px] text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              Back to Workspace
+              <span className="hidden sm:inline">Back to Workspace</span>
+              <span className="sm:hidden">Back</span>
             </button>
           )}
-          <div className="inline-flex p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg">
+          <div className="inline-flex p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
             <button
               type="button"
               onClick={() => switchMode('login')}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                 mode === 'login'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400'
@@ -178,7 +180,7 @@ export function AuthPage({
             <button
               type="button"
               onClick={() => switchMode('signup')}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                 mode === 'signup'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400'
@@ -188,12 +190,13 @@ export function AuthPage({
             </button>
           </div>
         </div>
+        </div>
       </header>
 
-      {/* Main Split Body */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-        {/* Left Editorial Column */}
-        <section className="lg:col-span-6 space-y-6">
+      {/* Main Split Body (Auth Card first on mobile for immediate above-the-fold sign-in) */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 lg:py-14 pb-safe grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        {/* Left Editorial Column (Desktop Left, Mobile Below Auth Card) */}
+        <section className="order-2 lg:order-1 lg:col-span-6 space-y-5 sm:space-y-6">
           <div className="space-y-3">
             <p className="text-xs font-medium accent-text">
               Focused Career, Learning &amp; Project Execution
@@ -251,9 +254,9 @@ export function AuthPage({
           </div>
         </section>
 
-        {/* Right Authentication Card */}
-        <section className="lg:col-span-6 max-w-md w-full mx-auto">
-          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-6">
+        {/* Right Authentication Card (Mobile First) */}
+        <section className="order-1 lg:order-2 lg:col-span-6 max-w-md w-full mx-auto">
+          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-8 space-y-5 sm:space-y-6">
             <div>
               <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
                 {mode === 'login'
@@ -278,7 +281,7 @@ export function AuthPage({
                   type="button"
                   disabled={loadingMethod !== null}
                   onClick={handleGoogle}
-                  className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
                 >
                   {loadingMethod === 'google' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -310,7 +313,7 @@ export function AuthPage({
                   type="button"
                   disabled={loadingMethod !== null}
                   onClick={handleGuest}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
                 >
                   {loadingMethod === 'guest' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -460,7 +463,7 @@ export function AuthPage({
               <button
                 type="submit"
                 disabled={loadingMethod !== null}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white accent-bg rounded-xl transition-colors disabled:opacity-50"
+                className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white accent-bg rounded-xl transition-colors disabled:opacity-50 active:scale-[0.99]"
               >
                 {loadingMethod === 'email' ? (
                   <>

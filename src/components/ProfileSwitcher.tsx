@@ -69,7 +69,7 @@ export function ProfileSwitcher({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 transition-colors max-w-[180px] sm:max-w-[260px] whitespace-nowrap shrink-0 accent-ring"
+        className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 transition-colors max-w-[132px] sm:max-w-[240px] whitespace-nowrap shrink-0 accent-ring"
       >
         <span
           className="w-2.5 h-2.5 rounded-full shrink-0"

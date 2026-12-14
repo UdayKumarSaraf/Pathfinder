@@ -55,6 +55,8 @@ import { ProfileSwitcher } from './components/ProfileSwitcher';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { WorkspaceSettingsModal } from './components/WorkspaceSettingsModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { MobileBottomSheet } from './components/MobileBottomSheet';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import { AuthPage, AuthPageMode } from './components/AuthPage';
 import { PlansPricingModal } from './components/PlansPricingModal';
 import { FeatureGateBanner } from './components/FeatureGateBanner';
@@ -261,7 +263,7 @@ const NEXT_VIEW_MAP: Record<WorkspaceView, WorkspaceView> = {
   admin: 'overview',
 };
 
-const MOBILE_PRIMARY_VIEWS: WorkspaceView[] = ['overview', 'courses', 'projects', 'interview'];
+const MOBILE_PRIMARY_VIEWS: WorkspaceView[] = ['overview', 'daily-focus', 'courses', 'projects'];
 
 function resolveRouteFromPathname(
   pathname: string,
@@ -324,6 +326,8 @@ export default function App() {
     checkFeatureAccess,
     setPricingModalOpen,
   } = usePlatformConfig();
+
+  const { isInstalled } = usePWAInstall();
 
   const storageScope = user?.uid || localGuest?.uid || null;
   const [appState, setAppState] = useState<AppState>(() => loadAppState(storageScope, displayName));
@@ -596,15 +600,20 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [user, activeProfile]);
 
-  // Apply active profile's dark mode & accent theme to <html>
+  // Apply active profile's dark mode, accent theme, and mobile status-bar color
   useEffect(() => {
     const root = document.documentElement;
-    if (activeProfile.preferences.colorMode === 'dark') {
+    const isDark = activeProfile.preferences.colorMode === 'dark';
+    if (isDark) {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
     root.setAttribute('data-accent', activeProfile.preferences.accentTheme);
+    const themeColor = isDark ? '#0B0F19' : '#f8fafc';
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute('content', themeColor);
+    });
   }, [activeProfile.preferences.colorMode, activeProfile.preferences.accentTheme]);
 
   // Pro Mode keyboard shortcuts: 1-9 to switch pages, n for New Workspace
@@ -1017,141 +1026,73 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Mobile Slide-Over Navigation Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-950/50"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative w-72 max-w-[84vw] bg-white dark:bg-[#111827] h-full flex flex-col border-r border-slate-200 dark:border-slate-800 z-10">
-            <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
-              <span className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-                PathFinder Studio
-              </span>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="Close navigation"
-                className="p-2 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <nav className="flex-1 p-3 space-y-4 overflow-y-auto">
-              {NAV_GROUPS.map((group) => (
-                <div key={group.id} className="space-y-1">
-                  <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    {group.label}
-                  </div>
-                  {NAV_ITEMS.filter((i) => i.group === group.id).map((item) => {
-                    const active = activeView === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          navigateToView(item.id);
-                          setMobileMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                          active
-                            ? 'accent-soft-bg accent-text'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {item.icon}
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                  {group.id === 'system' && (
-                    <button
-                      type="button"
-                      onClick={navigateToAdminPortal}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-left"
-                    >
-                      <KeyRound className="w-4 h-4 shrink-0 text-indigo-500" />
-                      <span>Admin Portal (Plans &amp; AI)</span>
-                    </button>
-                  )}
-                </div>
-              ))}
-            </nav>
-
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
-              {isAuthenticated ? (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await logout();
-                    setMobileMenuOpen(false);
-                    navigateToAuth('login');
-                    showToast('Signed out');
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  Sign Out ({displayName})
-                </button>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      navigateToAuth('login');
-                    }}
-                    className="px-3 py-2 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
-                  >
-                    Log In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      navigateToAuth('signup');
-                    }}
-                    className="px-3 py-2 text-xs font-medium text-white accent-bg rounded-lg"
-                  >
-                    Sign Up
-                  </button>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setSettingsOpen(true);
-                }}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg"
-              >
-                <Settings2 className="w-3.5 h-3.5" />
-                Workspace Settings
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
+      {/* Native Mobile Bottom Sheet Hub */}
+      <MobileBottomSheet
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        navGroups={NAV_GROUPS}
+        navItems={NAV_ITEMS.map((item) => {
+          const fKey = GATED_VIEW_FEATURE_MAP[item.id];
+          const fAccess = fKey ? checkFeatureAccess(fKey) : { allowed: true };
+          return {
+            id: item.id,
+            group: item.group,
+            label: item.label,
+            shortLabel: item.shortLabel,
+            icon: item.icon,
+            locked: !fAccess.allowed,
+          };
+        })}
+        activeView={activeView}
+        onNavigateView={navigateToView}
+        onNavigateAdminPortal={navigateToAdminPortal}
+        profiles={appState.profiles}
+        activeProfile={activeProfile}
+        onSelectProfile={handleSelectProfile}
+        onOpenWizard={() => setWizardOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onToggleColorMode={handleToggleColorMode}
+        onSetExperienceLevel={handleSetExperienceLevel}
+        onOpenPricing={() => setPricingModalOpen(true)}
+        onOpenInstallGuide={() => setInstallGuideTrigger((n) => n + 1)}
+        showPricing={platformConfig?.showPricingInApp ?? true}
+        tierLabel={
+          entitlement?.tier === 'enterprise'
+            ? 'Enterprise'
+            : entitlement?.tier === 'pro'
+              ? 'Pro'
+              : platformConfig?.launchMode === 'free-beta'
+                ? 'Free Beta'
+                : 'Plans'
+        }
+        displayName={displayName}
+        isCloudUser={Boolean(user)}
+        isInstalled={isInstalled}
+        onLogout={async () => {
+          await logout();
+          navigateToAuth('login');
+          showToast('Signed out');
+        }}
+      />
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-14 px-3 sm:px-6 lg:px-8 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-xs flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        {/* Top Bar (Compact 52px mobile header + safe-area top padding) */}
+        <header className="sticky top-0 z-30 pt-safe border-b border-slate-200 dark:border-slate-800 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md">
+          <div className="h-[52px] sm:h-14 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden p-2 -ml-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 rounded-lg"
+              className="md:hidden min-h-[44px] min-w-[44px] -ml-2 inline-flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-slate-900 rounded-xl active:bg-slate-100 dark:active:bg-slate-800"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="font-display font-bold text-slate-900 dark:text-slate-100 md:hidden whitespace-nowrap shrink-0">
-                PathFinder
+              <span className="font-display text-base font-bold text-slate-900 dark:text-slate-100 md:hidden whitespace-nowrap truncate">
+                {activeView === 'overview' ? 'PathFinder' : VIEW_META[activeView].shortLabel}
               </span>
               <span className="hidden lg:inline text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
                 {activeProfile.name}
@@ -1159,19 +1100,19 @@ export default function App() {
               <span className="hidden lg:inline text-slate-300 dark:text-slate-700" aria-hidden="true">
                 /
               </span>
-              <span className="hidden sm:inline font-medium text-slate-900 dark:text-slate-100 truncate">
+              <span className="hidden md:inline font-medium text-slate-900 dark:text-slate-100 truncate">
                 {VIEW_META[activeView].label}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Plans / Free vs Pro Badge */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Plans / Free vs Pro Badge (Desktop/Tablet header; mobile lives in Bottom Sheet) */}
             {(platformConfig?.showPricingInApp ?? true) && (
               <button
                 type="button"
                 onClick={() => setPricingModalOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 whitespace-nowrap shrink-0"
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 whitespace-nowrap shrink-0"
               >
                 <Crown className="w-3.5 h-3.5 shrink-0" />
                 <span>
@@ -1186,7 +1127,7 @@ export default function App() {
               </button>
             )}
 
-            {/* Top-Bar Cross-Device PWA Install Button */}
+            {/* Top-Bar Cross-Device PWA Install & Phone QR Button */}
             <PWAInstallButton compact externalOpenTrigger={installGuideTrigger} />
 
             {/* Guided / Pro Toggle */}
@@ -1283,6 +1224,7 @@ export default function App() {
               </div>
             )}
           </div>
+          </div>
         </header>
 
         {/* Guided Mode: Step-by-step Next Best Action Banner */}
@@ -1322,9 +1264,9 @@ export default function App() {
 
         {/* Toast feedback */}
         {toast && (
-          <div className="fixed bottom-18 md:bottom-5 right-4 sm:right-5 z-50 max-w-sm">
+          <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 sm:max-w-sm">
             <div
-              className={`px-4 py-2.5 rounded-lg border shadow-md text-xs font-medium ${
+              className={`px-4 py-2.5 rounded-xl border shadow-md text-xs font-medium ${
                 toast.type === 'error'
                   ? 'bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
                   : 'bg-slate-900 dark:bg-slate-100 border-slate-800 dark:border-slate-200 text-white dark:text-slate-900'
@@ -1339,9 +1281,9 @@ export default function App() {
 
         {/* Dedicated Route Viewport */}
         <main
-          className={`flex-1 px-4 sm:px-6 lg:px-8 ${
-            isPro ? 'py-4 sm:py-6' : 'py-5 sm:py-7'
-          } pb-20 md:pb-8 max-w-7xl w-full mx-auto`}
+          className={`flex-1 px-3.5 sm:px-6 lg:px-8 ${
+            isPro ? 'py-4 sm:py-6' : 'py-4 sm:py-7'
+          } pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 max-w-7xl w-full mx-auto`}
         >
           <Suspense fallback={<PageLoader />}>
             {!activeFeatureAccess.allowed ? (
@@ -1457,40 +1399,56 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Bottom-Tab Bar */}
+      {/* Native Mobile Bottom Tab Bar (56px + safe-area inset, <=15% viewport height with header) */}
       <nav
         aria-label="Mobile quick navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-xs border-t border-slate-200 dark:border-slate-800 grid grid-cols-5"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe"
       >
-        {MOBILE_PRIMARY_VIEWS.map((viewId) => {
-          const item = NAV_ITEMS.find((n) => n.id === viewId)!;
-          const active = activeView === viewId;
-          return (
-            <button
-              key={viewId}
-              type="button"
-              onClick={() => navigateToView(viewId)}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-                active ? 'accent-text' : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              {item.icon}
-              <span className="truncate max-w-[64px]">{item.shortLabel}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-            !MOBILE_PRIMARY_VIEWS.includes(activeView)
-              ? 'accent-text'
-              : 'text-slate-500 dark:text-slate-400'
-          }`}
-        >
-          <Menu className="w-4 h-4 shrink-0" />
-          <span>More</span>
-        </button>
+        <div className="h-14 grid grid-cols-5 items-stretch">
+          {MOBILE_PRIMARY_VIEWS.map((viewId) => {
+            const item = NAV_ITEMS.find((n) => n.id === viewId)!;
+            const active = activeView === viewId;
+            return (
+              <button
+                key={viewId}
+                type="button"
+                onClick={() => navigateToView(viewId)}
+                aria-current={active ? 'page' : undefined}
+                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold tracking-tight transition-transform active:scale-95 ${
+                  active ? 'accent-text' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-4 h-0.5 rounded-full accent-bg"
+                  />
+                )}
+                <span className="[&>svg]:w-[19px] [&>svg]:h-[19px]">{item.icon}</span>
+                <span className="truncate max-w-[64px]">{item.shortLabel}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open all tools and settings"
+            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold tracking-tight transition-transform active:scale-95 ${
+              !MOBILE_PRIMARY_VIEWS.includes(activeView)
+                ? 'accent-text'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            {!MOBILE_PRIMARY_VIEWS.includes(activeView) && (
+              <span
+                aria-hidden="true"
+                className="absolute top-0 inset-x-4 h-0.5 rounded-full accent-bg"
+              />
+            )}
+            <Menu className="w-[19px] h-[19px] shrink-0" />
+            <span>Menu</span>
+          </button>
+        </div>
       </nav>
 
       {/* Modals */}

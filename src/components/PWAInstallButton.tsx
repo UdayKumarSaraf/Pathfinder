@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   Check,
   Copy,
   Download,
   FileDown,
-  Laptop,
   Mail,
   Paperclip,
+  QrCode,
   Send,
   Smartphone,
   WifiOff,
@@ -54,6 +55,28 @@ export function PWAInstallButton({
   );
   const [confirmSpec, setConfirmSpec] = useState<WorkspaceConfirmSpec | null>(null);
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!showGuide) return;
+    const targetUrl = (launchUrl || (typeof window !== 'undefined' ? window.location.origin : '')).trim();
+    if (!targetUrl) return;
+    let cancelled = false;
+    QRCode.toDataURL(targetUrl, {
+      width: 176,
+      margin: 1,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showGuide, launchUrl]);
 
   useEffect(() => {
     if (userEmail && !recipientEmail) {
@@ -182,52 +205,87 @@ export function PWAInstallButton({
       <button
         type="button"
         onClick={handleClick}
-        title="Install PathFinder Studio on mobile or desktop"
-        className={`inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium transition-colors whitespace-nowrap shrink-0 ${
-          compact ? 'px-2.5 py-1.5 text-xs' : 'w-full px-3 py-2 text-xs'
+        title="Install PathFinder Studio mobile app or scan phone QR code"
+        className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium transition-colors whitespace-nowrap shrink-0 ${
+          compact ? 'min-h-[38px] px-2.5 py-1.5 text-xs' : 'w-full min-h-[42px] px-3 py-2 text-xs'
         }`}
       >
-        {isIOS ? (
+        {isIOS || compact ? (
           <Smartphone className="w-3.5 h-3.5 shrink-0 accent-text" />
         ) : (
           <Download className="w-3.5 h-3.5 shrink-0 accent-text" />
         )}
-        <span>{isIOS ? 'Install on iOS' : 'Install App'}</span>
+        <span className={compact ? 'hidden sm:inline' : ''}>
+          {isIOS ? 'Install on iOS' : 'Mobile App'}
+        </span>
+        {compact && <span className="sm:hidden">App</span>}
       </button>
 
       {showGuide && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Install PathFinder Studio"
+          aria-label="Open and Install PathFinder Studio Mobile App"
         >
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl">
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#111827] border-t sm:border border-slate-200 dark:border-slate-800 p-5 sm:p-6 pb-safe shadow-2xl animate-sheet-up sm:animate-none">
+            <div className="sm:hidden w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-3" />
+
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
                 {platform === 'desktop' ? (
-                  <Laptop className="w-4 h-4 accent-text" />
+                  <QrCode className="w-4 h-4 accent-text" />
                 ) : (
                   <Smartphone className="w-4 h-4 accent-text" />
                 )}
                 <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-                  Install PathFinder Studio on Any Device
+                  Mobile App &amp; Install Guide
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
                 aria-label="Close install guide"
-                className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-xl"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
+            {/* Scannable Phone QR Handoff Card */}
+            <div className="mb-3.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center gap-4">
+              {qrDataUrl ? (
+                <div className="p-2 rounded-xl bg-white border border-slate-200 shrink-0">
+                  <img
+                    src={qrDataUrl}
+                    alt="QR code to open PathFinder Studio on mobile phone"
+                    className="w-28 h-28 block"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+              ) : (
+                <div className="w-28 h-28 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                  <QrCode className="w-8 h-8 text-slate-400" />
+                </div>
+              )}
+              <div className="space-y-1.5 text-center sm:text-left min-w-0">
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  Scan with iPhone or Android Camera
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Point your phone camera at this QR code to open the mobile touch version directly
+                  in Safari or Chrome, then add it to your Home Screen.
+                </p>
+                <div className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400 truncate max-w-[260px]">
+                  {launchUrl || (typeof window !== 'undefined' ? window.location.origin : '')}
+                </div>
+              </div>
+            </div>
+
             {isInIframe && (
-              <div className="mb-3 p-3 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-200">
-                Browsers only allow PWA installation from a top-level tab (outside embedded previews).
-                Open your published app URL directly in Chrome, Edge, or Safari to install in 1 tap.
+              <div className="mb-3 p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-200">
+                Tip: Open the shared app URL in a standalone browser tab on your phone (outside
+                embedded previews) to unlock 1-tap Home Screen installation.
               </div>
             )}
 
@@ -403,7 +461,7 @@ export function OfflineIndicator() {
   return (
     <div
       role="status"
-      className="fixed bottom-16 md:bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-medium text-white shadow-lg"
+      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-4 left-3.5 right-3.5 sm:right-auto sm:left-4 z-50 flex items-center gap-2 rounded-xl bg-amber-600 px-3.5 py-2.5 text-xs font-medium text-white shadow-lg"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
       <span>Offline mode — local workspaces remain available</span>
