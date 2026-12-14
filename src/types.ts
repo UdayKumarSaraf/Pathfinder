@@ -6,6 +6,7 @@ export type AccentTheme = 'indigo' | 'emerald' | 'amber' | 'rose';
 export type ColorMode = 'light' | 'dark';
 export type WorkspaceView =
   | 'overview'
+  | 'profile'
   | 'brain-dump'
   | 'matrix'
   | 'mind-map'
@@ -433,6 +434,141 @@ export interface AssistantHistoryEntry {
   createdAt: string;
 }
 
+// Career Profile, Resume & Cover Letter Vault, and AI Resume Builder types
+export type CareerWorkMode = 'remote' | 'hybrid' | 'onsite' | 'flexible';
+export type CareerDocumentKind = 'resume' | 'cover-letter';
+export type ResumeTemplateStyle = 'harvard-classic' | 'modern-executive' | 'technical-impact';
+
+export interface CareerExperienceItem {
+  id: string;
+  role: string;
+  company: string;
+  location: string;
+  duration: string;
+  highlights: string;
+}
+
+export interface CareerEducationItem {
+  id: string;
+  degree: string;
+  institution: string;
+  year: string;
+  details: string;
+}
+
+export interface CareerProfileDetails {
+  fullName: string;
+  headline: string;
+  email: string;
+  phone: string;
+  location: string;
+  linkedinUrl: string;
+  githubUrl: string;
+  portfolioUrl: string;
+  currentRole: string;
+  desiredRole: string;
+  yearsExperience: string;
+  workMode: CareerWorkMode;
+  targetLocations: string;
+  workAuthorization: string;
+  noticePeriod: string;
+  expectedCompensation: string;
+  summary: string;
+  skills: string[];
+  certifications: string[];
+  languages: string[];
+  experiences: CareerExperienceItem[];
+  education: CareerEducationItem[];
+}
+
+export interface CareerDocumentItem {
+  id: string;
+  kind: CareerDocumentKind;
+  title: string;
+  targetRole: string;
+  content: string;
+  fileName?: string;
+  isPrimary?: boolean;
+  source?: 'uploaded' | 'manual' | 'ai-tailored';
+  templateStyle?: ResumeTemplateStyle;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InstitutionalKeywordItem {
+  keyword: string;
+  category: string;
+  source: string;
+  whyItMatters: string;
+  alreadyPresent: boolean;
+}
+
+export interface ProfileOptimizationReport {
+  id: string;
+  createdAt: string;
+  desiredRole: string;
+  resumeTitle: string;
+  coverLetterTitle?: string;
+  overallMatchScore: number;
+  executiveVerdict: string;
+  roleAlignmentStrengths: string[];
+  criticalGaps: string[];
+  suggestedHeadline: string;
+  suggestedSummary: string;
+  suggestedSkillsToAdd: string[];
+  profileActionItems: { area: string; recommendation: string; priority: 'high' | 'medium' | 'low' | string }[];
+  resumeBulletRewrites: { original: string; improved: string; principle: string }[];
+  coverLetterFeedback: string[];
+  institutionalKeywords: InstitutionalKeywordItem[];
+}
+
+export interface TailoredResumeStructured {
+  fullName: string;
+  headline: string;
+  contactLine: string;
+  summary: string;
+  coreSkills: string[];
+  experience: {
+    role: string;
+    company: string;
+    location: string;
+    duration: string;
+    bullets: string[];
+  }[];
+  education: {
+    degree: string;
+    institution: string;
+    year: string;
+    details: string;
+  }[];
+  projectsAndCertifications: string[];
+}
+
+export interface TailoredResumeDraft {
+  id: string;
+  createdAt: string;
+  title: string;
+  targetRole: string;
+  companyName: string;
+  templateStyle: ResumeTemplateStyle;
+  selectedInstitutions: string[];
+  atsMatchBefore: number;
+  atsMatchAfter: number;
+  summaryOfChanges: string[];
+  appliedKeywords: { keyword: string; source: string; whereUsed: string }[];
+  missingJdKeywords: { keyword: string; source: string; guidance: string }[];
+  structured: TailoredResumeStructured;
+  markdownContent: string;
+}
+
+export interface CareerProfileHubState {
+  details: CareerProfileDetails;
+  documents: CareerDocumentItem[];
+  lastOptimization?: ProfileOptimizationReport | null;
+  optimizationHistory: ProfileOptimizationReport[];
+  tailoredResumes: TailoredResumeDraft[];
+}
+
 export interface WorkspaceProfile {
   id: string;
   name: string;
@@ -467,6 +603,7 @@ export interface WorkspaceProfile {
   mindset?: MindsetStudioState;
   googleWorkspace?: GoogleWorkspaceMeta;
   assistantHistory?: AssistantHistoryEntry[];
+  careerProfileHub?: CareerProfileHubState;
   createdAt: string;
   updatedAt: string;
 }
@@ -594,6 +731,13 @@ export const VIEW_META: Record<
     path: '/',
     beginnerHint:
       'Start here to see your progress at a glance and jump into any dedicated studio page without clutter.',
+  },
+  profile: {
+    label: 'Career Profile & AI Resume Studio',
+    shortLabel: 'Profile & Resumes',
+    path: '/profile',
+    beginnerHint:
+      'Manage your full career profile, upload or edit multiple resumes and cover letters, get role-specific AI optimization advice, and build ATS-ready resumes tailored to Job Descriptions using Harvard & global institutional keyword standards.',
   },
   'brain-dump': {
     label: 'Brain Dump & Reframer',

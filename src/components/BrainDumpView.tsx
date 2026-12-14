@@ -37,7 +37,12 @@ import {
   TaskItem,
   WorkspaceProfile,
 } from '../types';
-import { reframeBrainDumpWithAI, ReframeBrainDumpResponse } from '../services/aiClient';
+import {
+  DeadlineSuggestionResponse,
+  reframeBrainDumpWithAI,
+  ReframeBrainDumpResponse,
+  suggestDeadlineWithAI,
+} from '../services/aiClient';
 import { downloadTextFile, uid } from '../utils/workspaceHelpers';
 
 interface BrainDumpViewProps {
@@ -166,6 +171,10 @@ export function BrainDumpView({
   // Dynamic header controls (Deadline popover + section jump routing)
   const [deadlinePopoverOpen, setDeadlinePopoverOpen] = useState(false);
   const [customDeadlineDraft, setCustomDeadlineDraft] = useState(profile.targetDeadline || '');
+  const [suggestingDeadline, setSuggestingDeadline] = useState(false);
+  const [deadlineSuggestion, setDeadlineSuggestion] =
+    useState<DeadlineSuggestionResponse | null>(null);
+  const [deadlineSuggestError, setDeadlineSuggestError] = useState<string | null>(null);
   const [highlightedSection, setHighlightedSection] = useState<'risks' | 'logs' | null>(null);
   const deadlineMenuRef = useRef<HTMLDivElement | null>(null);
   const blindSpotsSectionRef = useRef<HTMLElement | null>(null);
@@ -177,6 +186,8 @@ export function BrainDumpView({
     setConstraintsDraft(profile.constraints || profile.background || '');
     setCustomDeadlineDraft(profile.targetDeadline || '');
     setDeadlinePopoverOpen(false);
+    setDeadlineSuggestion(null);
+    setDeadlineSuggestError(null);
   }, [profile.id]);
 
   // Close deadline popover on outside click
@@ -233,11 +244,14 @@ export function BrainDumpView({
   const starterPrompts = useMemo(() => {
     const role = profile.targetRole || 'my target role';
     const topSkills = profile.skills.slice(0, 3).join(', ') || 'my core skills';
+    const cleanDeadline = profile.targetDeadline?.trim();
     switch (thoughtMode) {
       case 'career-pivot':
         return [
           `I am worried recruiters will overlook my transition into ${role} despite my experience in ${topSkills}. How do I sharpen my positioning this week?`,
-          `I have multiple applications out for ${role} with deadline ${profile.targetDeadline}, but I am unsure where to focus my daily energy for fastest callbacks.`,
+          cleanDeadline
+            ? `I have multiple applications out for ${role} with deadline ${cleanDeadline}, but I am unsure where to focus my daily energy for fastest callbacks.`
+            : `I have multiple applications out for ${role}, and I am unsure where to focus my daily energy for fastest callbacks.`,
         ];
       case 'project-breakdown':
         return [
@@ -246,13 +260,17 @@ export function BrainDumpView({
         ];
       case 'skill-sprint':
         return [
-          `There are too many tools to learn for ${role}. Help me separate the 20% Must-Know skills from distractions within ${profile.targetDeadline}.`,
+          cleanDeadline
+            ? `There are too many tools to learn for ${role}. Help me separate the 20% Must-Know skills from distractions within ${cleanDeadline}.`
+            : `There are too many tools to learn for ${role}. Help me separate the 20% Must-Know skills from distractions.`,
           `I keep watching tutorials without retaining concepts. Turn my study plan around ${topSkills} into daily hands-on practice blocks.`,
         ];
       case 'unblock':
       default:
         return [
-          `I feel pulled in too many directions trying to balance daily execution, skill gaps in ${topSkills}, and hitting my ${profile.targetDeadline} target for ${role}.`,
+          cleanDeadline
+            ? `I feel pulled in too many directions trying to balance daily execution, skill gaps in ${topSkills}, and hitting my ${cleanDeadline} target for ${role}.`
+            : `I feel pulled in too many directions trying to balance daily execution, skill gaps in ${topSkills}, and moving toward ${role}.`,
           `My energy drops halfway through the week because everything feels equally urgent. Help me cut busywork and lock in my top 3 levers.`,
         ];
     }
@@ -665,7 +683,6 @@ export function BrainDumpView({
 
   const handleUpdateDeadline = (nextDeadline: string) => {
     const clean = nextDeadline.trim();
-    if (!clean) return;
     onUpdateProfile((prev) => ({
       ...prev,
       targetDeadline: clean,
@@ -673,6 +690,30 @@ export function BrainDumpView({
     }));
     setCustomDeadlineDraft(clean);
     setDeadlinePopoverOpen(false);
+  };
+
+  const handleSuggestDeadline = async () => {
+    setSuggestingDeadline(true);
+    setDeadlineSuggestError(null);
+    try {
+      const result = await suggestDeadlineWithAI({
+        domain: profile.domain,
+        currentRole: profile.currentRole,
+        targetRole: profile.targetRole,
+        yearsExperience: profile.yearsExperience,
+        skills: profile.skills,
+        rawProblem: profile.refinedProblemStatement || profile.rawProblem,
+        constraints: profile.constraints || profile.background,
+        experienceLevel: profile.preferences.experienceLevel,
+      });
+      setDeadlineSuggestion(result);
+    } catch (err: unknown) {
+      setDeadlineSuggestError(
+        err instanceof Error ? err.message : 'Unable to suggest a deadline right now.'
+      );
+    } finally {
+      setSuggestingDeadline(false);
+    }
   };
 
   const jumpToSection = (section: 'risks' | 'logs') => {
@@ -824,10 +865,62 @@ export function BrainDumpView({
               </button>
 
               {deadlinePopoverOpen && (
-                <div className="absolute left-0 mt-1.5 w-64 p-3 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 shadow-lg z-30 space-y-2.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Target Deadline
+                <div className="absolute left-0 mt-1.5 w-72 max-w-[calc(100vw-2rem)] p-3 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 shadow-lg z-30 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Target Deadline
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSuggestDeadline}
+                      disabled={suggestingDeadline}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold accent-text hover:underline disabled:opacity-50"
+                    >
+                      {suggestingDeadline ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
+                      <span>{suggestingDeadline ? 'Estimating...' : 'AI Suggest'}</span>
+                    </button>
                   </div>
+
+                  {deadlineSuggestError && (
+                    <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-[11px] text-red-700 dark:text-red-300">
+                      {deadlineSuggestError}
+                    </div>
+                  )}
+
+                  {deadlineSuggestion && (
+                    <div className="p-2.5 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/25 border border-indigo-200/70 dark:border-indigo-900/60 space-y-2">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                        {deadlineSuggestion.rationale}
+                      </p>
+                      <div className="space-y-1">
+                        {deadlineSuggestion.options.map((opt) => (
+                          <button
+                            key={`${opt.pace}-${opt.timeframe}`}
+                            type="button"
+                            onClick={() => handleUpdateDeadline(opt.timeframe)}
+                            className="w-full px-2 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 text-left transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="font-semibold text-slate-800 dark:text-slate-100">
+                                {opt.pace}: <span className="font-mono-num">{opt.timeframe}</span>
+                              </span>
+                              <span className="font-mono-num text-[10px] text-slate-400">
+                                {opt.weeklyHours}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                              {opt.summary}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap gap-1.5">
                     {['7 days', '1–4 weeks', '30 days', '60 days', '90 days', '6 months', 'Ongoing'].map(
                       (preset) => (
@@ -864,9 +957,18 @@ export function BrainDumpView({
                       type="submit"
                       className="px-2.5 py-1 text-xs font-semibold text-white accent-bg rounded-md shrink-0"
                     >
-                      Set
+                      {customDeadlineDraft.trim() ? 'Set' : 'Clear'}
                     </button>
                   </form>
+                  {profile.targetDeadline?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateDeadline('')}
+                      className="w-full py-1 text-[11px] font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 text-center rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+                    >
+                      Remove target deadline
+                    </button>
+                  )}
                 </div>
               )}
             </div>

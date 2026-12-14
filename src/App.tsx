@@ -75,6 +75,11 @@ import { sendTelemetryEvent } from './services/adminClient';
 const OverviewDashboardView = React.lazy(() =>
   import('./components/OverviewDashboardView').then((m) => ({ default: m.OverviewDashboardView }))
 );
+const CareerProfileStudioView = React.lazy(() =>
+  import('./components/CareerProfileStudioView').then((m) => ({
+    default: m.CareerProfileStudioView,
+  }))
+);
 const BrainDumpView = React.lazy(() =>
   import('./components/BrainDumpView').then((m) => ({ default: m.BrainDumpView }))
 );
@@ -144,6 +149,13 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Workspace Overview',
     shortLabel: 'Home',
     icon: <LayoutDashboard className="w-4 h-4 shrink-0" />,
+  },
+  {
+    id: 'profile',
+    group: 'home',
+    label: 'Profile & AI Resumes',
+    shortLabel: 'Profile',
+    icon: <UserCircle2 className="w-4 h-4 shrink-0" />,
   },
   {
     id: 'brain-dump',
@@ -241,7 +253,8 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const NEXT_VIEW_MAP: Record<WorkspaceView, WorkspaceView> = {
-  overview: 'brain-dump',
+  overview: 'profile',
+  profile: 'brain-dump',
   'brain-dump': 'matrix',
   matrix: 'mind-map',
   'mind-map': 'roadmap',
@@ -321,7 +334,7 @@ function PageLoader() {
 }
 
 export default function App() {
-  const { user, localGuest, authReady, isAuthenticated, isAppOwner, displayName, authBadgeLabel, logout } = useAuth();
+  const { user, localGuest, authReady, isAuthenticated, isAppOwner, displayName, userEmail, authBadgeLabel, logout } = useAuth();
   const {
     config: platformConfig,
     entitlement,
@@ -662,14 +675,22 @@ export default function App() {
     const isUntouchedStarter =
       activeProfile.id === CLEAN_STARTER_PROFILE_ID &&
       !activeProfile.rawProblem &&
+      !activeProfile.targetDeadline &&
+      !activeProfile.targetRole &&
+      !activeProfile.currentRole &&
+      activeProfile.skills.length === 0 &&
       activeProfile.tasks.length === 0 &&
       (activeProfile.projects?.length || 0) === 0 &&
       activeProfile.brainDumpHistory.length === 0 &&
       activeProfile.tracker.rows.length === 0 &&
       (activeProfile.assistantHistory?.length || 0) === 0 &&
+      (activeProfile.careerProfileHub?.documents?.length || 0) === 0 &&
+      (activeProfile.careerProfileHub?.tailoredResumes?.length || 0) === 0 &&
+      !activeProfile.careerProfileHub?.details?.headline &&
+      !activeProfile.careerProfileHub?.details?.summary &&
       !activeProfile.savedPortfolio;
     if (isUntouchedStarter) return;
-    const payloadHash = `${user.uid}:${activeProfile.id}:${activeProfile.updatedAt}:${activeProfile.tasks.length}:${activeProfile.projects?.length || 0}:${activeProfile.completedLessonIds?.length || 0}:${activeProfile.assistantHistory?.length || 0}:${activeProfile.savedPortfolio ? 1 : 0}`;
+    const payloadHash = `${user.uid}:${activeProfile.id}:${activeProfile.updatedAt}:${activeProfile.targetDeadline}:${activeProfile.tasks.length}:${activeProfile.projects?.length || 0}:${activeProfile.completedLessonIds?.length || 0}:${activeProfile.assistantHistory?.length || 0}:${activeProfile.careerProfileHub?.documents?.length || 0}:${activeProfile.careerProfileHub?.tailoredResumes?.length || 0}:${activeProfile.savedPortfolio ? 1 : 0}`;
     if (payloadHash === lastSyncedHashRef.current) return;
 
     const timer = window.setTimeout(async () => {
@@ -1418,6 +1439,15 @@ export default function App() {
                     onNavigateView={navigateToView}
                     onSelectProfile={handleSelectProfile}
                     onUpdateProfile={updateActiveProfile}
+                  />
+                )}
+                {activeView === 'profile' && (
+                  <CareerProfileStudioView
+                    profile={activeProfile}
+                    accountDisplayName={displayName}
+                    accountEmail={userEmail || ''}
+                    onUpdateProfile={updateActiveProfile}
+                    onShowToast={showToast}
                   />
                 )}
                 {activeView === 'brain-dump' && (

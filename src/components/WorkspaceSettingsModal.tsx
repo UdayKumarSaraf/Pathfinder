@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Sun, Moon, Trash2, Download } from 'lucide-react';
+import { X, Sun, Moon, Trash2, Download, Sparkles, Loader2, Check, Clock } from 'lucide-react';
 import {
   ACCENT_META,
   AccentTheme,
@@ -15,6 +15,10 @@ import {
   WorkspaceProfile,
   WorkspaceView,
 } from '../types';
+import {
+  DeadlineSuggestionResponse,
+  suggestDeadlineWithAI,
+} from '../services/aiClient';
 import { exportWorkspaceAsMarkdown } from '../utils/workspaceHelpers';
 import { ModalPortal } from './ModalPortal';
 
@@ -29,6 +33,7 @@ interface WorkspaceSettingsModalProps {
 
 const VIEWS: WorkspaceView[] = [
   'overview',
+  'profile',
   'brain-dump',
   'matrix',
   'mind-map',
@@ -69,6 +74,10 @@ export function WorkspaceSettingsModal({
   const [colorMode, setColorMode] = useState<ColorMode>(profile.preferences.colorMode);
   const [defaultView, setDefaultView] = useState<WorkspaceView>(profile.preferences.defaultView);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [suggestingDeadline, setSuggestingDeadline] = useState(false);
+  const [deadlineSuggestion, setDeadlineSuggestion] =
+    useState<DeadlineSuggestionResponse | null>(null);
+  const [deadlineSuggestError, setDeadlineSuggestError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -87,10 +96,40 @@ export function WorkspaceSettingsModal({
       setColorMode(profile.preferences.colorMode);
       setDefaultView(profile.preferences.defaultView);
       setConfirmDelete(false);
+      setDeadlineSuggestion(null);
+      setDeadlineSuggestError(null);
     }
   }, [isOpen, profile]);
 
   if (!isOpen) return null;
+
+  const handleSuggestDeadline = async () => {
+    setSuggestingDeadline(true);
+    setDeadlineSuggestError(null);
+    try {
+      const parsedSkills = skillsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const result = await suggestDeadlineWithAI({
+        domain,
+        currentRole: currentRole.trim(),
+        targetRole: targetRole.trim(),
+        yearsExperience: yearsExperience.trim(),
+        skills: parsedSkills,
+        rawProblem: profile.refinedProblemStatement || profile.rawProblem,
+        constraints: constraints.trim(),
+        experienceLevel,
+      });
+      setDeadlineSuggestion(result);
+    } catch (err: unknown) {
+      setDeadlineSuggestError(
+        err instanceof Error ? err.message : 'Unable to suggest a deadline right now.'
+      );
+    } finally {
+      setSuggestingDeadline(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,16 +137,16 @@ export function WorkspaceSettingsModal({
       ...profile,
       name: name.trim() || profile.name,
       domain,
-      currentRole: currentRole.trim() || profile.currentRole,
-      targetRole: targetRole.trim() || profile.targetRole,
-      yearsExperience: yearsExperience.trim() || profile.yearsExperience,
+      currentRole: currentRole.trim(),
+      targetRole: targetRole.trim(),
+      yearsExperience: yearsExperience.trim(),
       skills: skillsText
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
       constraints: constraints.trim(),
       background: constraints.trim(),
-      targetDeadline: targetDeadline.trim() || profile.targetDeadline,
+      targetDeadline: targetDeadline.trim(),
       preferences: {
         ...profile.preferences,
         coachTone,
@@ -173,17 +212,122 @@ export function WorkspaceSettingsModal({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Target deadline
-              </label>
-              <input
-                type="text"
-                value={targetDeadline}
-                onChange={(e) => setTargetDeadline(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
-              />
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label
+                  htmlFor="settings-target-deadline"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Target deadline <span className="text-slate-400 font-normal">(optional)</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleSuggestDeadline}
+                  disabled={suggestingDeadline}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold accent-text hover:underline disabled:opacity-50"
+                >
+                  {suggestingDeadline ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                  <span>{suggestingDeadline ? 'Estimating...' : 'AI Suggest'}</span>
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  id="settings-target-deadline"
+                  type="text"
+                  value={targetDeadline}
+                  onChange={(e) => setTargetDeadline(e.target.value)}
+                  placeholder="Leave blank, type custom, or use AI Suggest"
+                  className="w-full px-3 py-2 pr-8 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 accent-ring"
+                />
+                {targetDeadline.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setTargetDeadline('')}
+                    aria-label="Clear target deadline"
+                    title="Clear deadline"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
+
+          {deadlineSuggestError && (
+            <div className="p-2.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300">
+              {deadlineSuggestError}
+            </div>
+          )}
+
+          {deadlineSuggestion && (
+            <div className="p-3.5 rounded-xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <Clock className="w-3.5 h-3.5 accent-text" />
+                    <span>AI Deadline Suggestions</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {deadlineSuggestion.rationale}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeadlineSuggestion(null)}
+                  aria-label="Dismiss deadline suggestions"
+                  className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {deadlineSuggestion.options.map((opt) => {
+                  const selected =
+                    targetDeadline.trim().toLowerCase() === opt.timeframe.trim().toLowerCase();
+                  const isRecommended =
+                    opt.pace.toLowerCase().includes('balanced') ||
+                    opt.timeframe.trim().toLowerCase() ===
+                      deadlineSuggestion.recommendedDeadline.trim().toLowerCase();
+                  return (
+                    <button
+                      key={`${opt.pace}-${opt.timeframe}`}
+                      type="button"
+                      onClick={() => setTargetDeadline(opt.timeframe)}
+                      className={`p-2.5 rounded-lg border text-left transition-colors space-y-1 ${
+                        selected
+                          ? 'accent-solid-border bg-white dark:bg-slate-900 shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 hover:border-slate-300 dark:hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          {opt.pace}
+                          {isRecommended ? ' · Best fit' : ''}
+                        </span>
+                        {selected && <Check className="w-3 h-3 accent-text shrink-0" />}
+                      </div>
+                      <div className="text-xs font-bold font-mono-num text-slate-900 dark:text-slate-100">
+                        {opt.timeframe}
+                      </div>
+                      <div className="text-[10px] font-mono-num text-slate-500">
+                        {opt.weeklyHours}
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                        {opt.summary}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Click any option to apply it, type your own custom deadline above, or leave it blank.
+              </p>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>

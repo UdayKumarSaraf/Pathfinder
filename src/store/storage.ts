@@ -1,8 +1,41 @@
-import { AppState, WorkspaceProfile } from '../types';
+import { AppState, CareerProfileHubState, WorkspaceProfile } from '../types';
 import { createSampleProfile } from '../data/sampleProfile';
 
 const STORAGE_KEY_PREFIX = 'pathfinder_studio_state_v2';
 export const CLEAN_STARTER_PROFILE_ID = 'personal-workspace-starter';
+
+export function createEmptyCareerProfileHub(ownerName?: string): CareerProfileHubState {
+  return {
+    details: {
+      fullName: ownerName?.trim() || '',
+      headline: '',
+      email: '',
+      phone: '',
+      location: '',
+      linkedinUrl: '',
+      githubUrl: '',
+      portfolioUrl: '',
+      currentRole: '',
+      desiredRole: '',
+      yearsExperience: '',
+      workMode: 'flexible',
+      targetLocations: '',
+      workAuthorization: '',
+      noticePeriod: '',
+      expectedCompensation: '',
+      summary: '',
+      skills: [],
+      certifications: [],
+      languages: [],
+      experiences: [],
+      education: [],
+    },
+    documents: [],
+    lastOptimization: null,
+    optimizationHistory: [],
+    tailoredResumes: [],
+  };
+}
 
 function getScopedStorageKey(scope?: string | null): string {
   const safeScope = scope ? scope.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) : 'guest';
@@ -24,7 +57,7 @@ export function createCleanStarterProfile(ownerName?: string): WorkspaceProfile 
     yearsExperience: '',
     skills: [],
     constraints: '',
-    targetDeadline: '4 weeks',
+    targetDeadline: '',
     createdAt: now,
     updatedAt: now,
     preferences: {
@@ -63,6 +96,7 @@ export function createCleanStarterProfile(ownerName?: string): WorkspaceProfile 
     interviewReports: [],
     customRoadmapMeta: null,
     assistantHistory: [],
+    careerProfileHub: createEmptyCareerProfileHub(ownerName),
     mindset: {
       affirmations: [],
       visualizationTitle: '',
@@ -84,6 +118,7 @@ function normalizeDefaultView(view: unknown): WorkspaceProfile['preferences']['d
   if (view === 'launchpad') return 'ats';
   const valid = new Set([
     'overview',
+    'profile',
     'brain-dump',
     'matrix',
     'mind-map',
@@ -262,9 +297,52 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
             sessionMinutes: raw.mindset?.sessionMinutes ?? 3,
           };
 
+  const cleanedTargetDeadline =
+    isUntouchedStarter && raw.targetDeadline === '4 weeks'
+      ? ''
+      : typeof raw.targetDeadline === 'string'
+        ? raw.targetDeadline
+        : '';
+
+  const emptyHub = createEmptyCareerProfileHub();
+  const normalizedCareerHub: CareerProfileHubState = raw.careerProfileHub
+    ? {
+        details: {
+          ...emptyHub.details,
+          ...(raw.careerProfileHub.details || {}),
+          skills: Array.isArray(raw.careerProfileHub.details?.skills)
+            ? raw.careerProfileHub.details.skills
+            : [],
+          certifications: Array.isArray(raw.careerProfileHub.details?.certifications)
+            ? raw.careerProfileHub.details.certifications
+            : [],
+          languages: Array.isArray(raw.careerProfileHub.details?.languages)
+            ? raw.careerProfileHub.details.languages
+            : [],
+          experiences: Array.isArray(raw.careerProfileHub.details?.experiences)
+            ? raw.careerProfileHub.details.experiences
+            : [],
+          education: Array.isArray(raw.careerProfileHub.details?.education)
+            ? raw.careerProfileHub.details.education
+            : [],
+        },
+        documents: Array.isArray(raw.careerProfileHub.documents)
+          ? raw.careerProfileHub.documents
+          : [],
+        lastOptimization: raw.careerProfileHub.lastOptimization ?? null,
+        optimizationHistory: Array.isArray(raw.careerProfileHub.optimizationHistory)
+          ? raw.careerProfileHub.optimizationHistory
+          : [],
+        tailoredResumes: Array.isArray(raw.careerProfileHub.tailoredResumes)
+          ? raw.careerProfileHub.tailoredResumes
+          : [],
+      }
+    : emptyHub;
+
   return {
     ...raw,
     refinedProblemStatement: cleanedStatement,
+    targetDeadline: cleanedTargetDeadline,
     currentRole: raw.currentRole || '',
     targetRole: raw.targetRole || '',
     yearsExperience: raw.yearsExperience || '',
@@ -293,6 +371,7 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
     completedLessonIds: Array.isArray(raw.completedLessonIds) ? raw.completedLessonIds : [],
     lessonNotes: raw.lessonNotes && typeof raw.lessonNotes === 'object' ? raw.lessonNotes : {},
     assistantHistory: Array.isArray(raw.assistantHistory) ? raw.assistantHistory : [],
+    careerProfileHub: normalizedCareerHub,
     mindset: cleanedMindset,
   };
 }

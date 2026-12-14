@@ -335,7 +335,7 @@ export function buildProfileFromGeneration(
     constraints: input.constraints.trim(),
     rawProblem: input.rawProblem,
     background: input.background,
-    targetDeadline: input.targetDeadline || '4 weeks',
+    targetDeadline: input.targetDeadline.trim(),
     refinedProblemStatement: generated.refinedProblemStatement || input.rawProblem,
     preferences: input.preferences,
     blindSpots: (generated.blindSpots || []).map((b) => ({
@@ -391,7 +391,9 @@ export function buildProfileFromGeneration(
         {
           id: uid('aff'),
           category: 'Consistent Action',
-          text: `Small, focused wins each day build undeniable momentum toward my ${input.targetDeadline || '4 weeks'} milestone.`,
+          text: input.targetDeadline.trim()
+            ? `Small, focused wins each day build undeniable momentum toward my ${input.targetDeadline.trim()} milestone.`
+            : 'Small, focused wins each day build undeniable momentum toward my next milestone.',
           favorite: false,
         },
         {
@@ -436,7 +438,7 @@ export function exportWorkspaceAsMarkdown(profile: WorkspaceProfile): void {
     '',
     `- **Current Role:** ${profile.currentRole} (${profile.yearsExperience})`,
     `- **Target Role / Goal:** ${profile.targetRole}`,
-    `- **Target Deadline:** ${profile.targetDeadline}`,
+    `- **Target Deadline:** ${profile.targetDeadline?.trim() || 'Not set'}`,
     `- **Constraints:** ${profile.constraints || profile.background}`,
     '',
     '## Refined Problem Statement',

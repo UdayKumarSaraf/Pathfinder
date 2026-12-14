@@ -12,7 +12,9 @@ import {
 } from 'lucide-react';
 import {
   CustomRoleRoadmapResponse,
+  DeadlineSuggestionResponse,
   generateCustomRoleRoadmapWithAI,
+  suggestDeadlineWithAI,
 } from '../services/aiClient';
 import { WorkspaceProfile } from '../types';
 import { ModalPortal } from './ModalPortal';
@@ -88,12 +90,16 @@ export function CustomRoadmapGeneratorModal({
     profile.customRoadmapMeta?.experienceLevel || 'Senior (5+ yrs)'
   );
   const [timeline, setTimeline] = useState(
-    profile.customRoadmapMeta?.timeline || profile.targetDeadline || '4 weeks'
+    profile.customRoadmapMeta?.timeline || profile.targetDeadline || ''
   );
   const [focusNote, setFocusNote] = useState('');
   const [applyMode, setApplyMode] = useState<RoadmapApplyMode>(defaultApplyMode);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [suggestingDeadline, setSuggestingDeadline] = useState(false);
+  const [deadlineSuggestion, setDeadlineSuggestion] =
+    useState<DeadlineSuggestionResponse | null>(null);
+  const [deadlineSuggestError, setDeadlineSuggestError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -112,6 +118,31 @@ export function CustomRoadmapGeneratorModal({
     const existing = parseCommaList(targetSkillsText);
     if (existing.some((s) => s.toLowerCase() === skill.toLowerCase())) return;
     setTargetSkillsText([...existing, skill].join(', '));
+  };
+
+  const handleSuggestTimeline = async () => {
+    setSuggestingDeadline(true);
+    setDeadlineSuggestError(null);
+    try {
+      const result = await suggestDeadlineWithAI({
+        domain: profile.domain,
+        currentRole: profile.currentRole,
+        targetRole: targetRole.trim(),
+        yearsExperience: experienceLevel,
+        skills: parseCommaList(currentSkillsText),
+        targetSkills: parseCommaList(targetSkillsText),
+        rawProblem: focusNote.trim() || profile.refinedProblemStatement || profile.rawProblem,
+        constraints: profile.constraints || profile.background,
+        experienceLevel: profile.preferences.experienceLevel,
+      });
+      setDeadlineSuggestion(result);
+    } catch (err: unknown) {
+      setDeadlineSuggestError(
+        err instanceof Error ? err.message : 'Unable to suggest a timeline right now.'
+      );
+    } finally {
+      setSuggestingDeadline(false);
+    }
   };
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -137,7 +168,7 @@ export function CustomRoadmapGeneratorModal({
         currentSkills,
         targetSkills,
         experienceLevel,
-        timeline: timeline.trim() || profile.targetDeadline || '4 weeks',
+        timeline: timeline.trim() || profile.targetDeadline?.trim() || 'Flexible pace',
         focusNote: focusNote.trim(),
         profile,
       });
@@ -259,19 +290,100 @@ export function CustomRoadmapGeneratorModal({
             </div>
 
             <div className="sm:col-span-3">
-              <label className="flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                <Clock className="w-3.5 h-3.5 text-slate-400" />
-                Timeline
-              </label>
-              <input
-                type="text"
-                value={timeline}
-                onChange={(e) => setTimeline(e.target.value)}
-                placeholder="e.g. 4 weeks"
-                className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring"
-              />
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <label className="flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <Clock className="w-3.5 h-3.5 text-slate-400" />
+                  Timeline
+                </label>
+                <button
+                  type="button"
+                  onClick={handleSuggestTimeline}
+                  disabled={suggestingDeadline}
+                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold accent-text hover:underline disabled:opacity-50"
+                >
+                  {suggestingDeadline ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                  <span>{suggestingDeadline ? '...' : 'AI Suggest'}</span>
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={timeline}
+                  onChange={(e) => setTimeline(e.target.value)}
+                  placeholder="Optional / custom"
+                  className="w-full px-3 py-2 pr-7 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring"
+                />
+                {timeline.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setTimeline('')}
+                    aria-label="Clear timeline"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
+
+          {deadlineSuggestError && (
+            <div className="p-2.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300">
+              {deadlineSuggestError}
+            </div>
+          )}
+
+          {deadlineSuggestion && (
+            <div className="p-3 rounded-xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <strong className="text-slate-900 dark:text-slate-100">AI Timeline Suggestion: </strong>
+                  {deadlineSuggestion.rationale}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDeadlineSuggestion(null)}
+                  aria-label="Dismiss timeline suggestions"
+                  className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {deadlineSuggestion.options.map((opt) => {
+                  const selected =
+                    timeline.trim().toLowerCase() === opt.timeframe.trim().toLowerCase();
+                  return (
+                    <button
+                      key={`${opt.pace}-${opt.timeframe}`}
+                      type="button"
+                      onClick={() => setTimeline(opt.timeframe)}
+                      className={`p-2 rounded-lg border text-left transition-colors ${
+                        selected
+                          ? 'accent-solid-border bg-white dark:bg-slate-900'
+                          : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-semibold uppercase text-slate-500">
+                        <span>{opt.pace}</span>
+                        {selected && <Check className="w-3 h-3 accent-text" />}
+                      </div>
+                      <div className="text-xs font-bold font-mono-num text-slate-900 dark:text-slate-100 mt-0.5">
+                        {opt.timeframe} <span className="font-normal text-[10px] text-slate-400">({opt.weeklyHours})</span>
+                      </div>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                        {opt.summary}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Current Skills vs Target Skills to Bridge */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-slate-200 dark:border-slate-800">

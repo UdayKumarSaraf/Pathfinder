@@ -1,7 +1,9 @@
 import {
   AtsKeywordMatrix,
+  CareerProfileDetails,
   CoachTone,
   DomainPreset,
+  InstitutionalKeywordItem,
   InterviewDifficulty,
   InterviewQA,
   InterviewReport,
@@ -10,6 +12,8 @@ import {
   PortfolioSpec,
   PrioritizationFramework,
   RepoKitResult,
+  ResumeTemplateStyle,
+  TailoredResumeStructured,
   WorkspaceProfile,
 } from '../types';
 import { GeneratedWorkspacePayload } from '../utils/workspaceHelpers';
@@ -60,6 +64,33 @@ export async function generateWorkspaceWithAI(params: {
   prioritizationFramework: PrioritizationFramework;
 }): Promise<GeneratedWorkspacePayload> {
   return postJson<GeneratedWorkspacePayload>('/api/ai/generate-workspace', params);
+}
+
+export interface DeadlineSuggestionOption {
+  pace: 'Accelerated' | 'Balanced' | 'Steady' | string;
+  timeframe: string;
+  weeklyHours: string;
+  summary: string;
+}
+
+export interface DeadlineSuggestionResponse {
+  recommendedDeadline: string;
+  rationale: string;
+  options: DeadlineSuggestionOption[];
+}
+
+export async function suggestDeadlineWithAI(params: {
+  domain: DomainPreset;
+  currentRole?: string;
+  targetRole?: string;
+  yearsExperience?: string;
+  skills?: string[];
+  targetSkills?: string[];
+  rawProblem?: string;
+  constraints?: string;
+  experienceLevel?: 'beginner' | 'pro';
+}): Promise<DeadlineSuggestionResponse> {
+  return postJson<DeadlineSuggestionResponse>('/api/ai/suggest-deadline', params);
 }
 
 export interface ReframeBrainDumpResponse {
@@ -475,4 +506,82 @@ export async function nextScenarioStepWithAI(params: {
     profileContext: buildProfileContext(params.profile),
   });
 }
+
+export interface ExtractDocumentResponse {
+  extractedText: string;
+  suggestedTitle: string;
+  parsedProfile?: Partial<CareerProfileDetails> & {
+    experiences?: {
+      role: string;
+      company: string;
+      location: string;
+      duration: string;
+      highlights: string;
+    }[];
+    education?: {
+      degree: string;
+      institution: string;
+      year: string;
+      details: string;
+    }[];
+  };
+}
+
+export async function extractDocumentTextWithAI(params: {
+  fileName: string;
+  mimeType: string;
+  base64Data: string;
+  extractProfileFields?: boolean;
+}): Promise<ExtractDocumentResponse> {
+  return postJson<ExtractDocumentResponse>('/api/ai/extract-document-text', params);
+}
+
+export interface OptimizeProfileResumeResponse {
+  overallMatchScore: number;
+  executiveVerdict: string;
+  roleAlignmentStrengths: string[];
+  criticalGaps: string[];
+  suggestedHeadline: string;
+  suggestedSummary: string;
+  suggestedSkillsToAdd: string[];
+  profileActionItems: { area: string; recommendation: string; priority: string }[];
+  resumeBulletRewrites: { original: string; improved: string; principle: string }[];
+  coverLetterFeedback: string[];
+  institutionalKeywords: InstitutionalKeywordItem[];
+}
+
+export async function optimizeProfileResumeWithAI(params: {
+  desiredRole: string;
+  resumeText?: string;
+  coverLetterText?: string;
+  profileDetails: CareerProfileDetails;
+  coachTone?: CoachTone;
+}): Promise<OptimizeProfileResumeResponse> {
+  return postJson<OptimizeProfileResumeResponse>('/api/ai/optimize-profile-resume', params);
+}
+
+export interface BuildTailoredResumeResponse {
+  title: string;
+  atsMatchBefore: number;
+  atsMatchAfter: number;
+  summaryOfChanges: string[];
+  appliedKeywords: { keyword: string; source: string; whereUsed: string }[];
+  missingJdKeywords: { keyword: string; source: string; guidance: string }[];
+  structured: TailoredResumeStructured;
+  markdownContent: string;
+}
+
+export async function buildTailoredResumeWithAI(params: {
+  targetRole: string;
+  companyName?: string;
+  jobDescription: string;
+  baseResumeText?: string;
+  profileDetails: CareerProfileDetails;
+  institutions: string[];
+  templateStyle: ResumeTemplateStyle;
+  customKeywords?: string[];
+}): Promise<BuildTailoredResumeResponse> {
+  return postJson<BuildTailoredResumeResponse>('/api/ai/build-tailored-resume', params);
+}
+
 

@@ -283,9 +283,9 @@ export function RoadmapView({ profile, onUpdateProfile }: RoadmapViewProps) {
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono-num">
-              Target deadline: {profile.targetDeadline} · {profile.roadmapPhases.length} phases ·{' '}
-              {completedMilestones}/{totalMilestones} milestones complete · {mustKnowDone}/
-              {mustKnowEssentials.length} Must-Know done
+              {profile.targetDeadline?.trim() ? `Target deadline: ${profile.targetDeadline} · ` : ''}
+              {profile.roadmapPhases.length} phases · {completedMilestones}/{totalMilestones}{' '}
+              milestones complete · {mustKnowDone}/{mustKnowEssentials.length} Must-Know done
             </p>
           </div>
 

@@ -313,7 +313,7 @@ function thoughtModePrompt(mode: string): string {
 async function startServer() {
   const app = express();
   app.set('trust proxy', true);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '8mb' }));
 
   // Allow Firebase OAuth / Google Workspace popups to communicate cleanly across mobile & desktop browsers
   app.use((_req, res, next) => {
@@ -727,7 +727,7 @@ Target Role / Outcome: ${targetRole || 'Not specified'}
 Key Skills: ${Array.isArray(skills) ? skills.join(', ') : skills || 'Not specified'}
 Constraints (notice period, gap, budget, visa): ${constraints || background || 'Not specified'}
 Additional Background: ${background || 'Not specified'}
-Target Deadline: ${targetDeadline || '4 weeks'}
+Target Deadline: ${targetDeadline?.trim() || 'Flexible pace (no fixed deadline)'}
 Primary Prioritization Framework: ${frameworkPrompt(prioritizationFramework)}
 Custom Roadmap Focus: Tailor the Mind Map branches, Roadmap milestones, and Must-Know markers strictly to the user's Target Role and Key Skills.
 Raw Problem Statement / Goal:
@@ -748,7 +748,7 @@ Requirements:
    - phaseIndex (integer 0 to 3 mapping to roadmapPhases)
    - category (short 1-2 word label)
 4. mindMap: Build a structured mind map tree around a concise rootLabel (3-5 words). Provide 4-5 main branches, each with label, brief notes, importance ('must-know' | 'recommended' | 'optional'), whyImportant (1 short sentence), and 3 concrete child nodes (label, notes, importance, whyImportant). Clearly separate critical 'must-know' foundations from 'recommended' and 'optional' topics.
-5. roadmapPhases: Create 3 or 4 chronological phases/weeks tailored to their target deadline ("${targetDeadline || '4 weeks'}"). Each phase has title, timeframe (e.g. "Week 1", "Days 1-7"), objective, and 3-5 concrete milestone checklist items with title, estimatedTime (e.g. "45m", "2h"), importance ('must-know' | 'recommended' | 'optional'), and whyImportant.
+5. roadmapPhases: Create 3 or 4 chronological phases/weeks tailored to their target deadline ("${targetDeadline?.trim() || 'Flexible pace'}"). Each phase has title, timeframe (e.g. "Week 1", "Days 1-7"), objective, and 3-5 concrete milestone checklist items with title, estimatedTime (e.g. "45m", "2h"), importance ('must-know' | 'recommended' | 'optional'), and whyImportant.
 6. tracker: Design an adaptive execution tracker table customized to their domain ("${domain || 'custom'}"):
    - title: Clear tracker title (e.g. "Job Portals & Application Pipeline" for job seekers, "Milestone & Stack Tracker" for project builders)
    - columns: 5 column definitions ({ key, label, type: 'text' | 'status' | 'metric' }). Include exactly ONE column with type 'status'. For career, include Portal (LinkedIn, Naukri, StepStone, Other), Role, Status, Next Step.
@@ -913,6 +913,550 @@ Requirements:
                 'mindMap',
                 'roadmapPhases',
                 'tracker',
+              ],
+            },
+          },
+        })
+      );
+
+      const text = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(text);
+      return res.json(parsed);
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 1b. AI-powered Target Deadline Suggestion based on requirement selections
+  app.post('/api/ai/suggest-deadline', async (req, res) => {
+    try {
+      const {
+        domain,
+        currentRole,
+        targetRole,
+        yearsExperience,
+        skills,
+        targetSkills,
+        rawProblem,
+        constraints,
+        experienceLevel,
+      } = req.body ?? {};
+
+      const ai = getAiClient();
+      const skillsList = Array.isArray(skills) ? skills.filter(Boolean).join(', ') : String(skills || '');
+      const targetSkillsList = Array.isArray(targetSkills)
+        ? targetSkills.filter(Boolean).join(', ')
+        : String(targetSkills || '');
+
+      const prompt = `You are a pragmatic execution and career planning strategist. Recommend realistic target deadlines tailored strictly to the user's selected requirements below.
+
+User Requirement Selections:
+- Domain: ${domain || 'career'}
+- Current Role: ${currentRole || 'Not specified'}
+- Target Role / Outcome: ${targetRole || 'Not specified'}
+- Years of Experience: ${yearsExperience || 'Not specified'}
+- Existing Skills: ${skillsList || 'Not specified'}
+- Skills to Master / Gaps: ${targetSkillsList || 'Not specified'}
+- Experience Mode: ${experienceLevel || 'beginner'}
+- Goal / Problem Statement: ${rawProblem || 'Not specified'}
+- Constraints (notice period, hours available, budget, gap, visa): ${constraints || 'Not specified'}
+
+Return JSON with:
+1. recommendedDeadline: A concise, crisp timeframe string (e.g. "6 weeks", "30 days", "8 weeks", "3 months") that matches the Balanced option.
+2. rationale: 1-2 concrete sentences explaining why this timeframe fits their domain, skill gap, experience level, and constraints.
+3. options: Exactly 3 realistic pace options in order:
+   - pace: "Accelerated" (aggressive focused sprint)
+   - pace: "Balanced" (recommended realistic pace — its timeframe must match recommendedDeadline)
+   - pace: "Steady" (sustainable part-time / low-burnout pace)
+   Each option needs:
+   - pace: "Accelerated" | "Balanced" | "Steady"
+   - timeframe: short label like "3 weeks", "6 weeks", "10 weeks"
+   - weeklyHours: estimated commitment like "15–20 hrs/wk"
+   - summary: 1 crisp sentence explaining what this pace prioritizes.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: FREE_LITE_MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'Give realistic, grounded timeline estimates calibrated to actual skill-gap depth and constraints. Never invent fake metrics or fluffy encouragement.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                recommendedDeadline: { type: Type.STRING },
+                rationale: { type: Type.STRING },
+                options: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      pace: { type: Type.STRING },
+                      timeframe: { type: Type.STRING },
+                      weeklyHours: { type: Type.STRING },
+                      summary: { type: Type.STRING },
+                    },
+                    required: ['pace', 'timeframe', 'weeklyHours', 'summary'],
+                  },
+                },
+              },
+              required: ['recommendedDeadline', 'rationale', 'options'],
+            },
+          },
+        })
+      );
+
+      const text = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(text);
+      return res.json(parsed);
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 1c. Extract clean text + optional structured profile fields from an uploaded Resume or Cover Letter (PDF, image, text)
+  app.post('/api/ai/extract-document-text', async (req, res) => {
+    try {
+      const { fileName, mimeType, base64Data, extractProfileFields } = req.body ?? {};
+      if (!base64Data || typeof base64Data !== 'string') {
+        return res.status(400).json({ error: 'Missing file content for extraction.' });
+      }
+      if (base64Data.length > 6_000_000) {
+        return res.status(413).json({ error: 'File is too large. Please upload a file under 4 MB.' });
+      }
+
+      const safeMime =
+        typeof mimeType === 'string' &&
+        (mimeType === 'application/pdf' ||
+          mimeType.startsWith('image/') ||
+          mimeType.startsWith('text/'))
+          ? mimeType
+          : 'application/pdf';
+
+      const ai = getAiClient();
+      const prompt = extractProfileFields
+        ? `Extract the complete, accurate plain text of this document (${fileName || 'resume'}) preserving sections and bullet points. Also extract any profile details explicitly present in the document (leave empty strings/arrays for fields not present — never invent details).`
+        : `Extract the complete, accurate plain text of this document (${fileName || 'document'}) preserving section headings, dates, and bullet points without omitting or inventing anything.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: FREE_LITE_MODEL_NAME,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType: safeMime, data: base64Data } },
+              ],
+            },
+          ],
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                extractedText: { type: Type.STRING },
+                suggestedTitle: { type: Type.STRING },
+                parsedProfile: {
+                  type: Type.OBJECT,
+                  properties: {
+                    fullName: { type: Type.STRING },
+                    headline: { type: Type.STRING },
+                    email: { type: Type.STRING },
+                    phone: { type: Type.STRING },
+                    location: { type: Type.STRING },
+                    linkedinUrl: { type: Type.STRING },
+                    githubUrl: { type: Type.STRING },
+                    portfolioUrl: { type: Type.STRING },
+                    currentRole: { type: Type.STRING },
+                    yearsExperience: { type: Type.STRING },
+                    summary: { type: Type.STRING },
+                    skills: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    certifications: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    experiences: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          role: { type: Type.STRING },
+                          company: { type: Type.STRING },
+                          location: { type: Type.STRING },
+                          duration: { type: Type.STRING },
+                          highlights: { type: Type.STRING },
+                        },
+                        required: ['role', 'company', 'location', 'duration', 'highlights'],
+                      },
+                    },
+                    education: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          degree: { type: Type.STRING },
+                          institution: { type: Type.STRING },
+                          year: { type: Type.STRING },
+                          details: { type: Type.STRING },
+                        },
+                        required: ['degree', 'institution', 'year', 'details'],
+                      },
+                    },
+                  },
+                  required: [
+                    'fullName',
+                    'headline',
+                    'email',
+                    'phone',
+                    'location',
+                    'linkedinUrl',
+                    'githubUrl',
+                    'portfolioUrl',
+                    'currentRole',
+                    'yearsExperience',
+                    'summary',
+                    'skills',
+                    'certifications',
+                    'experiences',
+                    'education',
+                  ],
+                },
+              },
+              required: ['extractedText', 'suggestedTitle'],
+            },
+          },
+        })
+      );
+
+      const text = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(text);
+      return res.json(parsed);
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 1d. Optimize User Profile, Resume & Cover Letter against Desired Role using Institutional Standards
+  app.post('/api/ai/optimize-profile-resume', async (req, res) => {
+    try {
+      const {
+        desiredRole,
+        resumeText,
+        coverLetterText,
+        profileDetails,
+        coachTone,
+      } = req.body ?? {};
+
+      const cleanDesiredRole = String(desiredRole || profileDetails?.desiredRole || '').trim();
+      const cleanResume = String(resumeText || '').trim();
+      const cleanCoverLetter = String(coverLetterText || '').trim();
+
+      if (!cleanDesiredRole) {
+        return res.status(400).json({ error: 'Please specify a Desired Role to optimize toward.' });
+      }
+      if (!cleanResume && !profileDetails?.summary && !(profileDetails?.experiences?.length > 0)) {
+        return res.status(400).json({
+          error: 'Please add a resume or fill in your profile details before running optimization.',
+        });
+      }
+
+      const ai = getAiClient();
+      const prompt = `Analyze this candidate's Profile, Resume, and Cover Letter against their Desired Role using recognized global institutional career & competency standards:
+- Harvard Office of Career Services (OCS) Resume & Action-Verb Guidelines
+- O*NET (U.S. Dept. of Labor) Occupational Competency Taxonomy
+- World Economic Forum (WEF) Future of Jobs Skills Taxonomy
+- IEEE / ACM / ISO Industry Competency Standards
+- SHRM / PMI Global HR & Delivery Competency Frameworks
+
+Desired Role: ${cleanDesiredRole}
+
+User Profile Snapshot:
+${JSON.stringify(profileDetails || {}, null, 2).slice(0, 6000)}
+
+Primary Resume Content:
+"""
+${cleanResume.slice(0, 12000) || '(No resume text provided — evaluate from profile snapshot)'}
+"""
+
+Cover Letter Content:
+"""
+${cleanCoverLetter.slice(0, 5000) || '(No cover letter provided)'}
+"""
+
+Deliver strictly grounded, truthful optimization guidance (NEVER invent fake employers, degrees, or fabricated metrics — use "[X%]" placeholders when suggesting metric additions):
+1. overallMatchScore: integer 0–100 assessing current readiness & positioning for "${cleanDesiredRole}".
+2. executiveVerdict: 2-3 sharp sentences explaining how hiring managers & ATS systems currently perceive this profile.
+3. roleAlignmentStrengths: 4 concrete strengths already evidenced in their background.
+4. criticalGaps: 4-5 specific gaps (missing keywords, unquantified bullets, positioning mismatches, or structural issues).
+5. suggestedHeadline: 1 high-impact LinkedIn/Profile headline tailored to "${cleanDesiredRole}".
+6. suggestedSummary: crisp 3-sentence professional summary grounded strictly in their real background.
+7. suggestedSkillsToAdd: 6-10 role-relevant skills to verify and highlight (prioritizing skills adjacent to their real background).
+8. profileActionItems: 4-5 prioritized actions ({ area, recommendation, priority: 'high' | 'medium' | 'low' }).
+9. resumeBulletRewrites: 3-4 concrete before-and-after bullet improvements ({ original, improved, principle }) following Harvard OCS Action-Verb + Context + Quantified Impact standards.
+10. coverLetterFeedback: 3-4 targeted cover letter suggestions (or a sharp 3-point blueprint if no cover letter was attached).
+11. institutionalKeywords: 10-14 high-signal keywords for "${cleanDesiredRole}" citing exact authoritative sources (e.g., "Harvard OCS Action-Verb Guide", "O*NET Occupational Taxonomy", "World Economic Forum Skills Taxonomy", "IEEE/ACM Computing Standards", "SHRM Competency Model"). Mark alreadyPresent accurately by checking the resume/profile text.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: FREE_LITE_MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction: `${coachTonePrompt(coachTone || 'strategist')} Ground every recommendation in the user's real background and legitimate institutional career frameworks. Never fabricate credentials.`,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                overallMatchScore: { type: Type.INTEGER },
+                executiveVerdict: { type: Type.STRING },
+                roleAlignmentStrengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+                criticalGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                suggestedHeadline: { type: Type.STRING },
+                suggestedSummary: { type: Type.STRING },
+                suggestedSkillsToAdd: { type: Type.ARRAY, items: { type: Type.STRING } },
+                profileActionItems: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      area: { type: Type.STRING },
+                      recommendation: { type: Type.STRING },
+                      priority: { type: Type.STRING },
+                    },
+                    required: ['area', 'recommendation', 'priority'],
+                  },
+                },
+                resumeBulletRewrites: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      original: { type: Type.STRING },
+                      improved: { type: Type.STRING },
+                      principle: { type: Type.STRING },
+                    },
+                    required: ['original', 'improved', 'principle'],
+                  },
+                },
+                coverLetterFeedback: { type: Type.ARRAY, items: { type: Type.STRING } },
+                institutionalKeywords: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      keyword: { type: Type.STRING },
+                      category: { type: Type.STRING },
+                      source: { type: Type.STRING },
+                      whyItMatters: { type: Type.STRING },
+                      alreadyPresent: { type: Type.BOOLEAN },
+                    },
+                    required: ['keyword', 'category', 'source', 'whyItMatters', 'alreadyPresent'],
+                  },
+                },
+              },
+              required: [
+                'overallMatchScore',
+                'executiveVerdict',
+                'roleAlignmentStrengths',
+                'criticalGaps',
+                'suggestedHeadline',
+                'suggestedSummary',
+                'suggestedSkillsToAdd',
+                'profileActionItems',
+                'resumeBulletRewrites',
+                'coverLetterFeedback',
+                'institutionalKeywords',
+              ],
+            },
+          },
+        })
+      );
+
+      const text = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(text);
+      return res.json(parsed);
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 1e. AI Resume Builder tailored to Job Description + Legitimate Institutional Keyword Frameworks
+  app.post('/api/ai/build-tailored-resume', async (req, res) => {
+    try {
+      const {
+        targetRole,
+        companyName,
+        jobDescription,
+        baseResumeText,
+        profileDetails,
+        institutions,
+        templateStyle,
+        customKeywords,
+      } = req.body ?? {};
+
+      const cleanJd = String(jobDescription || '').trim();
+      const cleanRole = String(targetRole || profileDetails?.desiredRole || '').trim();
+      const cleanBaseResume = String(baseResumeText || '').trim();
+
+      if (!cleanJd && !cleanRole) {
+        return res.status(400).json({
+          error: 'Please provide a Job Description or Desired Role to tailor your resume.',
+        });
+      }
+      if (
+        !cleanBaseResume &&
+        !profileDetails?.fullName &&
+        !(profileDetails?.experiences?.length > 0) &&
+        !(profileDetails?.skills?.length > 0)
+      ) {
+        return res.status(400).json({
+          error: 'Please fill in your Career Profile or select/paste a base resume first.',
+        });
+      }
+
+      const selectedInstitutions: string[] =
+        Array.isArray(institutions) && institutions.length > 0
+          ? institutions
+          : [
+              'Harvard Office of Career Services (OCS)',
+              'O*NET Occupational Taxonomy',
+              'World Economic Forum (WEF) Skills Taxonomy',
+            ];
+
+      const ai = getAiClient();
+      const prompt = `You are an elite Executive Career Architect and ATS Resume Engineer. Build a complete, ATS-optimized, strictly truthful resume tailored to the target Job Description and desired role, incorporating terminology and structural best practices from the selected authoritative institutions.
+
+Selected Legitimate Institutional Standards & Keyword Taxonomies:
+${selectedInstitutions.map((inst) => `- ${inst}`).join('\n')}
+
+Target Role: ${cleanRole || 'Inferred from Job Description'}
+Target Company: ${companyName || 'Not specified'}
+Resume Style Template: ${templateStyle || 'harvard-classic'}
+Extra User Keywords to Include (if truthful): ${Array.isArray(customKeywords) ? customKeywords.join(', ') : customKeywords || 'None'}
+
+Target Job Description:
+"""
+${cleanJd.slice(0, 10000) || '(Tailor to target role and selected institutional competency frameworks)'}
+"""
+
+Candidate Structured Profile:
+${JSON.stringify(profileDetails || {}, null, 2).slice(0, 6000)}
+
+Candidate Base Resume:
+"""
+${cleanBaseResume.slice(0, 12000) || '(Use structured profile details above)'}
+"""
+
+CRITICAL TRUTHFULNESS & QUALITY RULES:
+1. NEVER fabricate employers, job titles, degrees, dates, certifications, or fake metrics. Only use facts from the Candidate Profile and Base Resume.
+2. Follow Harvard Office of Career Services (OCS) standards: lead every bullet with a strong action verb, show scope/tools, and quantify impact (if an impact metric is missing from source text, insert a bracketed cue like "[Add metric: e.g., X% reduction]" rather than inventing a fake number).
+3. Weave exact high-value keywords from the Job Description AND the selected authoritative institutional standards naturally into the Summary, Core Skills, and Experience bullets where honestly supported by the candidate's background.
+4. For important JD or institutional keywords that are NOT evidenced in the candidate's real background, DO NOT falsely claim them—list them in missingJdKeywords with honest guidance on how to bridge or verify them.
+5. Produce both structured JSON sections AND a clean, ATS-safe Markdown resume (single-column, clean headings, zero tables/icons/graphics).`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: FREE_LITE_MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'Build crisp, single-column ATS-gold resumes adhering to Harvard OCS and global institutional competency standards. Preserve 100% factual integrity.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                atsMatchBefore: { type: Type.INTEGER },
+                atsMatchAfter: { type: Type.INTEGER },
+                summaryOfChanges: { type: Type.ARRAY, items: { type: Type.STRING } },
+                appliedKeywords: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      keyword: { type: Type.STRING },
+                      source: { type: Type.STRING },
+                      whereUsed: { type: Type.STRING },
+                    },
+                    required: ['keyword', 'source', 'whereUsed'],
+                  },
+                },
+                missingJdKeywords: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      keyword: { type: Type.STRING },
+                      source: { type: Type.STRING },
+                      guidance: { type: Type.STRING },
+                    },
+                    required: ['keyword', 'source', 'guidance'],
+                  },
+                },
+                structured: {
+                  type: Type.OBJECT,
+                  properties: {
+                    fullName: { type: Type.STRING },
+                    headline: { type: Type.STRING },
+                    contactLine: { type: Type.STRING },
+                    summary: { type: Type.STRING },
+                    coreSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    experience: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          role: { type: Type.STRING },
+                          company: { type: Type.STRING },
+                          location: { type: Type.STRING },
+                          duration: { type: Type.STRING },
+                          bullets: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        },
+                        required: ['role', 'company', 'location', 'duration', 'bullets'],
+                      },
+                    },
+                    education: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          degree: { type: Type.STRING },
+                          institution: { type: Type.STRING },
+                          year: { type: Type.STRING },
+                          details: { type: Type.STRING },
+                        },
+                        required: ['degree', 'institution', 'year', 'details'],
+                      },
+                    },
+                    projectsAndCertifications: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
+                    },
+                  },
+                  required: [
+                    'fullName',
+                    'headline',
+                    'contactLine',
+                    'summary',
+                    'coreSkills',
+                    'experience',
+                    'education',
+                    'projectsAndCertifications',
+                  ],
+                },
+                markdownContent: { type: Type.STRING },
+              },
+              required: [
+                'title',
+                'atsMatchBefore',
+                'atsMatchAfter',
+                'summaryOfChanges',
+                'appliedKeywords',
+                'missingJdKeywords',
+                'structured',
+                'markdownContent',
               ],
             },
           },

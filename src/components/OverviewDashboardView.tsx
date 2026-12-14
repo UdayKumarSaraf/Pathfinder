@@ -24,6 +24,7 @@ import {
   Clock,
   Sparkles,
   BookOpen,
+  UserCircle2,
 } from 'lucide-react';
 import {
   COACH_TONE_META,
@@ -383,7 +384,7 @@ export function OverviewDashboardView({
       `- **Generated**: ${new Date().toLocaleString()}`,
       `- **Domain**: ${DOMAIN_META[profile.domain].label}`,
       `- **Target Role**: ${profile.targetRole || 'Not specified'}`,
-      `- **Target Deadline**: ${profile.targetDeadline}`,
+      `- **Target Deadline**: ${profile.targetDeadline?.trim() || 'Not set'}`,
       `- **Overall Readiness Score**: ${metrics.overallScore}%`,
       '',
       '## Pillar Scorecard',
@@ -502,8 +503,21 @@ export function OverviewDashboardView({
     },
     {
       title: '3. Career, Live Interviews & Mindset',
-      subtitle: 'Optimize applications, practice real-time scenario rounds, and stay calm under pressure.',
+      subtitle: 'Optimize your career profile & resumes, practice real-time scenario rounds, and stay calm under pressure.',
       items: [
+        {
+          view: 'profile',
+          title: 'Career Profile & AI Resume Studio',
+          description: 'Manage full profile details, multiple resumes & cover letters, role optimization, and JD-tailored AI Resume Builder with Harvard & global standards.',
+          metric: `${profile.careerProfileHub?.documents?.length || 0} docs · ${profile.careerProfileHub?.tailoredResumes?.length || 0} tailored`,
+          progressPct: Math.min(
+            100,
+            ((profile.careerProfileHub?.documents?.length || 0) > 0 ? 50 : 0) +
+              (profile.careerProfileHub?.details?.headline ? 25 : 0) +
+              ((profile.careerProfileHub?.tailoredResumes?.length || 0) > 0 ? 25 : 0)
+          ),
+          icon: <UserCircle2 className="w-4 h-4" />,
+        },
         {
           view: 'ats',
           title: 'ATS Scanner & Outreach',
@@ -600,8 +614,12 @@ export function OverviewDashboardView({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{DOMAIN_META[profile.domain].label}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono-num">Deadline: {profile.targetDeadline}</span>
+                {profile.targetDeadline?.trim() && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-num">Deadline: {profile.targetDeadline}</span>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
                 <span>{COACH_TONE_META[profile.preferences.coachTone].shortLabel} Coach</span>
               </div>
@@ -682,7 +700,7 @@ export function OverviewDashboardView({
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              All Workspace Pages (11)
+              All Workspace Pages (12)
             </button>
           </div>
           <span className="hidden sm:inline text-[11px] font-mono-num text-slate-400">
@@ -1215,7 +1233,8 @@ export function OverviewDashboardView({
                           )}
                         </div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                          {p.targetRole || DOMAIN_META[p.domain].label} · {p.targetDeadline}
+                          {p.targetRole || DOMAIN_META[p.domain].label}
+                          {p.targetDeadline?.trim() ? ` · ${p.targetDeadline}` : ''}
                         </div>
                       </div>
                       <span className="font-mono-num text-sm font-bold text-slate-900 dark:text-slate-100 shrink-0">
@@ -1318,7 +1337,7 @@ export function OverviewDashboardView({
                         <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
                           <div>{DOMAIN_META[p.domain].shortLabel}</div>
                           <div className="text-[11px] font-mono-num text-slate-400">
-                            {p.targetDeadline}
+                            {p.targetDeadline?.trim() || 'No deadline set'}
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right font-mono-num font-bold text-slate-900 dark:text-slate-100">
