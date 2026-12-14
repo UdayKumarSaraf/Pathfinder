@@ -15,6 +15,7 @@ export type WorkspaceView =
   | 'projects'
   | 'portfolio'
   | 'ats'
+  | 'google-workspace'
   | 'interview'
   | 'mindset'
   | 'admin';
@@ -378,6 +379,41 @@ export interface MindsetStudioState {
   sessionMinutes: 1 | 3 | 5;
 }
 
+// Google Workspace (Gmail & Google Sheets) metadata (never stores OAuth tokens)
+export interface GmailOutreachRecord {
+  id: string;
+  type: 'sent' | 'draft';
+  to: string;
+  subject: string;
+  snippet: string;
+  gmailId?: string;
+  timestamp: string;
+}
+
+export interface LinkedSheetRecord {
+  spreadsheetId: string;
+  title: string;
+  url: string;
+  sheetName: string;
+  lastSyncedAt: string;
+  lastRowCount: number;
+}
+
+export interface SheetSyncHistoryItem {
+  id: string;
+  action: 'export' | 'import' | 'create' | 'append';
+  spreadsheetTitle: string;
+  sheetName: string;
+  rowCount: number;
+  timestamp: string;
+}
+
+export interface GoogleWorkspaceMeta {
+  linkedSheet?: LinkedSheetRecord | null;
+  recentOutreachLogs: GmailOutreachRecord[];
+  syncHistory: SheetSyncHistoryItem[];
+}
+
 export interface WorkspaceProfile {
   id: string;
   name: string;
@@ -410,6 +446,7 @@ export interface WorkspaceProfile {
   lessonNotes?: Record<string, string>;
   interviewReports: InterviewReport[];
   mindset?: MindsetStudioState;
+  googleWorkspace?: GoogleWorkspaceMeta;
   createdAt: string;
   updatedAt: string;
 }
@@ -600,6 +637,13 @@ export const VIEW_META: Record<
     path: '/ats',
     beginnerHint:
       'Match your resume against regional ATS keywords and generate tailored cover letters and recruiter outreach messages.',
+  },
+  'google-workspace': {
+    label: 'Gmail & Google Sheets',
+    shortLabel: 'Gmail & Sheets',
+    path: '/google-workspace',
+    beginnerHint:
+      'Sign in with Google to send or draft recruiter outreach directly in Gmail, track replies, and sync your PathFinder tables and tasks with Google Sheets.',
   },
   interview: {
     label: 'Real-Time Interviews & STAR Coach',

@@ -3,6 +3,8 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   auth,
   googleProvider,
+  workspaceGoogleProvider,
+  GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -11,6 +13,9 @@ import {
   sendPasswordResetEmail,
   signOut,
   FIREBASE_PROJECT_ID,
+  getCachedGoogleAccessToken,
+  setCachedGoogleAccessToken,
+  clearCachedGoogleAccessToken,
 } from '../firebase';
 
 export interface LocalGuestSession {
@@ -28,7 +33,12 @@ interface AuthContextValue {
   displayName: string;
   userEmail: string;
   authBadgeLabel: string;
+  googleAccessToken: string | null;
+  hasGoogleWorkspaceAccess: boolean;
   signInWithGoogle: () => Promise<void>;
+  connectGoogleWorkspace: (forceConsent?: boolean) => Promise<string>;
+  disconnectGoogleWorkspace: () => void;
+  clearGoogleAccessToken: () => void;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
   signInAsGuest: (guestName?: string) => Promise<void>;
@@ -52,6 +62,9 @@ function formatAuthError(err: unknown): Error {
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return new Error('Sign-in popup was closed before completing. Please try again.');
   }
+  if (code === 'auth/popup-blocked') {
+    return new Error('Popup was blocked by your browser. Please allow popups for this site and try again.');
+  }
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
     return new Error('Invalid email or password. Please check your credentials and try again.');
   }
@@ -72,6 +85,9 @@ function formatAuthError(err: unknown): Error {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [googleAccessToken, setGoogleAccessTokenState] = useState<string | null>(() =>
+    getCachedGoogleAccessToken()
+  );
   const [localGuest, setLocalGuest] = useState<LocalGuestSession | null>(() => {
     try {
       const raw = localStorage.getItem(LOCAL_GUEST_KEY);
@@ -81,6 +97,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   });
   const [authReady, setAuthReady] = useState(false);
+
+  const clearGoogleAccessToken = useCallback(() => {
+    clearCachedGoogleAccessToken();
+    setGoogleAccessTokenState(null);
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
@@ -92,6 +113,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch {
           // ignore
         }
+      } else {
+        // Always clear in-memory Google OAuth access token when user signs out
+        clearCachedGoogleAccessToken();
+        setGoogleAccessTokenState(null);
       }
       setAuthReady(true);
     });
@@ -101,10 +126,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInWithGoogle = useCallback(async () => {
     try {
       await signInWithPopup(auth, googleProvider);
+      // Do not store basic login accessToken as a Workspace token — Workspace APIs require explicit Gmail/Sheets scopes via connectGoogleWorkspace().
     } catch (err) {
       throw formatAuthError(err);
     }
   }, []);
+
+  const connectGoogleWorkspace = useCallback(async (forceConsent = false): Promise<string> => {
+    try {
+      workspaceGoogleProvider.setCustomParameters({
+        prompt: forceConsent ? 'consent select_account' : 'select_account',
+      });
+      const result = await signInWithPopup(auth, workspaceGoogleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const token = credential?.accessToken || null;
+      if (!token) {
+        throw new Error(
+          'Google sign-in completed, but no Workspace access token was returned. Please grant Gmail and Google Sheets permissions and try again.'
+        );
+      }
+      setCachedGoogleAccessToken(token);
+      setGoogleAccessTokenState(token);
+      return token;
+    } catch (err) {
+      throw formatAuthError(err);
+    }
+  }, []);
+
+  const disconnectGoogleWorkspace = useCallback(() => {
+    clearGoogleAccessToken();
+  }, [clearGoogleAccessToken]);
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     try {
@@ -133,7 +184,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
-      // If Anonymous auth is not toggled on in Firebase Console yet, seamlessly allow browser-local guest mode
       if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
         const guest: LocalGuestSession = {
           uid: `local_guest_${Date.now()}`,
@@ -162,6 +212,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    clearGoogleAccessToken();
     setLocalGuest(null);
     try {
       localStorage.removeItem(LOCAL_GUEST_KEY);
@@ -171,7 +222,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (auth.currentUser) {
       await signOut(auth);
     }
-  }, []);
+  }, [clearGoogleAccessToken]);
 
   const isAuthenticated = Boolean(user || localGuest);
   const displayName =
@@ -199,7 +250,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         displayName,
         userEmail,
         authBadgeLabel,
+        googleAccessToken,
+        hasGoogleWorkspaceAccess: Boolean(googleAccessToken),
         signInWithGoogle,
+        connectGoogleWorkspace,
+        disconnectGoogleWorkspace,
+        clearGoogleAccessToken,
         signInWithEmail,
         signUpWithEmail,
         signInAsGuest,

@@ -10,6 +10,7 @@ import {
   X,
   Table2,
   KanbanSquare,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   FRAMEWORK_META,
@@ -19,10 +20,19 @@ import {
   WorkspaceProfile,
 } from '../types';
 import { uid } from '../utils/workspaceHelpers';
+import { useAuth } from '../context/AuthContext';
+import {
+  WorkspaceApiError,
+  buildSheetMatrixFromWorkspace,
+  writeSheetValues,
+} from '../services/googleWorkspace';
+import { WorkspaceConfirmModal, WorkspaceConfirmSpec } from './WorkspaceConfirmModal';
 
 interface DailyFocusTrackerViewProps {
   profile: WorkspaceProfile;
   onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
+  onOpenGoogleSheets?: () => void;
+  onShowToast?: (text: string, type?: 'success' | 'error') => void;
 }
 
 const DEFAULT_STATUS_OPTIONS = [
@@ -56,15 +66,101 @@ function getStatusTextClass(val: string): string {
 export function DailyFocusTrackerView({
   profile,
   onUpdateProfile,
+  onOpenGoogleSheets,
+  onShowToast,
 }: DailyFocusTrackerViewProps) {
+  const { googleAccessToken, hasGoogleWorkspaceAccess, clearGoogleAccessToken } = useAuth();
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
   const [tableSearch, setTableSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [trackerMode, setTrackerMode] = useState<'table' | 'kanban'>('table');
   const [showColumnModal, setShowColumnModal] = useState(false);
+  const [sheetConfirmSpec, setSheetConfirmSpec] = useState<WorkspaceConfirmSpec | null>(null);
+  const [sheetSyncBusy, setSheetSyncBusy] = useState(false);
 
   const [newColLabel, setNewColLabel] = useState('');
   const [newColType, setNewColType] = useState<'text' | 'status' | 'metric'>('text');
+
+  const linkedSheet = profile.googleWorkspace?.linkedSheet || null;
+
+  const handleQuickSheetsClick = () => {
+    if (!hasGoogleWorkspaceAccess || !linkedSheet) {
+      onOpenGoogleSheets?.();
+      return;
+    }
+    const matrix = buildSheetMatrixFromWorkspace(profile, 'tracker');
+    setSheetConfirmSpec({
+      title: 'Sync Tracker to Linked Google Sheet?',
+      description:
+        'Clears and updates your linked Google Sheet tab with the current Daily Focus Tracker columns and rows.',
+      impactLabel: 'Overwrites Linked Sheet Tab',
+      tone: 'warning',
+      details: [
+        { label: 'Spreadsheet', value: linkedSheet.title },
+        { label: 'Target Tab', value: linkedSheet.sheetName },
+        { label: 'Rows & Columns', value: `${profile.tracker.rows.length} rows × ${profile.tracker.columns.length} columns` },
+      ],
+      previewLabel: 'Header Columns',
+      previewText: (matrix[0] || []).join('  |  '),
+      confirmLabel: 'Confirm & Sync Sheet',
+    });
+  };
+
+  const executeLinkedSheetSync = async () => {
+    if (!googleAccessToken || !linkedSheet) return;
+    setSheetSyncBusy(true);
+    try {
+      const matrix = buildSheetMatrixFromWorkspace(profile, 'tracker');
+      await writeSheetValues(
+        googleAccessToken,
+        linkedSheet.spreadsheetId,
+        linkedSheet.sheetName,
+        matrix
+      );
+      const now = new Date().toISOString();
+      onUpdateProfile((prev) => {
+        const gw = prev.googleWorkspace || { linkedSheet: null, recentOutreachLogs: [], syncHistory: [] };
+        return {
+          ...prev,
+          googleWorkspace: {
+            ...gw,
+            linkedSheet: {
+              ...linkedSheet,
+              lastSyncedAt: now,
+              lastRowCount: profile.tracker.rows.length,
+            },
+            syncHistory: [
+              {
+                id: uid('sync'),
+                action: 'export' as const,
+                spreadsheetTitle: linkedSheet.title,
+                sheetName: linkedSheet.sheetName,
+                rowCount: profile.tracker.rows.length,
+                timestamp: now,
+              },
+              ...gw.syncHistory,
+            ].slice(0, 15),
+          },
+          updatedAt: now,
+        };
+      });
+      setSheetConfirmSpec(null);
+      onShowToast?.(`Synced ${profile.tracker.rows.length} rows to "${linkedSheet.title}"`);
+    } catch (err) {
+      if (err instanceof WorkspaceApiError && err.isAuthError) {
+        clearGoogleAccessToken();
+        onShowToast?.('Google session expired — reconnect in Gmail & Sheets.', 'error');
+      } else {
+        onShowToast?.(
+          err instanceof Error ? err.message : 'Failed to sync with Google Sheets.',
+          'error'
+        );
+      }
+      setSheetConfirmSpec(null);
+    } finally {
+      setSheetSyncBusy(false);
+    }
+  };
 
   // Highlight Today's Top 3 Priorities to prevent overwhelm
   const top3Priorities = useMemo(() => {
@@ -458,6 +554,14 @@ export function DailyFocusTrackerView({
             </button>
             <button
               type="button"
+              onClick={handleQuickSheetsClick}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60 whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              {hasGoogleWorkspaceAccess && linkedSheet ? 'Sync Sheet' : 'Google Sheets'}
+            </button>
+            <button
+              type="button"
               onClick={() => addRow()}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white accent-bg rounded-lg whitespace-nowrap shrink-0"
             >
@@ -826,6 +930,15 @@ export function DailyFocusTrackerView({
           </div>
         </div>
       )}
+
+      <WorkspaceConfirmModal
+        spec={sheetConfirmSpec}
+        busy={sheetSyncBusy}
+        onCancel={() => {
+          if (!sheetSyncBusy) setSheetConfirmSpec(null);
+        }}
+        onConfirm={executeLinkedSheetSync}
+      />
     </div>
   );
 }

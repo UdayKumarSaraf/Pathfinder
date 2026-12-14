@@ -9,6 +9,9 @@ import {
   Send,
   CheckCircle2,
   AlertTriangle,
+  Mail,
+  X,
+  FileEdit,
 } from 'lucide-react';
 import { AtsKeywordItem, OutreachAudience, WorkspaceProfile } from '../types';
 import {
@@ -18,11 +21,20 @@ import {
   generateAtsKeywordsWithAI,
   generateOutreachKitWithAI,
 } from '../services/aiClient';
-import { downloadTextFile } from '../utils/workspaceHelpers';
+import { downloadTextFile, uid } from '../utils/workspaceHelpers';
+import { useAuth } from '../context/AuthContext';
+import {
+  WorkspaceApiError,
+  createGmailDraft,
+  sendGmailMessage,
+} from '../services/googleWorkspace';
+import { GoogleSignInButton } from './GoogleSignInButton';
+import { WorkspaceConfirmModal, WorkspaceConfirmSpec } from './WorkspaceConfirmModal';
 
 interface AtsOutreachViewProps {
   profile: WorkspaceProfile;
   onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
+  onShowToast?: (text: string, type?: 'success' | 'error') => void;
 }
 
 const ROLE_PRESETS = [
@@ -63,10 +75,152 @@ function keywordMatchesResume(term: string, normalizedResume: string): boolean {
   return false;
 }
 
-export function AtsOutreachView({ profile, onUpdateProfile }: AtsOutreachViewProps) {
+export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOutreachViewProps) {
+  const {
+    googleAccessToken,
+    hasGoogleWorkspaceAccess,
+    connectGoogleWorkspace,
+    clearGoogleAccessToken,
+  } = useAuth();
   const isPro = profile.preferences.experienceLevel === 'pro';
   const [subTab, setSubTab] = useState<'ats' | 'outreach'>('ats');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Quick Gmail Send / Draft Modal state
+  const [gmailModalOpen, setGmailModalOpen] = useState(false);
+  const [gmailTo, setGmailTo] = useState('');
+  const [gmailSubject, setGmailSubject] = useState('');
+  const [gmailBody, setGmailBody] = useState('');
+  const [gmailConnecting, setGmailConnecting] = useState(false);
+  const [gmailError, setGmailError] = useState<string | null>(null);
+  const [pendingGmailAction, setPendingGmailAction] = useState<{
+    mode: 'send' | 'draft';
+    spec: WorkspaceConfirmSpec;
+  } | null>(null);
+  const [gmailBusy, setGmailBusy] = useState(false);
+
+  const openGmailComposer = (subject: string, body: string) => {
+    setGmailSubject(subject);
+    setGmailBody(body);
+    setGmailError(null);
+    setGmailModalOpen(true);
+  };
+
+  const handleConnectGoogleForGmail = async () => {
+    setGmailConnecting(true);
+    setGmailError(null);
+    try {
+      await connectGoogleWorkspace();
+      onShowToast?.('Connected to Gmail');
+    } catch (err) {
+      setGmailError(err instanceof Error ? err.message : 'Failed to connect Google account.');
+    } finally {
+      setGmailConnecting(false);
+    }
+  };
+
+  const requestGmailSendOrDraft = (mode: 'send' | 'draft') => {
+    const to = gmailTo.trim();
+    const subject = gmailSubject.trim();
+    const body = gmailBody.trim();
+    if (!to || !subject || !body) {
+      setGmailError('Please fill in Recipient Email, Subject, and Message Body.');
+      return;
+    }
+    setGmailError(null);
+    setPendingGmailAction({
+      mode,
+      spec: {
+        title: mode === 'send' ? 'Send Outreach Email via Gmail?' : 'Save Outreach Draft in Gmail?',
+        description:
+          mode === 'send'
+            ? 'This will immediately send this outreach email from your connected Gmail account.'
+            : 'Saves this message in your Gmail Drafts folder so you can review and send anytime.',
+        impactLabel: mode === 'send' ? 'Live Gmail Send' : 'Gmail Draft Creation',
+        tone: mode === 'send' ? 'warning' : 'primary',
+        details: [
+          { label: 'To', value: to },
+          { label: 'Subject', value: subject },
+        ],
+        previewLabel: 'Email Body Preview',
+        previewText: body,
+        confirmLabel: mode === 'send' ? 'Confirm & Send Email' : 'Confirm & Save Draft',
+      },
+    });
+  };
+
+  const executeConfirmedGmailAction = async () => {
+    if (!pendingGmailAction || !googleAccessToken) return;
+    setGmailBusy(true);
+    try {
+      const to = gmailTo.trim();
+      const subject = gmailSubject.trim();
+      const body = gmailBody.trim();
+      if (pendingGmailAction.mode === 'send') {
+        const res = await sendGmailMessage(googleAccessToken, { to, subject, body });
+        onUpdateProfile((prev) => {
+          const gw = prev.googleWorkspace || { linkedSheet: null, recentOutreachLogs: [], syncHistory: [] };
+          return {
+            ...prev,
+            googleWorkspace: {
+              ...gw,
+              recentOutreachLogs: [
+                {
+                  id: uid('gmail'),
+                  type: 'sent' as const,
+                  to,
+                  subject,
+                  snippet: body.slice(0, 140),
+                  gmailId: res.id,
+                  timestamp: new Date().toISOString(),
+                },
+                ...gw.recentOutreachLogs,
+              ].slice(0, 30),
+            },
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        onShowToast?.(`Outreach email sent to ${to}`);
+      } else {
+        const res = await createGmailDraft(googleAccessToken, { to, subject, body });
+        onUpdateProfile((prev) => {
+          const gw = prev.googleWorkspace || { linkedSheet: null, recentOutreachLogs: [], syncHistory: [] };
+          return {
+            ...prev,
+            googleWorkspace: {
+              ...gw,
+              recentOutreachLogs: [
+                {
+                  id: uid('draft'),
+                  type: 'draft' as const,
+                  to,
+                  subject,
+                  snippet: body.slice(0, 140),
+                  gmailId: res.id,
+                  timestamp: new Date().toISOString(),
+                },
+                ...gw.recentOutreachLogs,
+              ].slice(0, 30),
+            },
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        onShowToast?.(`Saved Gmail draft for ${to}`);
+      }
+      setPendingGmailAction(null);
+      setGmailModalOpen(false);
+    } catch (err) {
+      if (err instanceof WorkspaceApiError && err.isAuthError) {
+        clearGoogleAccessToken();
+        setGmailError('Your Google session expired. Please click "Sign in with Google" to reconnect.');
+      } else {
+        setGmailError(err instanceof Error ? err.message : 'Failed to complete Gmail request.');
+      }
+      setPendingGmailAction(null);
+    } finally {
+      setGmailBusy(false);
+    }
+  };
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -780,21 +934,37 @@ export function AtsOutreachView({ profile, onUpdateProfile }: AtsOutreachViewPro
                     <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                       Outreach Message ({outreachResult.outreachMessage.length} chars)
                     </h4>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyText(
-                          'out-msg',
-                          outreachResult.outreachSubject
-                            ? `Subject: ${outreachResult.outreachSubject}\n\n${outreachResult.outreachMessage}`
-                            : outreachResult.outreachMessage
-                        )
-                      }
-                      className="inline-flex items-center gap-1 text-xs accent-text hover:underline"
-                    >
-                      {copiedKey === 'out-msg' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      {copiedKey === 'out-msg' ? 'Copied' : 'Copy'}
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openGmailComposer(
+                            outreachResult.outreachSubject ||
+                              `Application for ${profile.targetRole || 'Role'}${targetCompany ? ` at ${targetCompany}` : ''}`,
+                            outreachResult.outreachMessage
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        Send / Draft in Gmail
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyText(
+                            'out-msg',
+                            outreachResult.outreachSubject
+                              ? `Subject: ${outreachResult.outreachSubject}\n\n${outreachResult.outreachMessage}`
+                              : outreachResult.outreachMessage
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-xs accent-text hover:underline"
+                      >
+                        {copiedKey === 'out-msg' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedKey === 'out-msg' ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
                   </div>
                   {outreachResult.outreachSubject && (
                     <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -812,6 +982,19 @@ export function AtsOutreachView({ profile, onUpdateProfile }: AtsOutreachViewPro
                       Tailored Cover Letter
                     </h4>
                     <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openGmailComposer(
+                            `Cover Letter — ${profile.targetRole || 'Application'}${targetCompany ? ` (${targetCompany})` : ''}`,
+                            outreachResult.coverLetter
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        Send / Draft in Gmail
+                      </button>
                       <button
                         type="button"
                         onClick={() => downloadTextFile('cover-letter.txt', outreachResult.coverLetter)}
@@ -848,6 +1031,118 @@ export function AtsOutreachView({ profile, onUpdateProfile }: AtsOutreachViewPro
           </div>
         </div>
       )}
+
+      {/* Quick Gmail Composer Modal */}
+      {gmailModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Send or Draft via Gmail
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGmailModalOpen(false)}
+                aria-label="Close Gmail composer"
+                className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {!hasGoogleWorkspaceAccess ? (
+                <div className="py-4 text-center space-y-3">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Sign in with Google to authorize Gmail sending and drafting for this session.
+                  </p>
+                  <div className="flex justify-center">
+                    <GoogleSignInButton
+                      onClick={handleConnectGoogleForGmail}
+                      loading={gmailConnecting}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Recipient Email
+                    </label>
+                    <input
+                      type="email"
+                      value={gmailTo}
+                      onChange={(e) => setGmailTo(e.target.value)}
+                      placeholder="hiring-manager@company.com"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Subject
+                    </label>
+                    <input
+                      type="text"
+                      value={gmailSubject}
+                      onChange={(e) => setGmailSubject(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Email Body
+                    </label>
+                    <textarea
+                      rows={7}
+                      value={gmailBody}
+                      onChange={(e) => setGmailBody(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 leading-relaxed resize-y accent-ring"
+                    />
+                  </div>
+                </>
+              )}
+              {gmailError && <p className="text-xs text-rose-600 dark:text-rose-400">{gmailError}</p>}
+            </div>
+
+            {hasGoogleWorkspaceAccess && (
+              <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => requestGmailSendOrDraft('draft')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                >
+                  <FileEdit className="w-3.5 h-3.5" />
+                  Save Draft
+                </button>
+                <button
+                  type="button"
+                  onClick={() => requestGmailSendOrDraft('send')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white accent-bg rounded-lg"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Review & Send
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <WorkspaceConfirmModal
+        spec={pendingGmailAction?.spec || null}
+        busy={gmailBusy}
+        onCancel={() => {
+          if (!gmailBusy) setPendingGmailAction(null);
+        }}
+        onConfirm={executeConfirmedGmailAction}
+      />
     </div>
   );
 }

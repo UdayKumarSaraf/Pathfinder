@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -13,14 +13,66 @@ import {
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+const configWithDb = firebaseConfig as typeof firebaseConfig & {
+  firestoreDatabaseId?: string;
+};
+
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+export const FIRESTORE_DATABASE_ID =
+  configWithDb.firestoreDatabaseId ||
+  'ai-studio-pathfinderstudio-e6aa0c0a-f253-4f19-9016-3eceffd162ea';
+
+export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 export const auth = getAuth(app);
+
+// All configured Google Workspace OAuth scopes (Gmail + Google Sheets + Drive)
+export const GOOGLE_WORKSPACE_SCOPES: string[] = [
+  'https://mail.google.com/',
+  'https://www.googleapis.com/auth/gmail.addons.current.action.compose',
+  'https://www.googleapis.com/auth/gmail.addons.current.message.action',
+  'https://www.googleapis.com/auth/gmail.addons.current.message.metadata',
+  'https://www.googleapis.com/auth/gmail.addons.current.message.readonly',
+  'https://www.googleapis.com/auth/gmail.compose',
+  'https://www.googleapis.com/auth/gmail.insert',
+  'https://www.googleapis.com/auth/gmail.labels',
+  'https://www.googleapis.com/auth/gmail.metadata',
+  'https://www.googleapis.com/auth/gmail.modify',
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.send',
+  'https://www.googleapis.com/auth/gmail.settings.basic',
+  'https://www.googleapis.com/auth/gmail.settings.sharing',
+  'https://www.googleapis.com/auth/drive',
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive.readonly',
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/spreadsheets.readonly',
+];
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
-export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
+export const workspaceGoogleProvider = new GoogleAuthProvider();
+GOOGLE_WORKSPACE_SCOPES.forEach((scope) => {
+  workspaceGoogleProvider.addScope(scope);
+});
+workspaceGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// Strictly in-memory Google OAuth access token (never written to localStorage/sessionStorage)
+let inMemoryGoogleAccessToken: string | null = null;
+
+export function getCachedGoogleAccessToken(): string | null {
+  return inMemoryGoogleAccessToken;
+}
+
+export function setCachedGoogleAccessToken(token: string | null): void {
+  inMemoryGoogleAccessToken = token && token.trim() ? token.trim() : null;
+}
+
+export function clearCachedGoogleAccessToken(): void {
+  inMemoryGoogleAccessToken = null;
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -87,6 +139,7 @@ async function testConnection() {
 testConnection();
 
 export {
+  GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,

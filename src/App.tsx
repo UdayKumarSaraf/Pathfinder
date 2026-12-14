@@ -30,6 +30,7 @@ import {
   Crown,
   KeyRound,
   Lock,
+  Mail,
 } from 'lucide-react';
 import {
   AppState,
@@ -43,6 +44,7 @@ import {
 } from './types';
 import { FeatureKey } from './types/platform';
 import {
+  CLEAN_STARTER_PROFILE_ID,
   exportStateAsJson,
   loadAppState,
   parseImportedState,
@@ -96,6 +98,9 @@ const PortfolioView = React.lazy(() =>
 );
 const AtsOutreachView = React.lazy(() =>
   import('./components/AtsOutreachView').then((m) => ({ default: m.AtsOutreachView }))
+);
+const GoogleWorkspaceHubView = React.lazy(() =>
+  import('./components/GoogleWorkspaceHubView').then((m) => ({ default: m.GoogleWorkspaceHubView }))
 );
 const MockInterviewerView = React.lazy(() =>
   import('./components/MockInterviewerView').then((m) => ({ default: m.MockInterviewerView }))
@@ -210,6 +215,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: <FileSearch className="w-4 h-4 shrink-0" />,
   },
   {
+    id: 'google-workspace',
+    group: 'career',
+    label: 'Gmail & Google Sheets',
+    shortLabel: 'Gmail/Sheets',
+    icon: <Mail className="w-4 h-4 shrink-0" />,
+  },
+  {
     id: 'interview',
     group: 'career',
     label: 'Real-Time Interviews',
@@ -242,7 +254,8 @@ const NEXT_VIEW_MAP: Record<WorkspaceView, WorkspaceView> = {
   courses: 'projects',
   projects: 'portfolio',
   portfolio: 'ats',
-  ats: 'interview',
+  ats: 'google-workspace',
+  'google-workspace': 'interview',
   interview: 'mindset',
   mindset: 'overview',
   admin: 'overview',
@@ -304,7 +317,7 @@ function PageLoader() {
 }
 
 export default function App() {
-  const { user, isAuthenticated, displayName, authBadgeLabel, logout } = useAuth();
+  const { user, localGuest, authReady, isAuthenticated, displayName, authBadgeLabel, logout } = useAuth();
   const {
     config: platformConfig,
     entitlement,
@@ -312,7 +325,8 @@ export default function App() {
     setPricingModalOpen,
   } = usePlatformConfig();
 
-  const [appState, setAppState] = useState<AppState>(() => loadAppState());
+  const storageScope = user?.uid || localGuest?.uid || null;
+  const [appState, setAppState] = useState<AppState>(() => loadAppState(storageScope, displayName));
   const activeProfile =
     appState.profiles.find((p) => p.id === appState.activeProfileId) ?? appState.profiles[0];
 
@@ -325,6 +339,7 @@ export default function App() {
   const [adminPortalRoute, setAdminPortalRoute] = useState<boolean>(initialRoute.adminPortalRoute);
   const [activeView, setActiveView] = useState<WorkspaceView>(initialRoute.view);
   const [focusedProjectId, setFocusedProjectId] = useState<string | null>(null);
+  const [workspaceHubInitialTab, setWorkspaceHubInitialTab] = useState<'gmail' | 'sheets'>('gmail');
   const [supportPromptTrigger, setSupportPromptTrigger] = useState<{ id: number; text?: string } | null>(null);
   const [installGuideTrigger, setInstallGuideTrigger] = useState<number>(0);
 
@@ -400,10 +415,23 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [activeProfile.preferences.defaultView]);
 
-  // Persist locally on every state update
+  // Reload user-scoped state whenever authenticated account changes
+  const activeScopeRef = useRef<string | null>(storageScope);
   useEffect(() => {
-    saveAppState(appState);
-  }, [appState]);
+    if (!authReady) return;
+    if (storageScope !== activeScopeRef.current) {
+      activeScopeRef.current = storageScope;
+      if (storageScope) {
+        setAppState(loadAppState(storageScope, displayName));
+      }
+    }
+  }, [authReady, storageScope, displayName]);
+
+  // Persist locally on every state update (only when authenticated so unauthenticated visits stay clean)
+  useEffect(() => {
+    if (!isAuthenticated || !storageScope) return;
+    saveAppState(appState, storageScope);
+  }, [appState, isAuthenticated, storageScope]);
 
   // Lightweight Client Telemetry: Page Views
   useEffect(() => {
@@ -495,8 +523,12 @@ export default function App() {
         if (cancelled) return;
         if (remote.profiles.length > 0) {
           setAppState((prev) => {
+            const hasOnlyStarter =
+              prev.profiles.length === 1 && prev.profiles[0].id === CLEAN_STARTER_PROFILE_ID;
             const mergedMap = new Map<string, WorkspaceProfile>();
-            prev.profiles.forEach((p) => mergedMap.set(p.id, p));
+            if (!hasOnlyStarter) {
+              prev.profiles.forEach((p) => mergedMap.set(p.id, p));
+            }
             remote.profiles.forEach((rp) => {
               const local = mergedMap.get(rp.id);
               if (!local || (rp.updatedAt || '') >= (local.updatedAt || '')) {
@@ -507,7 +539,7 @@ export default function App() {
             const nextActiveId =
               remote.activeWorkspaceId && mergedMap.has(remote.activeWorkspaceId)
                 ? remote.activeWorkspaceId
-                : prev.activeProfileId;
+                : merged[0].id;
             return {
               version: 2,
               activeProfileId: nextActiveId,
@@ -538,6 +570,14 @@ export default function App() {
   // Debounced cloud sync of active workspace when signed into Firebase
   useEffect(() => {
     if (!user) return;
+    const isUntouchedStarter =
+      activeProfile.id === CLEAN_STARTER_PROFILE_ID &&
+      !activeProfile.rawProblem &&
+      activeProfile.tasks.length === 0 &&
+      (activeProfile.projects?.length || 0) === 0 &&
+      activeProfile.brainDumpHistory.length === 0 &&
+      activeProfile.tracker.rows.length === 0;
+    if (isUntouchedStarter) return;
     const payloadHash = `${user.uid}:${activeProfile.id}:${activeProfile.updatedAt}:${activeProfile.tasks.length}:${activeProfile.projects?.length || 0}:${activeProfile.completedLessonIds?.length || 0}`;
     if (payloadHash === lastSyncedHashRef.current) return;
 
@@ -795,17 +835,31 @@ export default function App() {
     );
   }
 
-  // ==================== DEDICATED LOGIN / SIGNUP / RESET PAGES ====================
-  if (authRoute) {
+  // ==================== AUTH SESSION HYDRATION SCREEN ====================
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center gap-3 px-4">
+        <div className="font-display text-xl font-bold tracking-tight">PathFinder Studio</div>
+        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <Loader2 className="w-4 h-4 animate-spin accent-text" />
+          <span>Restoring your session…</span>
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== REQUIRED LOGIN / SIGNUP / RESET ENTRY GATE ====================
+  if (!isAuthenticated || authRoute) {
+    const effectiveAuthMode: AuthPageMode = authRoute || 'login';
     return (
       <AuthPage
-        initialMode={authRoute}
+        initialMode={effectiveAuthMode}
         onModeChange={(nextMode) => navigateToAuth(nextMode)}
         onSuccess={() => {
           showToast('Signed in successfully');
           navigateToView(activeView);
         }}
-        onBackToApp={() => navigateToView(activeView)}
+        onBackToApp={isAuthenticated ? () => navigateToView(activeView) : undefined}
       />
     );
   }
@@ -1033,6 +1087,7 @@ export default function App() {
                   onClick={async () => {
                     await logout();
                     setMobileMenuOpen(false);
+                    navigateToAuth('login');
                     showToast('Signed out');
                   }}
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg"
@@ -1198,6 +1253,7 @@ export default function App() {
                   type="button"
                   onClick={async () => {
                     await logout();
+                    navigateToAuth('login');
                     showToast('Signed out');
                   }}
                   title="Sign out"
@@ -1335,6 +1391,11 @@ export default function App() {
                   <DailyFocusTrackerView
                     profile={activeProfile}
                     onUpdateProfile={updateActiveProfile}
+                    onOpenGoogleSheets={() => {
+                      setWorkspaceHubInitialTab('sheets');
+                      navigateToView('google-workspace');
+                    }}
+                    onShowToast={showToast}
                   />
                 )}
                 {activeView === 'courses' && (
@@ -1364,6 +1425,16 @@ export default function App() {
                   <AtsOutreachView
                     profile={activeProfile}
                     onUpdateProfile={updateActiveProfile}
+                    onShowToast={showToast}
+                  />
+                )}
+                {activeView === 'google-workspace' && (
+                  <GoogleWorkspaceHubView
+                    profile={activeProfile}
+                    onUpdateProfile={updateActiveProfile}
+                    onNavigateView={navigateToView}
+                    onShowToast={showToast}
+                    initialTab={workspaceHubInitialTab}
                   />
                 )}
                 {activeView === 'interview' && (
@@ -1442,12 +1513,17 @@ export default function App() {
       {/* Live Free vs. Paid Plans Modal */}
       <PlansPricingModal onOpenSupport={handleOpenSupport} />
 
-      {/* Live Real-Time AI Support Agent Widget */}
+      {/* Live Real-Time AI Support Agent & Free Google AI Mode (Gemini) Widget */}
       <SupportAgentWidget
         currentRoute={VIEW_META[activeView]?.path || '/'}
         externalOpenPrompt={supportPromptTrigger}
         onNavigateView={navigateToView}
         onTriggerInstallGuide={() => setInstallGuideTrigger((n) => n + 1)}
+        workspaceContext={{
+          name: activeProfile.name,
+          targetRole: activeProfile.targetRole || undefined,
+          skills: activeProfile.skills.slice(0, 8),
+        }}
       />
     </div>
   );

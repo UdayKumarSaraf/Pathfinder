@@ -21,7 +21,7 @@ const DATA_DIR = path.resolve(process.cwd(), 'data');
 const CONFIG_FILE_PATH = path.resolve(DATA_DIR, 'platform-config.json');
 
 const ADMIN_OWNER_EMAIL = 'sarafudaykumar@gmail.com';
-const MODEL_NAME = 'gemini-4-hydrogen';
+const MODEL_NAME = 'gemini-3.5-flash-lite';
 const PORTAL_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const AUTH_RATE_LIMIT_MAX = 12;
 const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -152,9 +152,10 @@ function createDefaultPlatformConfig(): PlatformConfig {
       },
       'ai-support': {
         key: 'ai-support',
-        label: '24/7 AI Support Agent',
+        label: '24/7 AI Support & Google AI Mode (Gemini Free)',
         category: 'Support',
-        description: 'Live AI help desk answering product, plan, and troubleshooting questions.',
+        description:
+          'Live AI help desk plus Google AI Mode (web-grounded Gemini Flash & Gemini Free fast chat) included free on all plans.',
         enabled: true,
         tier: 'free',
       },

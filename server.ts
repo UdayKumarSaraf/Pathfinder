@@ -5,7 +5,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { registerPlatformControlRoutes } from './server/platformControl.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -13,6 +13,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = 'gemini-4-hydrogen';
+const FREE_LITE_MODEL_NAME = 'gemini-3.5-flash-lite';
 const SERVER_STARTED_AT = Date.now();
 const ADMIN_OWNER_EMAIL = 'sarafudaykumar@gmail.com';
 
@@ -2351,6 +2352,171 @@ Instructions:
       );
 
       return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // Free Google AI Mode (Gemini Flash + Live Google Search Grounding) & Gemini Free Fast Chat
+  // Included free for ALL users (Free, Pro, Enterprise, and Guest) — strictly uses free-tier Gemini models.
+  app.post('/api/ai/google-ai-mode', async (req, res) => {
+    try {
+      const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+      if (!rawQuery) {
+        return res.status(400).json({ error: 'Please enter a question or search prompt.' });
+      }
+      const query = rawQuery.slice(0, 2000);
+      const mode: 'ai-mode' | 'gemini-free' =
+        req.body?.mode === 'gemini-free' ? 'gemini-free' : 'ai-mode';
+
+      const history = Array.isArray(req.body?.history)
+        ? req.body.history
+            .slice(-8)
+            .map((m: { role?: string; text?: string }) => ({
+              role: m?.role === 'assistant' ? 'Assistant' : 'User',
+              text: typeof m?.text === 'string' ? m.text.trim().slice(0, 600) : '',
+            }))
+            .filter((m: { text: string }) => Boolean(m.text))
+        : [];
+
+      const ctx = req.body?.workspaceContext && typeof req.body.workspaceContext === 'object'
+        ? (req.body.workspaceContext as {
+            name?: string;
+            targetRole?: string;
+            skills?: string[];
+            currentRoute?: string;
+          })
+        : null;
+
+      const contextLines: string[] = [];
+      if (ctx?.targetRole) contextLines.push(`Target Role: ${sanitizeShortText(ctx.targetRole, 80)}`);
+      if (Array.isArray(ctx?.skills) && ctx.skills.length > 0) {
+        contextLines.push(
+          `Key Skills: ${ctx.skills
+            .slice(0, 8)
+            .map((s) => sanitizeShortText(s, 36))
+            .filter(Boolean)
+            .join(', ')}`
+        );
+      }
+      if (ctx?.currentRoute) contextLines.push(`Current Page: ${sanitizeShortText(ctx.currentRoute, 60)}`);
+
+      const historyBlock = history.length
+        ? `Recent Conversation:\n${history.map((h: { role: string; text: string }) => `${h.role}: ${h.text}`).join('\n')}\n\n`
+        : '';
+
+      const contextBlock = contextLines.length
+        ? `User Workspace Context (use only when relevant to the question):\n${contextLines.join(' | ')}\n\n`
+        : '';
+
+      const contents = `${contextBlock}${historyBlock}User Question:\n${query}`;
+
+      const ai = getAiClient();
+      const googleAiModeUrl = `https://www.google.com/search?udm=50&q=${encodeURIComponent(query.slice(0, 300))}`;
+
+      if (mode === 'gemini-free') {
+        const response = await generateWithRetry(() =>
+          ai.models.generateContent({
+            model: FREE_LITE_MODEL_NAME,
+            contents,
+            config: {
+              systemInstruction:
+                'You are Gemini Free inside PathFinder Studio — a fast, clear, practical AI assistant available to all users. Give concise, well-structured, directly actionable answers in plain text or light bullets.',
+            },
+          })
+        );
+
+        const reply = (response.text ?? '').trim();
+        return res.json({
+          reply: reply || 'I could not generate an answer right now. Please try rephrasing your question.',
+          sources: [],
+          searchQueries: [],
+          googleAiModeUrl,
+          mode: 'gemini-free',
+          modelLabel: 'Gemini Free (Flash Lite)',
+        });
+      }
+
+      // Google AI Mode: try live Google Search grounding first; if free-tier grounding quota is exhausted (429),
+      // answer using a live Gemini Free (gemini-3.5-flash-lite) call and provide a direct Google AI Mode link.
+      try {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents,
+          config: {
+            systemInstruction:
+              'You are Google AI Mode powered by Gemini inside PathFinder Studio, grounded in live Google Search results. Give clear, up-to-date, accurate answers with concise structure and practical takeaways. Cite key facts naturally and never invent URLs.',
+            tools: [{ googleSearch: {} }],
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+
+        const reply = (response.text ?? '').trim();
+        const groundingMeta = response.candidates?.[0]?.groundingMetadata as
+          | {
+              webSearchQueries?: string[];
+              groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+            }
+          | undefined;
+
+        const seenUrls = new Set<string>();
+        const sources: { title: string; uri: string }[] = [];
+        for (const chunk of groundingMeta?.groundingChunks || []) {
+          const uri = typeof chunk?.web?.uri === 'string' ? chunk.web.uri.trim() : '';
+          if (!uri || (!uri.startsWith('https://') && !uri.startsWith('http://')) || seenUrls.has(uri)) {
+            continue;
+          }
+          seenUrls.add(uri);
+          const title =
+            typeof chunk?.web?.title === 'string' && chunk.web.title.trim()
+              ? chunk.web.title.trim().slice(0, 120)
+              : uri;
+          sources.push({ title, uri });
+          if (sources.length >= 6) break;
+        }
+
+        const searchQueries = Array.isArray(groundingMeta?.webSearchQueries)
+          ? groundingMeta.webSearchQueries
+              .filter((q): q is string => typeof q === 'string' && Boolean(q.trim()))
+              .slice(0, 4)
+          : [];
+
+        return res.json({
+          reply: reply || 'I could not find a complete answer right now. Try refining your search prompt.',
+          sources,
+          searchQueries,
+          googleAiModeUrl,
+          mode: 'ai-mode',
+          modelLabel: 'Google AI Mode · Gemini Flash (Free)',
+        });
+      } catch (searchErr: unknown) {
+        const details = extractErrorDetails(searchErr);
+        if (details.status !== 429) {
+          throw searchErr;
+        }
+        const fallbackResponse = await generateWithRetry(() =>
+          ai.models.generateContent({
+            model: FREE_LITE_MODEL_NAME,
+            contents,
+            config: {
+              systemInstruction:
+                'You are Gemini Free inside PathFinder Studio. Provide a clear, accurate, well-structured answer in plain text or crisp bullets. If the question depends on live breaking updates, mention that the user can click "Open in Google AI Mode" for live web results.',
+            },
+          })
+        );
+        const reply = (fallbackResponse.text ?? '').trim();
+        return res.json({
+          reply: reply || 'I could not generate an answer right now. Please try again.',
+          sources: [],
+          searchQueries: [],
+          googleAiModeUrl,
+          fallbackNote:
+            'Answered with Gemini Free (Flash Lite). Live web grounding quota is currently capped on this key — use "Open in Google AI Mode" below for live web search.',
+          mode: 'ai-mode',
+          modelLabel: 'Gemini Free (Flash Lite)',
+        });
+      }
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });

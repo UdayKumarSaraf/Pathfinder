@@ -7,7 +7,7 @@ set -euo pipefail
 #   bash deploy-github.sh
 #   bash deploy-github.sh https://github.com/udaykumarsaraf/<custom-repo>.git main
 
-REPO_URL="${1:-https://github.com/udaykumarsaraf/pathfinder-studio.git}"
+REPO_URL="${1:-https://github.com/UdayKumarSaraf/Pathfinder.git}"
 BRANCH="${2:-main}"
 
 echo "==> [1/5] Verifying TypeScript lint & production build..."
@@ -21,7 +21,7 @@ else
   git checkout -B "$BRANCH"
 fi
 
-echo "==> [3/5] Staging files and checking secret safety..."
+echo "==> [3/5] Staging files and checking secret & source safety..."
 git add -A
 
 if git diff --cached --name-only | grep -E '^\.env($|\.)' | grep -v '\.env\.example' >/dev/null 2>&1; then
@@ -29,6 +29,13 @@ if git diff --cached --name-only | grep -E '^\.env($|\.)' | grep -v '\.env\.exam
   git reset -- .env .env.local .env.production 2>/dev/null || true
   exit 1
 fi
+
+for required_file in src/data/sampleProfile.ts src/data/coursesCatalog.ts src/data/projectTemplates.ts src/data/qaReportData.ts; do
+  if ! git ls-files --error-unmatch "$required_file" >/dev/null 2>&1; then
+    echo "ERROR: Required source module '$required_file' is NOT tracked by git (check .gitignore)."
+    exit 1
+  fi
+done
 
 echo "==> [4/5] Creating release commit..."
 if ! git diff --cached --quiet; then

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Mail,
   Lock,
@@ -44,6 +44,9 @@ export function AuthPage({
   } = useAuth();
 
   const [mode, setMode] = useState<AuthPageMode>(initialMode);
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -509,7 +512,7 @@ export function AuthPage({
 
           <p className="mt-4 text-[11px] text-center text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 accent-text" />
-            Google Sign-In works immediately. Enable Email/Password in Firebase Console to activate email accounts.
+            Sign in with Google or Email for cloud sync across devices, or start instantly as a guest.
           </p>
         </section>
       </main>

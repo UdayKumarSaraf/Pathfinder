@@ -1,7 +1,129 @@
 import { AppState, WorkspaceProfile } from '../types';
 import { createSampleProfile } from '../data/sampleProfile';
 
-const STORAGE_KEY = 'pathfinder_studio_state_v1';
+const STORAGE_KEY_PREFIX = 'pathfinder_studio_state_v2';
+const LEGACY_STORAGE_KEY = 'pathfinder_studio_state_v1';
+export const CLEAN_STARTER_PROFILE_ID = 'personal-workspace-starter';
+
+function getScopedStorageKey(scope?: string | null): string {
+  const safeScope = scope ? scope.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) : 'guest';
+  return `${STORAGE_KEY_PREFIX}_${safeScope}`;
+}
+
+export function createCleanStarterProfile(ownerName?: string): WorkspaceProfile {
+  const now = new Date().toISOString();
+  const cleanName = ownerName?.trim() ? `${ownerName.trim()}'s Workspace` : 'My Workspace';
+  return {
+    id: CLEAN_STARTER_PROFILE_ID,
+    name: cleanName,
+    domain: 'career',
+    rawProblem: '',
+    refinedProblemStatement:
+      'Define your target role, project, or learning goal to generate a tailored roadmap, mind map, and daily execution plan.',
+    background: '',
+    currentRole: '',
+    targetRole: '',
+    yearsExperience: '',
+    skills: [],
+    constraints: '',
+    targetDeadline: '4 weeks',
+    createdAt: now,
+    updatedAt: now,
+    preferences: {
+      coachTone: 'strategist',
+      prioritizationFramework: 'impact-speed',
+      experienceLevel: 'beginner',
+      accentTheme: 'indigo',
+      colorMode: 'light',
+      defaultView: 'overview',
+      impactWeight: 3,
+      speedWeight: 2,
+    },
+    blindSpots: [],
+    tasks: [],
+    mindMapNodes: [
+      {
+        id: 'root_starter',
+        parentId: null,
+        label: 'My Execution Plan',
+        notes: 'Use Create Custom Workspace or add branches here to map out your goals and skills.',
+        x: 380,
+        y: 220,
+        depth: 0,
+        importance: 'must-know',
+        whyImportant: 'Anchor your roadmap around one clear primary objective.',
+      },
+    ],
+    roadmapPhases: [
+      {
+        id: 'phase_starter_1',
+        title: 'Phase 1: Clarify Goal & Core Milestones',
+        timeframe: 'Week 1',
+        objective: 'Set your target role or project objective and generate a personalized execution plan.',
+        milestones: [
+          {
+            id: 'ms_starter_1',
+            title: 'Create your custom workspace or run a Brain Dump',
+            completed: false,
+            estimatedTime: '10m',
+            importance: 'must-know',
+            whyImportant: 'Tailors every roadmap, mind map, and ATS tool to your exact goal.',
+          },
+        ],
+      },
+    ],
+    tracker: {
+      title: 'Execution Tracker',
+      columns: [
+        { key: 'item', label: 'Item / Role', type: 'text' },
+        { key: 'category', label: 'Channel / Area', type: 'text' },
+        { key: 'status', label: 'Status', type: 'status' },
+        { key: 'nextStep', label: 'Next Step', type: 'text' },
+      ],
+      rows: [],
+    },
+    brainDumpHistory: [],
+    atsVault: null,
+    savedResumeText: '',
+    savedRepoKit: null,
+    savedPortfolio: null,
+    projects: [],
+    customCourses: [],
+    completedLessonIds: [],
+    lessonNotes: {},
+    interviewReports: [],
+    customRoadmapMeta: null,
+    mindset: {
+      affirmations: [
+        {
+          id: 'aff_starter_1',
+          category: 'Clarity',
+          text: 'Focused, consistent daily execution moves me steadily toward my goals.',
+          favorite: true,
+        },
+        {
+          id: 'aff_starter_2',
+          category: 'Momentum',
+          text: 'One clear step completed today beats ten unstarted plans.',
+          favorite: false,
+        },
+      ],
+      visualizationTitle: 'Calm Focus Before Your Next Milestone',
+      visualizationMilestone: 'Showing up clear, prepared, and steady',
+      visualizationScript:
+        'Take a slow breath in for four counts, and exhale gently for six counts. Picture yourself working calmly on your highest-priority milestone with clear focus and steady momentum.',
+      visualizationFavorite: false,
+      savedVisualizations: [],
+      calmResetScript:
+        'Drop your shoulders and soften your jaw. Inhale slowly for four seconds, hold gently, and exhale for six seconds. Focus on one concrete next step.',
+      preferredPreset: 'ambient-pad',
+      speakingRate: 0.9,
+      voiceVolume: 0.9,
+      ambienceVolume: 0.35,
+      sessionMinutes: 3,
+    },
+  };
+}
 
 function normalizeDefaultView(view: unknown): WorkspaceProfile['preferences']['defaultView'] {
   if (view === 'launchpad') return 'ats';
@@ -16,6 +138,7 @@ function normalizeDefaultView(view: unknown): WorkspaceProfile['preferences']['d
     'projects',
     'portfolio',
     'ats',
+    'google-workspace',
     'interview',
     'mindset',
     'admin',
@@ -196,9 +319,10 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
   };
 }
 
-export function loadAppState(): AppState {
+export function loadAppState(scope?: string | null, ownerName?: string): AppState {
+  const key = getScopedStorageKey(scope);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
@@ -211,21 +335,43 @@ export function loadAppState(): AppState {
         };
       }
     }
+
+    // Migrate real user-created workspaces from legacy v1 storage (skipping unmodified sample profile)
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacyParsed = JSON.parse(legacyRaw);
+      if (legacyParsed && Array.isArray(legacyParsed.profiles)) {
+        const sampleId = createSampleProfile().id;
+        const userProfiles = legacyParsed.profiles
+          .filter((p: WorkspaceProfile) => p && p.id !== sampleId)
+          .map(normalizeProfile);
+        if (userProfiles.length > 0) {
+          const activeExists = userProfiles.some(
+            (p: WorkspaceProfile) => p.id === legacyParsed.activeProfileId
+          );
+          return {
+            version: 2,
+            activeProfileId: activeExists ? legacyParsed.activeProfileId : userProfiles[0].id,
+            profiles: userProfiles,
+          };
+        }
+      }
+    }
   } catch (err) {
     console.warn('Failed to read PathFinder Studio state from localStorage:', err);
   }
 
-  const sample = createSampleProfile();
+  const starter = createCleanStarterProfile(ownerName);
   return {
     version: 2,
-    activeProfileId: sample.id,
-    profiles: [sample],
+    activeProfileId: starter.id,
+    profiles: [starter],
   };
 }
 
-export function saveAppState(state: AppState): void {
+export function saveAppState(state: AppState, scope?: string | null): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(getScopedStorageKey(scope), JSON.stringify(state));
   } catch (err) {
     console.warn('Failed to save PathFinder Studio state to localStorage:', err);
   }

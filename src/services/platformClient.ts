@@ -88,6 +88,43 @@ export async function fetchMySupportTickets(): Promise<{ tickets: SupportTicket[
 }
 
 // ============================================================================
+// FREE GOOGLE AI MODE (GEMINI FLASH + LIVE SEARCH) & GEMINI FREE FAST CHAT
+// ============================================================================
+export interface GoogleAiModeSource {
+  title: string;
+  uri: string;
+}
+
+export interface GoogleAiModeResponse {
+  reply: string;
+  sources: GoogleAiModeSource[];
+  searchQueries: string[];
+  googleAiModeUrl?: string;
+  fallbackNote?: string;
+  mode: 'ai-mode' | 'gemini-free';
+  modelLabel: string;
+}
+
+export async function sendGoogleAiModeQuery(payload: {
+  query: string;
+  mode: 'ai-mode' | 'gemini-free';
+  history: { role: 'user' | 'assistant'; text: string }[];
+  workspaceContext?: {
+    name?: string;
+    targetRole?: string;
+    skills?: string[];
+    currentRoute?: string;
+  };
+}): Promise<GoogleAiModeResponse> {
+  const res = await fetch('/api/ai/google-ai-mode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse(res);
+}
+
+// ============================================================================
 // SEPARATE ADMIN PORTAL AUTH & CONTROL CLIENT (IN-MEMORY BEARER TOKENS ONLY)
 // ============================================================================
 export async function getPortalAuthStatus(token?: string | null): Promise<AdminPortalAuthStatus> {
