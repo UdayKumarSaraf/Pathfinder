@@ -11,6 +11,8 @@ PathFinder Studio uses a **unified TypeScript full-stack architecture**:
   - Runs Express on port `3000`, mounting Vite middleware in development and serving `dist/` static assets with SPA fallback in production.
   - Keeps `GEMINI_API_KEY` and `ADMIN_PASSCODE` strictly server-side.
   - Instruments every `/api/*` request via telemetry middleware tracking status codes, endpoint counts, error rates, and P50/P95 latency metrics.
+  - Provides a rate-limited Growth Agent for live trend research, product/backend/security recommendations, and marketing copy. It cannot access or modify repository code.
+- **Continuous Delivery**: GitHub Actions type-checks and builds pull requests and pushes to `main`. Render auto-deployment waits for checks to pass; generated recommendations still require a human to apply and merge code changes.
 
 ---
 
@@ -51,6 +53,7 @@ PathFinder Studio uses a **unified TypeScript full-stack architecture**:
 | `POST` | `/api/ai/interview-report` | Generates hiring committee verdict, readiness score, and STAR rewrites. |
 | `POST` | `/api/ai/scenario-interview-step` | Drives real-time escalating scenario interviews with 4-axis signal scoring. |
 | `POST` | `/api/ai/mindset-kit` | Creates personalized confidence affirmations, visualization script, and 60s calm reset. |
+| `POST` | `/api/ai/growth-agent` | Rate-limited live trend research, evidence-backed product/security improvement plans, or PathFinder marketing copy. |
 
 ---
 

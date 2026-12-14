@@ -18,6 +18,7 @@ export type WorkspaceView =
   | 'google-workspace'
   | 'interview'
   | 'mindset'
+  | 'growth-agent'
   | 'admin';
 
 export interface WorkspacePreferences {
@@ -658,6 +659,13 @@ export const VIEW_META: Record<
     path: '/mindset',
     beginnerHint:
       'Calm nerves with grounded affirmations, a 2-minute guided visualization, and peaceful browser-synthesized audio.',
+  },
+  'growth-agent': {
+    label: 'Growth Agent',
+    shortLabel: 'Growth Agent',
+    path: '/growth-agent',
+    beginnerHint:
+      'Research current trends, prioritize product and security improvements, and draft marketing content. Suggested code changes always require human review.',
   },
   admin: {
     label: 'Admin & System Monitor',

@@ -47,6 +47,12 @@ PathFinder Studio is a responsive, PWA-ready full-stack web application built wi
   3. **QA, UAT & Test Reports Dashboard**: Visual pass-rate donut, suite breakdown bars, test latency bars, User Stories, Test Scenarios, Test Cases, and 1-click Markdown + HTML Dashboard download.
   4. **Production & GitHub Deploy**: Ready-to-run `deploy-github.sh` release script targeting `https://github.com/udaykumarsaraf/pathfinder-studio.git`.
 
+### 8. Growth Agent (`/growth-agent`)
+- **Live Trend Research**: Search-grounded research with source links and a clear no-live-search fallback.
+- **Product, Backend & Security Improvements**: Evidence-backed priorities with effort and validation guidance; recommendations are drafts and never modify the repository.
+- **Marketing Content Studio**: Generates product positioning, LinkedIn and X copy, email copy, and calls to action without fabricating metrics or testimonials.
+- Requests are size-limited and rate-limited on the server. Never include secrets or private customer data in prompts.
+
 ---
 
 ## Architecture Overview
@@ -58,13 +64,13 @@ Browser (React 19 + TypeScript + Tailwind v4 + PWA)
   ├── Client Telemetry Beacons (/api/telemetry/event)
   └── Dedicated Feature Routes (/, /brain-dump, /matrix, /mind-map, /roadmap,
       /daily-focus, /courses, /projects, /portfolio, /ats, /interviews,
-      /mindset, /admin, /login, /signup)
+      /mindset, /growth-agent, /admin, /login, /signup)
            │
            ▼
 Express Server (server.ts — Port 3000)
   ├── Telemetry & Latency Middleware (Ring Buffers + P50/P95 Metrics)
   ├── Secure Admin Auth (/api/admin/auth/*, /api/admin/overview, /api/admin/logs/clear)
-  └── Server-Side Gemini AI Proxy (/api/ai/* via @google/genai)
+  └── Server-Side Gemini AI Proxy (/api/ai/* via @google/genai, including Growth Agent search)
 ```
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the complete API specification and security architecture.
@@ -95,6 +101,8 @@ npm run dev
 npm run lint   # TypeScript verification (tsc --noEmit)
 npm run build  # Production Vite bundle into dist/
 ```
+
+GitHub Actions runs the type-check and production build on pull requests and pushes to `main`. The Render Blueprint is configured to auto-deploy only after GitHub checks pass; connect the Render service to this repository and keep auto-deploy enabled in Render.
 
 ### Run Live End-to-End Functional & UAT Tests
 With the server running on `http://localhost:3000`:

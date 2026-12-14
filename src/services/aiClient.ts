@@ -14,6 +14,16 @@ import {
 } from '../types';
 import { GeneratedWorkspacePayload } from '../utils/workspaceHelpers';
 
+export type GrowthAgentMode = 'trends' | 'improve' | 'marketing';
+
+export interface GrowthAgentResponse {
+  reply: string;
+  sources: { title: string; uri: string }[];
+  searchQueries: string[];
+  fallbackNote?: string;
+  modelLabel: string;
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
@@ -26,6 +36,13 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     throw new Error((data as { error?: string }).error || `Request failed (${response.status})`);
   }
   return data as T;
+}
+
+export async function generateGrowthAgentResponse(params: {
+  mode: GrowthAgentMode;
+  prompt: string;
+}): Promise<GrowthAgentResponse> {
+  return postJson<GrowthAgentResponse>('/api/ai/growth-agent', params);
 }
 
 function buildProfileContext(profile: WorkspaceProfile) {
