@@ -183,6 +183,73 @@ function getAiClient(): GoogleGenAI {
   return client;
 }
 
+const audioAiSingleton: GoogleGenAI | null = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
+
+const interactionsAiSingleton: GoogleGenAI | null = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
+
+let dynamicAudioAi: GoogleGenAI | null = audioAiSingleton;
+let dynamicInteractionsAi: GoogleGenAI | null = interactionsAiSingleton;
+
+function getAudioAiClient(): GoogleGenAI {
+  if (dynamicAudioAi) return dynamicAudioAi;
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw Object.assign(
+      new Error('GEMINI_API_KEY is not configured. Add it in Settings > Secrets.'),
+      { statusCode: 503 }
+    );
+  }
+  dynamicAudioAi = new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+  return dynamicAudioAi;
+}
+
+function getInteractionsAiClient(): GoogleGenAI {
+  if (dynamicInteractionsAi) return dynamicInteractionsAi;
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw Object.assign(
+      new Error('GEMINI_API_KEY is not configured. Add it in Settings > Secrets.'),
+      { statusCode: 503 }
+    );
+  }
+  dynamicInteractionsAi = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+  return dynamicInteractionsAi;
+}
+
 function coachTonePrompt(tone: string): string {
   switch (tone) {
     case 'critic':
@@ -1268,8 +1335,71 @@ Return JSON with:
     }
   });
 
-  // 1c. Extract clean text + optional structured profile fields from an uploaded Resume or Cover Letter (PDF, image, text)
+  // Helper: extract plain text from a .docx buffer using Node built-in zlib
+  async function extractTextFromDocxBuffer(buf: Buffer): Promise<string> {
+    const zlib = await import('node:zlib');
+    const EOCD_SIG = 0x06054b50;
+    const CD_SIG = 0x02014b50;
+    const LFH_SIG = 0x04034b50;
+
+    let eocdOffset = -1;
+    for (let i = Math.max(0, buf.length - 65557); i <= buf.length - 22; i++) {
+      if (buf.readUInt32LE(i) === EOCD_SIG) {
+        eocdOffset = i;
+      }
+    }
+    if (eocdOffset < 0) return '';
+
+    const cdSize = buf.readUInt32LE(eocdOffset + 12);
+    const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+    let pos = cdOffset;
+    const cdEnd = Math.min(buf.length, cdOffset + cdSize);
+
+    while (pos + 46 <= cdEnd && buf.readUInt32LE(pos) === CD_SIG) {
+      const compressionMethod = buf.readUInt16LE(pos + 10);
+      const compressedSize = buf.readUInt32LE(pos + 20);
+      const nameLen = buf.readUInt16LE(pos + 28);
+      const extraLen = buf.readUInt16LE(pos + 30);
+      const commentLen = buf.readUInt16LE(pos + 32);
+      const localHeaderOffset = buf.readUInt32LE(pos + 42);
+      const entryName = buf.toString('utf8', pos + 46, pos + 46 + nameLen);
+
+      if (entryName === 'word/document.xml' && localHeaderOffset + 30 <= buf.length) {
+        if (buf.readUInt32LE(localHeaderOffset) === LFH_SIG) {
+          const lfhNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+          const lfhExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+          const dataStart = localHeaderOffset + 30 + lfhNameLen + lfhExtraLen;
+          const slice = buf.subarray(dataStart, dataStart + compressedSize);
+          let xml = '';
+          if (compressionMethod === 0) {
+            xml = slice.toString('utf8');
+          } else if (compressionMethod === 8) {
+            xml = zlib.inflateRawSync(slice).toString('utf8');
+          }
+          if (xml) {
+            return xml
+              .replace(/<w:tab\b[^>]*\/>/g, '\t')
+              .replace(/<w:br\b[^>]*\/>/g, '\n')
+              .replace(/<\/w:p>/g, '\n')
+              .replace(/<[^>]+>/g, '')
+              .replace(/&amp;/g, '&')
+              .replace(/&lt;/g, '<')
+              .replace(/&gt;/g, '>')
+              .replace(/&quot;/g, '"')
+              .replace(/&#39;|&apos;/g, "'")
+              .replace(/\n{3,}/g, '\n\n')
+              .trim();
+          }
+        }
+      }
+      pos += 46 + nameLen + extraLen + commentLen;
+    }
+    return '';
+  }
+
+  // 1c. Extract clean text + optional structured profile fields from an uploaded Resume or Cover Letter (PDF, DOCX, image, text)
   app.post('/api/ai/extract-document-text', async (req, res) => {
+    let directPlainText = '';
     try {
       const { fileName, mimeType, base64Data, extractProfileFields } = req.body ?? {};
       if (!base64Data || typeof base64Data !== 'string') {
@@ -1279,18 +1409,53 @@ Return JSON with:
         return res.status(413).json({ error: 'File is too large. Please upload a file under 4 MB.' });
       }
 
+      const lowerName = typeof fileName === 'string' ? fileName.toLowerCase() : '';
+      const isDocx =
+        lowerName.endsWith('.docx') ||
+        mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      const isPlainText =
+        (typeof mimeType === 'string' && mimeType.startsWith('text/')) ||
+        lowerName.endsWith('.txt') ||
+        lowerName.endsWith('.md') ||
+        lowerName.endsWith('.markdown');
+
+      if (isDocx) {
+        try {
+          directPlainText = await extractTextFromDocxBuffer(Buffer.from(base64Data, 'base64'));
+        } catch {
+          directPlainText = '';
+        }
+        if (!directPlainText) {
+          return res.status(400).json({
+            error: 'Could not read text from that .docx file. Please try exporting it as PDF or TXT.',
+          });
+        }
+      } else if (isPlainText) {
+        directPlainText = Buffer.from(base64Data, 'base64').toString('utf8').trim();
+      }
+
       const safeMime =
         typeof mimeType === 'string' &&
-        (mimeType === 'application/pdf' ||
-          mimeType.startsWith('image/') ||
-          mimeType.startsWith('text/'))
+        (mimeType === 'application/pdf' || mimeType.startsWith('image/'))
           ? mimeType
           : 'application/pdf';
 
       const ai = getAiClient();
       const prompt = extractProfileFields
-        ? `Extract the complete, accurate plain text of this document (${fileName || 'resume'}) preserving sections and bullet points. Also extract any profile details explicitly present in the document (leave empty strings/arrays for fields not present — never invent details).`
+        ? `Extract the complete, accurate plain text of this document (${fileName || 'resume'}) preserving sections and bullet points. Also extract every profile detail explicitly present in the document (including desiredRole if stated or clearly implied by headline/objective; leave empty strings/arrays for fields not present — never invent details).`
         : `Extract the complete, accurate plain text of this document (${fileName || 'document'}) preserving section headings, dates, and bullet points without omitting or inventing anything.`;
+
+      const userParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
+        directPlainText
+          ? [
+              {
+                text: `${prompt}\n\nDOCUMENT TEXT:\n${directPlainText.slice(0, 32000)}`,
+              },
+            ]
+          : [
+              { text: prompt },
+              { inlineData: { mimeType: safeMime, data: base64Data } },
+            ];
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
@@ -1298,10 +1463,7 @@ Return JSON with:
           contents: [
             {
               role: 'user',
-              parts: [
-                { text: prompt },
-                { inlineData: { mimeType: safeMime, data: base64Data } },
-              ],
+              parts: userParts,
             },
           ],
           config: {
@@ -1323,6 +1485,7 @@ Return JSON with:
                     githubUrl: { type: Type.STRING },
                     portfolioUrl: { type: Type.STRING },
                     currentRole: { type: Type.STRING },
+                    desiredRole: { type: Type.STRING },
                     yearsExperience: { type: Type.STRING },
                     summary: { type: Type.STRING },
                     skills: { type: Type.ARRAY, items: { type: Type.STRING } },
@@ -1365,6 +1528,7 @@ Return JSON with:
                     'githubUrl',
                     'portfolioUrl',
                     'currentRole',
+                    'desiredRole',
                     'yearsExperience',
                     'summary',
                     'skills',
@@ -1382,8 +1546,21 @@ Return JSON with:
 
       const text = (response.text ?? '{}').trim();
       const parsed = JSON.parse(text);
-      return res.json(parsed);
+      return res.json({
+        ...parsed,
+        extractedText: parsed.extractedText || directPlainText,
+      });
     } catch (err: unknown) {
+      if (directPlainText) {
+        const cleanFileName =
+          typeof req.body?.fileName === 'string'
+            ? req.body.fileName.replace(/\.[^.]+$/, '')
+            : 'Uploaded Resume';
+        return res.json({
+          extractedText: directPlainText,
+          suggestedTitle: cleanFileName,
+        });
+      }
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
     }
@@ -3011,10 +3188,21 @@ Deliver:
   // 11. Tab 8: Personalized Mindset, Grounded Affirmations & 2-Minute Guided Visualization
   app.post('/api/ai/mindset-session', async (req, res) => {
     try {
-      const { milestoneFocus, profileContext } = req.body ?? {};
+      const { milestoneFocus, profileContext, languageCode, languageLabel } = req.body ?? {};
+      const targetLangCode =
+        typeof languageCode === 'string' && languageCode.trim() ? languageCode.trim() : 'en-US';
+      const targetLangLabel =
+        typeof languageLabel === 'string' && languageLabel.trim()
+          ? languageLabel.trim()
+          : 'English (US)';
       const ai = getAiClient();
 
+      const languageDirective = `STRICT LANGUAGE REQUIREMENT:
+Write 100% of EVERY output field (every affirmation text, category, visualizationTitle, visualizationScript, and calmResetScript) strictly in ${targetLangLabel} (locale: ${targetLangCode}) using its natural native script and idiomatic calm phrasing. Do NOT mix in English sentences or fall back to English unless ${targetLangLabel} is English.`;
+
       const prompt = `Create a deeply grounded, calm, zero-cliche mindset and visualization session tailored to this person's real profile and upcoming milestone.
+
+${languageDirective}
 
 User Profile:
 - Workspace: ${profileContext?.name || 'Execution Sprint'}
@@ -3026,10 +3214,10 @@ User Profile:
 - Target Deadline: ${profileContext?.targetDeadline || 'Upcoming weeks'}
 - Specific Next Milestone Focus: ${milestoneFocus || 'Walking into the next high-stakes interview or milestone review with calm clarity'}
 
-Generate:
-1. affirmations: Exactly 5 grounded, first-person ("I ...") confidence affirmations ({ text, category }). Anchor them in their real years of experience, resilience through gaps or pivots, and steady clarity under pressure. Keep each 1-2 calm sentences—realistic, respectful, and believable (never cheesy or overhyped).
+Generate (ALL strictly in ${targetLangLabel}):
+1. affirmations: Exactly 5 grounded, first-person confidence affirmations ({ text, category }). Anchor them in their real years of experience, resilience through gaps or pivots, and steady clarity under pressure. Keep each 1-2 calm sentences—realistic, respectful, and believable (never cheesy or overhyped).
 2. visualizationTitle: A calm, inspiring 4-7 word title for the guided visualization.
-3. visualizationScript: A 2-minute spoken-word Guided Visualization Script (220-270 words) written for calm voice narration. Use gentle pacing, breath anchors, sensory grounding, and vivid mental rehearsal of their specific milestone (e.g., speaking steadily in an interview, clearly bridging their past work to the new role, handling tough questions with composure, and closing with an offer or shipped milestone). Use clean paragraphs and natural sentence pauses so browser text-to-speech reads it smoothly.
+3. visualizationScript: A 2-minute spoken-word Guided Visualization Script (220-270 words) written for calm voice narration. Use gentle pacing, breath anchors, sensory grounding, and vivid mental rehearsal of their specific milestone. Use clean paragraphs and natural sentence pauses so voice narration reads it smoothly.
 4. calmResetScript: A focused 60-second Pre-Interview Calm Reset spoken script (85-110 words) combining 3 slow breath cues with 2 concrete confidence anchors tailored to their experience.`;
 
       const response = await generateWithRetry(() =>
@@ -3037,8 +3225,7 @@ Generate:
           model: MODEL_NAME,
           contents: prompt,
           config: {
-            systemInstruction:
-              'You are a grounded executive performance psychologist and mindfulness coach. Your language is warm, serene, evidence-based, and realistic—honoring real experience and calming performance anxiety without empty hype.',
+            systemInstruction: `You are a grounded executive performance psychologist and mindfulness coach fluent in ${targetLangLabel}. Your language is warm, serene, evidence-based, and realistic—honoring real experience and calming performance anxiety without empty hype. Always output 100% in ${targetLangLabel} using its native script.`,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -3069,7 +3256,228 @@ Generate:
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      return res.json({ ...parsed, languageCode: targetLangCode });
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 11b. Translate existing Mindset scripts & affirmations strictly into the user's chosen language
+  app.post('/api/ai/mindset-translate', async (req, res) => {
+    try {
+      const {
+        targetLanguageCode,
+        targetLanguageLabel,
+        affirmations,
+        visualizationTitle,
+        visualizationScript,
+        calmResetScript,
+      } = req.body ?? {};
+
+      const langCode =
+        typeof targetLanguageCode === 'string' && targetLanguageCode.trim()
+          ? targetLanguageCode.trim()
+          : 'en-US';
+      const langLabel =
+        typeof targetLanguageLabel === 'string' && targetLanguageLabel.trim()
+          ? targetLanguageLabel.trim()
+          : 'English (US)';
+
+      const safeAffs = Array.isArray(affirmations)
+        ? affirmations
+            .filter((a) => a && typeof a.text === 'string' && a.text.trim())
+            .map((a) => ({
+              id: String(a.id || ''),
+              text: String(a.text),
+              category: String(a.category || 'Confidence'),
+            }))
+        : [];
+
+      const interactionsAi = getInteractionsAiClient();
+      const interaction = await generateWithRetry(() =>
+        withTimeout(
+          interactionsAi.interactions.create({
+            model: MODEL_NAME,
+            input: `Translate and naturally adapt every single field of this mindfulness & visualization session into ${langLabel} (${langCode}) using its native script.
+
+Rules:
+- Every word of the output MUST be strictly in ${langLabel} (never leave English behind unless ${langLabel} is English).
+- Preserve the exact IDs for all affirmations.
+- Keep the tone calm, warm, natural, and suitable for soothing spoken narration with gentle breathing pauses.
+- If a source field is empty, return an empty string for that field.
+
+Source JSON:
+${JSON.stringify({
+  affirmations: safeAffs,
+  visualizationTitle: String(visualizationTitle || ''),
+  visualizationScript: String(visualizationScript || ''),
+  calmResetScript: String(calmResetScript || ''),
+})}`,
+            system_instruction: `You are a native-level mindfulness translator and voice-script adapter for ${langLabel}. Output strictly valid JSON matching the requested schema, with 100% of text written naturally in ${langLabel} using its native script.`,
+            generation_config: {
+              thinking_level: 'low',
+            },
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  affirmations: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        text: { type: 'string' },
+                        category: { type: 'string' },
+                      },
+                      required: ['id', 'text', 'category'],
+                    },
+                  },
+                  visualizationTitle: { type: 'string' },
+                  visualizationScript: { type: 'string' },
+                  calmResetScript: { type: 'string' },
+                },
+                required: [
+                  'affirmations',
+                  'visualizationTitle',
+                  'visualizationScript',
+                  'calmResetScript',
+                ],
+              },
+            },
+            store: false,
+          }),
+          35000,
+          'Mindset translation'
+        )
+      );
+
+      const rawJson = normalizeAiJsonText(interaction.output_text ?? '{}');
+      const parsed = JSON.parse(rawJson);
+      return res.json({
+        ...parsed,
+        languageCode: langCode,
+      });
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 11c. Strict Native-Language TTS Narration via Gemini 3.8 Flash Lite TTS (v1beta audioAi)
+  app.post('/api/ai/mindset-tts', async (req, res) => {
+    try {
+      const { text, languageCode, languageLabel, voice, ensureLanguage } = req.body ?? {};
+      const rawText = typeof text === 'string' ? text.trim() : '';
+      if (!rawText) {
+        return res.status(400).json({ error: 'No narration text provided.' });
+      }
+
+      const langCode =
+        typeof languageCode === 'string' && languageCode.trim() ? languageCode.trim() : 'en-US';
+      const langLabel =
+        typeof languageLabel === 'string' && languageLabel.trim()
+          ? languageLabel.trim()
+          : 'English (US)';
+      const allowedVoices = new Set(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']);
+      const chosenVoice =
+        typeof voice === 'string' && allowedVoices.has(voice) ? voice : 'Kore';
+
+      let spokenText = rawText.slice(0, 3200);
+
+      // Guarantee the text to be spoken is 100% in the user's chosen language before TTS
+      if (ensureLanguage !== false) {
+        const interactionsAi = getInteractionsAiClient();
+        const translationTurn = await generateWithRetry(() =>
+          withTimeout(
+            interactionsAi.interactions.create({
+              model: MODEL_NAME,
+              input: `Target language: ${langLabel} (${langCode}).
+If the text below is ALREADY written 100% in ${langLabel} (using its native script), return it verbatim with no changes.
+Otherwise, translate and naturally adapt the entire text into warm, calm, spoken ${langLabel} (using its native script, with zero English words remaining unless the target language is English).
+Return ONLY the final spoken text — no quotes, no commentary, no labels.
+
+Text:
+${spokenText}`,
+              system_instruction: `You ensure spoken meditation scripts are strictly 100% in ${langLabel}. Output only the clean spoken text.`,
+              generation_config: {
+                thinking_level: 'low',
+              },
+              store: false,
+            }),
+            25000,
+            'Language verification'
+          )
+        );
+        const translated = (translationTurn.output_text ?? '').trim();
+        if (translated) {
+          spokenText = translated.slice(0, 3200);
+        }
+      }
+
+      const audioAi = getAudioAiClient();
+      const callTts = async (includeLanguageHint: boolean) => {
+        const speechCfg = includeLanguageHint
+          ? [{ language: langCode, voice: chosenVoice }]
+          : [{ voice: chosenVoice }];
+
+        return withTimeout(
+          audioAi.interactions.create({
+            model: 'gemini-3.8-flash-lite-tts',
+            input: [
+              {
+                type: 'text',
+                text: spokenText,
+                annotations: [
+                  {
+                    type: 'speech_metadata',
+                    style: `Warm, calm, soothing mindfulness narrator speaking naturally and fluently in ${langLabel} at a relaxed, reassuring pace`,
+                  },
+                ],
+              },
+            ],
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: speechCfg,
+            },
+            store: false,
+          }),
+          45000,
+          'Mindset TTS audio generation'
+        );
+      };
+
+      let ttsInteraction;
+      try {
+        ttsInteraction = await generateWithRetry(() => callTts(true), 1);
+      } catch (ttsErr: unknown) {
+        const status = getErrorStatusCode(ttsErr);
+        // Some regional BCP-47 locales are spoken natively from their native script without an explicit language hint
+        if (status === 400) {
+          ttsInteraction = await generateWithRetry(() => callTts(false), 1);
+        } else {
+          throw ttsErr;
+        }
+      }
+
+      const audio = ttsInteraction.output_audio;
+      if (!audio?.data) {
+        return res
+          .status(502)
+          .json({ error: `Could not synthesize calm audio in ${langLabel}. Please try again.` });
+      }
+
+      return res.json({
+        audioBase64: audio.data,
+        mimeType: audio.mime_type || 'audio/wav',
+        spokenText,
+        languageCode: langCode,
+        voice: chosenVoice,
+      });
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });

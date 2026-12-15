@@ -1115,3 +1115,454 @@ export function applyAllMindMapBranchesToProfile(
   }
   return next;
 }
+
+export interface ParsedResumeProfilePayload {
+  fullName?: string;
+  headline?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  currentRole?: string;
+  desiredRole?: string;
+  yearsExperience?: string;
+  summary?: string;
+  skills?: string[];
+  certifications?: string[];
+  experiences?: {
+    id?: string;
+    role: string;
+    company: string;
+    location: string;
+    duration: string;
+    highlights: string;
+  }[];
+  education?: {
+    id?: string;
+    degree: string;
+    institution: string;
+    year: string;
+    details: string;
+  }[];
+}
+
+const RESUME_AUTO_PREFIX = 'resume_auto_';
+
+/**
+ * Resets ALL profile, resume, and resume-derived workspace data to a completely clean state
+ * when the user removes their added resume (preserving UI preferences and course progress).
+ */
+export function resetWorkspaceDataOnResumeRemoval(
+  prev: WorkspaceProfile,
+  options?: { keepCoverLetters?: boolean }
+): WorkspaceProfile {
+  const now = new Date().toISOString();
+  const prevHub = ensureHub(prev);
+  const keptDocs = options?.keepCoverLetters
+    ? prevHub.documents.filter((d) => d.kind !== 'resume')
+    : [];
+  const emptyHub = createEmptyCareerProfileHub('');
+
+  const isLegacySampleName = /sample|rpa to ai career sprint/i.test(prev.name || '');
+  const nextWorkspaceName = isLegacySampleName ? 'My Career Workspace' : prev.name;
+
+  return {
+    ...prev,
+    name: nextWorkspaceName,
+    rawProblem: '',
+    refinedProblemStatement: '',
+    background: '',
+    currentRole: '',
+    targetRole: '',
+    yearsExperience: '',
+    skills: [],
+    constraints: '',
+    targetDeadline: '',
+    blindSpots: [],
+    tasks: [],
+    mindMapNodes: [],
+    mindMapSources: [],
+    mindMapLastReport: undefined,
+    roadmapPhases: [],
+    customRoadmapMeta: null,
+    tracker: {
+      ...prev.tracker,
+      rows: [],
+    },
+    brainDumpHistory: [],
+    atsVault: null,
+    savedResumeText: '',
+    savedRepoKit: null,
+    savedPortfolio: null,
+    projects: [],
+    interviewReports: [],
+    assistantHistory: [],
+    careerProfileHub: {
+      ...emptyHub,
+      documents: keptDocs,
+    },
+    mindset: prev.mindset
+      ? {
+          ...prev.mindset,
+          affirmations: [],
+          visualizationTitle: '',
+          visualizationMilestone: '',
+          visualizationScript: '',
+          visualizationFavorite: false,
+          savedVisualizations: [],
+          calmResetScript: '',
+        }
+      : undefined,
+    updatedAt: now,
+  };
+}
+
+/**
+ * Whenever a resume is uploaded, added, updated, or promoted to Primary,
+ * actively updates Career Profile details, core workspace fields, Mind Map source,
+ * and replaces any previous auto-synced resume suggestions across Matrix, Roadmap,
+ * Daily Focus Tracker, and Mind Map — while preserving the user's own manual items.
+ */
+export function applyResumeDataUpdateToWorkspace(
+  prev: WorkspaceProfile,
+  params: {
+    doc: CareerDocumentItem;
+    parsedProfile?: ParsedResumeProfilePayload | null;
+    nextDocuments?: CareerDocumentItem[];
+  }
+): WorkspaceProfile {
+  const now = new Date().toISOString();
+  const prevHub = ensureHub(prev);
+  const prevDetails = prevHub.details;
+  const { doc, parsedProfile } = params;
+  const cleanText = (doc.content || '').trim();
+  const signals = extractLocalSignalsFromResume(cleanText);
+
+  const extractedSkills = dedupeStrings(
+    [...(parsedProfile?.skills || []), ...signals.skills],
+    24
+  );
+  const extractedCerts = dedupeStrings(parsedProfile?.certifications || [], 16);
+
+  const nextExperiences =
+    parsedProfile?.experiences && parsedProfile.experiences.length > 0
+      ? parsedProfile.experiences.map((e) => ({
+          id: e.id || uid('exp'),
+          role: e.role || '',
+          company: e.company || '',
+          location: e.location || '',
+          duration: e.duration || '',
+          highlights: e.highlights || '',
+        }))
+      : [];
+
+  const nextEducation =
+    parsedProfile?.education && parsedProfile.education.length > 0
+      ? parsedProfile.education.map((e) => ({
+          id: e.id || uid('edu'),
+          degree: e.degree || '',
+          institution: e.institution || '',
+          year: e.year || '',
+          details: e.details || '',
+        }))
+      : [];
+
+  const resolvedCurrentRole = (
+    parsedProfile?.currentRole ||
+    signals.headlineHint ||
+    ''
+  ).trim();
+  const resolvedDesiredRole = (
+    doc.targetRole ||
+    parsedProfile?.desiredRole ||
+    resolvedCurrentRole ||
+    ''
+  ).trim();
+  const resolvedHeadline = (
+    parsedProfile?.headline ||
+    signals.headlineHint ||
+    resolvedDesiredRole ||
+    ''
+  ).trim();
+  const resolvedYears = (
+    parsedProfile?.yearsExperience ||
+    signals.yearsExperience ||
+    ''
+  ).trim();
+
+  // Actively replace profile fields with the newly added resume's extracted data
+  const updatedDetails = {
+    ...prevDetails,
+    fullName: (parsedProfile?.fullName || '').trim() || prevDetails.fullName,
+    headline: resolvedHeadline,
+    email: (parsedProfile?.email || signals.email || '').trim(),
+    phone: (parsedProfile?.phone || signals.phone || '').trim(),
+    location: (parsedProfile?.location || '').trim(),
+    linkedinUrl: (parsedProfile?.linkedinUrl || signals.linkedinUrl || '').trim(),
+    githubUrl: (parsedProfile?.githubUrl || signals.githubUrl || '').trim(),
+    portfolioUrl: (parsedProfile?.portfolioUrl || '').trim(),
+    currentRole: resolvedCurrentRole,
+    desiredRole: resolvedDesiredRole,
+    yearsExperience: resolvedYears,
+    summary: (parsedProfile?.summary || '').trim(),
+    skills: extractedSkills,
+    certifications: extractedCerts,
+    experiences: parsedProfile ? nextExperiences : prevDetails.experiences,
+    education: parsedProfile ? nextEducation : prevDetails.education,
+  };
+
+  // Ensure doc is primary in documents list
+  const baseDocs = params.nextDocuments ?? prevHub.documents;
+  const existsInList = baseDocs.some((d) => d.id === doc.id);
+  const nextDocs: CareerDocumentItem[] = (
+    existsInList
+      ? baseDocs.map((d) =>
+          d.id === doc.id
+            ? { ...doc, isPrimary: true, updatedAt: now }
+            : d.kind === 'resume'
+              ? { ...d, isPrimary: false }
+              : d
+        )
+      : [
+          { ...doc, isPrimary: true, updatedAt: now },
+          ...baseDocs.map((d) => (d.kind === 'resume' ? { ...d, isPrimary: false } : d)),
+        ]
+  );
+
+  // Strip previous auto-synced resume artifacts so old resume data never lingers
+  const cleanedTasks = prev.tasks.filter((t) => !t.id.startsWith(RESUME_AUTO_PREFIX));
+  const cleanedPhases = prev.roadmapPhases
+    .map((ph) => ({
+      ...ph,
+      milestones: ph.milestones.filter((m) => !m.id.startsWith(RESUME_AUTO_PREFIX)),
+    }))
+    .filter((ph) => !(ph.id.startsWith(RESUME_AUTO_PREFIX) && ph.milestones.length === 0));
+  const cleanedTrackerRows = prev.tracker.rows.filter(
+    (r) => !r.id.startsWith(RESUME_AUTO_PREFIX)
+  );
+  const cleanedMindMapNodes = prev.mindMapNodes.filter(
+    (n) => !n.id.startsWith(RESUME_AUTO_PREFIX)
+  );
+
+  // Keep or refresh Primary Resume source in Mind Map Sources
+  const nonResumeSources = (prev.mindMapSources || []).filter(
+    (s) => s.id !== `${RESUME_AUTO_PREFIX}source_resume`
+  );
+  const nextMindMapSources = cleanText
+    ? [
+        {
+          id: `${RESUME_AUTO_PREFIX}source_resume`,
+          title: `Primary Resume: ${doc.title}`,
+          kind: 'resume' as const,
+          content: cleanText.slice(0, 12000),
+          enabled: true,
+          addedAt: now,
+        },
+        ...nonResumeSources,
+      ]
+    : nonResumeSources;
+
+  const settings = getInterlinkSettings(prev);
+
+  // Intermediate profile with updated resume, profile fields, and cleared stale caches
+  let nextProfile: WorkspaceProfile = {
+    ...prev,
+    savedResumeText: cleanText,
+    currentRole: resolvedCurrentRole,
+    targetRole: resolvedDesiredRole,
+    yearsExperience: resolvedYears,
+    skills: extractedSkills,
+    background: updatedDetails.summary || (resolvedCurrentRole ? `${resolvedCurrentRole}${resolvedYears ? ` (${resolvedYears})` : ''}` : ''),
+    tasks: cleanedTasks,
+    roadmapPhases: cleanedPhases,
+    tracker: {
+      ...prev.tracker,
+      rows: cleanedTrackerRows,
+    },
+    mindMapNodes: cleanedMindMapNodes,
+    mindMapSources: nextMindMapSources,
+    atsVault: null,
+    savedPortfolio: null,
+    careerProfileHub: {
+      ...prevHub,
+      details: updatedDetails,
+      documents: nextDocs,
+      lastOptimization: null,
+      futureSkillsReport: null,
+      interlinkSettings: {
+        ...settings,
+        dismissedSuggestionIds: [],
+        lastSyncedAt: now,
+      },
+    },
+    updatedAt: now,
+  };
+
+  // Automatically populate fresh resume-linked items across Matrix, Roadmap, Tracker & Mind Map
+  if (settings.autoSyncEnabled && cleanText) {
+    const freshBundle = buildResumeInterlinkBundle(nextProfile);
+
+    // 1. Fresh Priority Matrix tasks
+    const newTasks: TaskItem[] = freshBundle.suggestedTasks
+      .filter((s) => !s.alreadyAdded)
+      .map((s, idx) => ({
+        id: `${RESUME_AUTO_PREFIX}task_${idx}_${Date.now()}`,
+        title: s.title,
+        description: s.description,
+        impact: s.impact,
+        speed: s.speed,
+        urgent: s.urgent,
+        important: s.important,
+        ruleTier: s.ruleTier,
+        effort: s.effort,
+        category: s.category,
+        phaseIndex: 0,
+        completed: false,
+        pinnedToday: s.urgent,
+        createdAt: now,
+      }));
+
+    // 2. Fresh Execution Roadmap milestones
+    const newMilestones = freshBundle.suggestedMilestones
+      .filter((m) => !m.alreadyAdded)
+      .map((m, idx) => ({
+        id: `${RESUME_AUTO_PREFIX}ms_${idx}_${Date.now()}`,
+        title: m.text,
+        estimatedTime: m.estimatedTime,
+        completed: false,
+        importance: m.importance,
+      }));
+
+    let nextPhases = [...nextProfile.roadmapPhases];
+    if (newMilestones.length > 0) {
+      if (nextPhases.length === 0) {
+        nextPhases = [
+          {
+            id: `${RESUME_AUTO_PREFIX}phase_${Date.now()}`,
+            timeframe: 'Weeks 1–2',
+            title: `Phase 1 · ${resolvedDesiredRole || 'Resume'} Alignment & Gap Closure`,
+            objective: `Execute high-leverage milestones derived from "${doc.title}".`,
+            milestones: newMilestones,
+          },
+        ];
+      } else {
+        const resumePhaseIdx = nextPhases.findIndex(
+          (p) => p.id.startsWith(RESUME_AUTO_PREFIX) || p.title.toLowerCase().includes('resume')
+        );
+        const targetIdx = resumePhaseIdx >= 0 ? resumePhaseIdx : 0;
+        nextPhases = nextPhases.map((p, i) =>
+          i === targetIdx ? { ...p, milestones: [...p.milestones, ...newMilestones] } : p
+        );
+      }
+    }
+
+    // 3. Fresh Daily Focus Tracker rows
+    const newTrackerRows: TrackerRow[] = freshBundle.suggestedTrackerRows
+      .filter((r) => !r.alreadyAdded)
+      .map((r, idx) => {
+        const values: Record<string, string> = {};
+        nextProfile.tracker.columns.forEach((col, cIdx) => {
+          const labelLower = col.label.toLowerCase();
+          if (cIdx === 0) values[col.key] = r.title;
+          else if (col.type === 'status' || labelLower.includes('status') || labelLower.includes('stage'))
+            values[col.key] = r.status;
+          else if (col.type === 'metric' || labelLower.includes('score') || labelLower.includes('metric'))
+            values[col.key] = r.metric;
+          else if (labelLower.includes('note') || labelLower.includes('next') || labelLower.includes('action'))
+            values[col.key] = r.notes;
+          else if (labelLower.includes('category') || labelLower.includes('type') || labelLower.includes('track'))
+            values[col.key] = r.category;
+          else values[col.key] = cIdx === 1 ? r.category : r.notes;
+        });
+        return {
+          id: `${RESUME_AUTO_PREFIX}row_${idx}_${Date.now()}`,
+          values,
+        };
+      });
+
+    // 4. Fresh Mind Map root/branches
+    let nextNodes = [...nextProfile.mindMapNodes];
+    let existingRoot = nextNodes.find((n) => n.parentId === null);
+    if (!existingRoot && freshBundle.suggestedMindMapBranches.length > 0) {
+      existingRoot = {
+        id: `${RESUME_AUTO_PREFIX}root_${Date.now()}`,
+        label: resolvedDesiredRole || resolvedCurrentRole || doc.title || 'Career Strategy',
+        notes: updatedDetails.summary || `Generated from ${doc.title}`,
+        parentId: null,
+        x: 420,
+        y: 80,
+        depth: 0,
+        importance: 'must-know',
+      };
+      nextNodes.push(existingRoot);
+    } else if (existingRoot && existingRoot.id.startsWith(RESUME_AUTO_PREFIX)) {
+      existingRoot = {
+        ...existingRoot,
+        label: resolvedDesiredRole || resolvedCurrentRole || doc.title || existingRoot.label,
+      };
+      nextNodes = nextNodes.map((n) => (n.id === existingRoot!.id ? existingRoot! : n));
+    }
+
+    if (existingRoot) {
+      freshBundle.suggestedMindMapBranches.forEach((br, bIdx) => {
+        if (br.alreadyAdded) return;
+        const brId = `${RESUME_AUTO_PREFIX}br_${bIdx}_${Date.now()}`;
+        nextNodes.push({
+          id: brId,
+          label: br.label,
+          notes: br.notes,
+          parentId: existingRoot!.id,
+          x: existingRoot!.x,
+          y: existingRoot!.y + 150,
+          depth: 1,
+          importance: br.importance,
+        });
+        br.children.forEach((ch, cIdx) => {
+          nextNodes.push({
+            id: `${RESUME_AUTO_PREFIX}ch_${bIdx}_${cIdx}_${Date.now()}`,
+            label: ch.label,
+            notes: ch.notes,
+            parentId: brId,
+            x: existingRoot!.x + 220,
+            y: existingRoot!.y + 260,
+            depth: 2,
+            importance: ch.importance,
+          });
+        });
+      });
+    }
+
+    nextProfile = {
+      ...nextProfile,
+      tasks: [...newTasks, ...nextProfile.tasks],
+      roadmapPhases: nextPhases,
+      tracker: {
+        ...nextProfile.tracker,
+        rows: [...newTrackerRows, ...nextProfile.tracker.rows],
+      },
+      mindMapNodes: nextNodes.length > 0 ? autoLayoutMindMap(nextNodes) : [],
+    };
+  }
+
+  const isLegacySampleOrGenericName =
+    /sample|rpa to ai career sprint/i.test(nextProfile.name || '') ||
+    /^my (career )?workspace$/i.test((nextProfile.name || '').trim());
+  if (
+    isLegacySampleOrGenericName &&
+    (resolvedDesiredRole || resolvedCurrentRole || updatedDetails.fullName)
+  ) {
+    nextProfile = {
+      ...nextProfile,
+      name: resolvedDesiredRole
+        ? `${resolvedDesiredRole} Sprint`
+        : resolvedCurrentRole
+          ? `${resolvedCurrentRole} Workspace`
+          : `${updatedDetails.fullName}'s Workspace`,
+    };
+  }
+
+  return nextProfile;
+}
+

@@ -53,10 +53,11 @@ import {
   applyAllMindMapBranchesToProfile,
   applyAllMilestonesToProfile,
   applyAllTaskSuggestionsToProfile,
+  applyResumeDataUpdateToWorkspace,
   applyTrackerRowSuggestionToProfile,
   buildResumeInterlinkBundle,
-  buildWorkspaceFieldsPatchFromResume,
-  extractLocalSignalsFromResume,
+  ParsedResumeProfilePayload,
+  resetWorkspaceDataOnResumeRemoval,
   updateInterlinkSettings,
 } from '../utils/resumeInterlink';
 import { CareerAtsPlaybookPanel } from './CareerAtsPlaybookPanel';
@@ -326,13 +327,14 @@ export function CareerProfileStudioView({
   onShowToast,
 }: CareerProfileStudioViewProps) {
   const hub: CareerProfileHubState = useMemo(() => {
+    const hasHub = Boolean(profile.careerProfileHub);
     const base = profile.careerProfileHub || createEmptyCareerProfileHub();
     return {
       ...base,
       details: {
         ...base.details,
-        fullName: base.details.fullName || accountDisplayName || '',
-        email: base.details.email || accountEmail || '',
+        fullName: hasHub ? base.details.fullName : accountDisplayName || '',
+        email: hasHub ? base.details.email : accountEmail || '',
         currentRole: base.details.currentRole || profile.currentRole || '',
         desiredRole: base.details.desiredRole || profile.targetRole || '',
         yearsExperience: base.details.yearsExperience || profile.yearsExperience || '',
@@ -426,8 +428,13 @@ export function CareerProfileStudioView({
   const [uploadingFile, setUploadingFile] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [confirmDeleteDocId, setConfirmDeleteDocId] = useState<string | null>(null);
+  const [confirmRemoveActiveResume, setConfirmRemoveActiveResume] = useState(false);
+  const [confirmResetAllResumes, setConfirmResetAllResumes] = useState(false);
+  const [pendingParsedProfile, setPendingParsedProfile] =
+    useState<ParsedResumeProfilePayload | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const profileImportInputRef = useRef<HTMLInputElement | null>(null);
+  const quickResumeUploadInputRef = useRef<HTMLInputElement | null>(null);
 
   // ---- TAB 3: AI Profile & Resume Optimizer State ----
   const [optDesiredRole, setOptDesiredRole] = useState(
@@ -569,15 +576,46 @@ export function CareerProfileStudioView({
     onShowToast?.('Career profile saved');
   };
 
-  const handleResetProfile = () => {
-    const clean = createEmptyCareerProfileHub();
-    setDraftDetails(clean.details);
-    setSkillsInput('');
-    setCertsInput('');
-    setLangsInput('');
-    commitHubUpdate((prev) => ({ ...prev, details: clean.details }));
+  const syncLocalFormFromProfile = (nextProfile: WorkspaceProfile) => {
+    const nextHub = nextProfile.careerProfileHub || createEmptyCareerProfileHub('');
+    const nextDetails = nextHub.details;
+    const nextResumes = nextHub.documents.filter((d) => d.kind === 'resume');
+    const nextPrimary = nextResumes.find((r) => r.isPrimary) || nextResumes[0] || null;
+
+    setDraftDetails(nextDetails);
+    setSkillsInput(nextDetails.skills.join(', '));
+    setCertsInput(nextDetails.certifications.join(', '));
+    setLangsInput(nextDetails.languages.join(', '));
+    setOptDesiredRole(nextDetails.desiredRole || nextProfile.targetRole || '');
+    setBuilderTargetRole(nextDetails.desiredRole || nextProfile.targetRole || '');
+    setOptResumeId(nextPrimary?.id || '');
+    setBuilderBaseResumeId(nextPrimary?.id || '');
+    setActiveReport(nextHub.lastOptimization || nextHub.optimizationHistory[0] || null);
+    setActiveDraft(nextHub.tailoredResumes[0] || null);
+  };
+
+  const handleRemoveResumeAndResetAll = (keepCoverLetters = false) => {
+    const resetProfile = resetWorkspaceDataOnResumeRemoval(profile, { keepCoverLetters });
+    onUpdateProfile((prev) => resetWorkspaceDataOnResumeRemoval(prev, { keepCoverLetters }));
+    syncLocalFormFromProfile(resetProfile);
+    setOptCustomResume('');
+    setDocFormOpen(false);
+    setEditingDocId(null);
+    setDocTitle('');
+    setDocTargetRole('');
+    setDocContent('');
+    setDocFileName('');
+    setPendingParsedProfile(null);
     setConfirmClearProfile(false);
-    onShowToast?.('Career profile details cleared');
+    setConfirmRemoveActiveResume(false);
+    setConfirmResetAllResumes(false);
+    setConfirmDeleteDocId(null);
+    setUploadError(null);
+    onShowToast?.('Added resume removed & all profile and workspace data reset');
+  };
+
+  const handleResetProfile = () => {
+    handleRemoveResumeAndResetAll(false);
   };
 
   const handleAddExperience = () => {
@@ -724,7 +762,8 @@ export function CareerProfileStudioView({
     setDocTargetRole(draftDetails.desiredRole || profile.targetRole || '');
     setDocContent('');
     setDocFileName('');
-    setDocMakePrimary(kind === 'resume' && resumes.length === 0);
+    setDocMakePrimary(kind === 'resume');
+    setPendingParsedProfile(null);
     setUploadError(null);
     setDocFormOpen(true);
   };
@@ -737,6 +776,7 @@ export function CareerProfileStudioView({
     setDocContent(docItem.content);
     setDocFileName(docItem.fileName || '');
     setDocMakePrimary(Boolean(docItem.isPrimary));
+    setPendingParsedProfile(null);
     setUploadError(null);
     setDocFormOpen(true);
   };
@@ -760,19 +800,14 @@ export function CareerProfileStudioView({
         lowerName.endsWith('.txt') ||
         lowerName.endsWith('.md') ||
         lowerName.endsWith('.markdown');
+      const isDocx =
+        lowerName.endsWith('.docx') ||
+        file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-      if (isPlainText && mode === 'vault-form') {
-        const text = await file.text();
-        setDocContent(text);
-        setDocFileName(file.name);
-        if (!docTitle.trim()) {
-          setDocTitle(file.name.replace(/\.[^.]+$/, ''));
-        }
-        onShowToast?.(`Loaded ${file.name}`);
-      } else {
-        const base64Data = await fileToBase64(file);
-        const safeMime =
-          file.type ||
+      const base64Data = await fileToBase64(file);
+      const safeMime = isDocx
+        ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        : file.type ||
           (lowerName.endsWith('.pdf')
             ? 'application/pdf'
             : lowerName.endsWith('.png')
@@ -780,124 +815,72 @@ export function CareerProfileStudioView({
               : lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')
                 ? 'image/jpeg'
                 : 'text/plain');
+
+      let extractedText = '';
+      let suggestedTitle = file.name.replace(/\.[^.]+$/, '');
+      let parsedProfile: ParsedResumeProfilePayload | undefined;
+
+      try {
         const extracted = await extractDocumentTextWithAI({
           fileName: file.name,
           mimeType: safeMime,
           base64Data,
-          extractProfileFields: mode === 'profile-import' || autoFillProfileOnUpload,
+          extractProfileFields: mode === 'profile-import' || (docKind === 'resume' && autoFillProfileOnUpload),
         });
-
-        if (mode === 'profile-import') {
-          const parsed = extracted.parsedProfile;
-          const cleanText = extracted.extractedText?.trim() || '';
-          const localSignals = extractLocalSignalsFromResume(cleanText);
-          const mergedSkills = Array.from(
-            new Set(
-              [
-                ...(draftDetails.skills || []),
-                ...(parsed?.skills || []),
-                ...localSignals.skills,
-              ].filter(Boolean)
-            )
-          );
-          const mergedCerts = Array.from(
-            new Set([...(draftDetails.certifications || []), ...(parsed?.certifications || [])].filter(Boolean))
-          );
-          const mergedExperiences: CareerExperienceItem[] =
-            parsed?.experiences && parsed.experiences.length > 0 && draftDetails.experiences.length === 0
-              ? parsed.experiences.map((e) => ({ ...e, id: e.id || uid('exp') }))
-              : draftDetails.experiences;
-          const mergedEducation: CareerEducationItem[] =
-            parsed?.education && parsed.education.length > 0 && draftDetails.education.length === 0
-              ? parsed.education.map((e) => ({ ...e, id: e.id || uid('edu') }))
-              : draftDetails.education;
-
-          const nextDetails: CareerProfileDetails = {
-            ...draftDetails,
-            fullName: draftDetails.fullName || parsed?.fullName || '',
-            headline: draftDetails.headline || parsed?.headline || localSignals.headlineHint || '',
-            email: draftDetails.email || parsed?.email || localSignals.email || '',
-            phone: draftDetails.phone || parsed?.phone || localSignals.phone || '',
-            location: draftDetails.location || parsed?.location || '',
-            linkedinUrl: draftDetails.linkedinUrl || parsed?.linkedinUrl || localSignals.linkedinUrl || '',
-            githubUrl: draftDetails.githubUrl || parsed?.githubUrl || localSignals.githubUrl || '',
-            portfolioUrl: draftDetails.portfolioUrl || parsed?.portfolioUrl || '',
-            currentRole: draftDetails.currentRole || parsed?.currentRole || localSignals.headlineHint || '',
-            yearsExperience:
-              draftDetails.yearsExperience || parsed?.yearsExperience || localSignals.yearsExperience || '',
-            summary: draftDetails.summary || parsed?.summary || '',
-            skills: mergedSkills,
-            certifications: mergedCerts,
-            experiences: mergedExperiences,
-            education: mergedEducation,
-          };
-
-          setDraftDetails(nextDetails);
-          setSkillsInput(mergedSkills.join(', '));
-          setCertsInput(mergedCerts.join(', '));
-
-          const now = new Date().toISOString();
-          const makePrimary = resumes.length === 0;
-          const newDoc: CareerDocumentItem | null = cleanText
-            ? {
-                id: uid('doc'),
-                kind: 'resume',
-                title: extracted.suggestedTitle || file.name.replace(/\.[^.]+$/, ''),
-                targetRole: nextDetails.desiredRole || profile.targetRole || '',
-                content: cleanText,
-                fileName: file.name,
-                isPrimary: makePrimary,
-                source: 'uploaded',
-                createdAt: now,
-                updatedAt: now,
-              }
-            : null;
-
-          const extraPatch = cleanText
-            ? buildWorkspaceFieldsPatchFromResume(
-                {
-                  ...profile,
-                  careerProfileHub: { ...hub, details: nextDetails },
-                },
-                cleanText,
-                nextDetails.desiredRole
-              )
-            : {
-                currentRole: nextDetails.currentRole || profile.currentRole,
-                yearsExperience: nextDetails.yearsExperience || profile.yearsExperience,
-                skills: mergedSkills.length > 0 ? mergedSkills : profile.skills,
-              };
-
-          commitHubUpdate(
-            (prev) => ({
-              ...prev,
-              details: nextDetails,
-              documents: newDoc ? [newDoc, ...prev.documents] : prev.documents,
-              interlinkSettings: {
-                autoSyncEnabled: prev.interlinkSettings?.autoSyncEnabled ?? true,
-                syncProfileFields: prev.interlinkSettings?.syncProfileFields ?? true,
-                dismissedSuggestionIds: prev.interlinkSettings?.dismissedSuggestionIds ?? [],
-                lastSyncedAt: now,
-              },
-            }),
-            makePrimary || !profile.savedResumeText ? extraPatch : {
-              currentRole: extraPatch.currentRole ?? profile.currentRole,
-              yearsExperience: extraPatch.yearsExperience ?? profile.yearsExperience,
-              skills: extraPatch.skills ?? profile.skills,
-            }
-          );
-          onShowToast?.('Profile imported, resume saved & suggestions interlinked across all features');
+        extractedText = (extracted.extractedText || '').trim();
+        if (extracted.suggestedTitle) suggestedTitle = extracted.suggestedTitle;
+        parsedProfile = extracted.parsedProfile;
+      } catch (aiErr) {
+        if (isPlainText) {
+          extractedText = (await file.text()).trim();
         } else {
-          setDocContent(extracted.extractedText || '');
-          setDocFileName(file.name);
-          if (!docTitle.trim()) {
-            setDocTitle(extracted.suggestedTitle || file.name.replace(/\.[^.]+$/, ''));
-          }
-          if (autoFillProfileOnUpload && docKind === 'resume' && extracted.parsedProfile) {
-            mergeParsedProfileIntoDraft(extracted.parsedProfile);
-          }
-          onShowToast?.(`Extracted text from ${file.name}`);
+          throw aiErr;
         }
+      }
+
+      if (!extractedText) {
+        throw new Error('Could not extract readable text from that file. Please try another PDF, DOCX, TXT, or MD file.');
+      }
+
+      if (mode === 'profile-import') {
+        const now = new Date().toISOString();
+        const newDoc: CareerDocumentItem = {
+          id: uid('doc'),
+          kind: 'resume',
+          title: suggestedTitle || file.name.replace(/\.[^.]+$/, ''),
+          targetRole: (parsedProfile?.desiredRole || parsedProfile?.currentRole || '').trim(),
+          content: extractedText,
+          fileName: file.name,
+          isPrimary: true,
+          source: 'uploaded',
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        const previewNext = applyResumeDataUpdateToWorkspace(profile, {
+          doc: newDoc,
+          parsedProfile: parsedProfile || null,
+        });
+        onUpdateProfile((prev) =>
+          applyResumeDataUpdateToWorkspace(prev, {
+            doc: newDoc,
+            parsedProfile: parsedProfile || null,
+          })
+        );
+        syncLocalFormFromProfile(previewNext);
+        setConfirmRemoveActiveResume(false);
+        setConfirmResetAllResumes(false);
+        onShowToast?.(`Uploaded "${file.name}" — profile & all workspace data updated`);
+      } else {
+        setDocContent(extractedText);
+        setDocFileName(file.name);
+        if (!docTitle.trim()) {
+          setDocTitle(suggestedTitle);
+        }
+        if (docKind === 'resume' && autoFillProfileOnUpload && parsedProfile) {
+          setPendingParsedProfile(parsedProfile);
+        }
+        onShowToast?.(`Extracted text from ${file.name} — click Save to Vault to update all data`);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to extract text from that file.';
@@ -918,50 +901,50 @@ export function CareerProfileStudioView({
     }
 
     const now = new Date().toISOString();
-    const shouldBePrimary = docKind === 'resume' && (docMakePrimary || resumes.length === 0);
-    const localSignals = docKind === 'resume' ? extractLocalSignalsFromResume(cleanContent) : null;
+    const existingDoc = editingDocId ? hub.documents.find((d) => d.id === editingDocId) : null;
+    const shouldBePrimary =
+      docKind === 'resume' &&
+      (docMakePrimary || resumes.length === 0 || Boolean(existingDoc?.isPrimary));
 
-    // Non-destructively enrich empty Career Profile fields from resume content
-    let enrichedDetails = draftDetails;
-    if (shouldBePrimary && localSignals) {
-      const mergedSkills = Array.from(
-        new Set([...(draftDetails.skills || []), ...localSignals.skills].filter(Boolean))
+    if (docKind === 'resume' && shouldBePrimary) {
+      const targetDoc: CareerDocumentItem = existingDoc
+        ? {
+            ...existingDoc,
+            kind: 'resume',
+            title: cleanTitle,
+            targetRole: docTargetRole.trim(),
+            content: cleanContent,
+            fileName: docFileName || existingDoc.fileName,
+            isPrimary: true,
+            updatedAt: now,
+          }
+        : {
+            id: uid('doc'),
+            kind: 'resume',
+            title: cleanTitle,
+            targetRole: docTargetRole.trim(),
+            content: cleanContent,
+            fileName: docFileName || undefined,
+            isPrimary: true,
+            source: docFileName ? 'uploaded' : 'manual',
+            createdAt: now,
+            updatedAt: now,
+          };
+
+      const previewNext = applyResumeDataUpdateToWorkspace(profile, {
+        doc: targetDoc,
+        parsedProfile: pendingParsedProfile,
+      });
+      onUpdateProfile((prev) =>
+        applyResumeDataUpdateToWorkspace(prev, {
+          doc: targetDoc,
+          parsedProfile: pendingParsedProfile,
+        })
       );
-      enrichedDetails = {
-        ...draftDetails,
-        email: draftDetails.email || localSignals.email || '',
-        phone: draftDetails.phone || localSignals.phone || '',
-        linkedinUrl: draftDetails.linkedinUrl || localSignals.linkedinUrl || '',
-        githubUrl: draftDetails.githubUrl || localSignals.githubUrl || '',
-        desiredRole: draftDetails.desiredRole || docTargetRole.trim() || '',
-        currentRole: draftDetails.currentRole || localSignals.headlineHint || '',
-        yearsExperience: draftDetails.yearsExperience || localSignals.yearsExperience || '',
-        skills: mergedSkills,
-      };
-      setDraftDetails(enrichedDetails);
-      setSkillsInput(mergedSkills.join(', '));
-    }
-
-    const workspacePatch = shouldBePrimary
-      ? buildWorkspaceFieldsPatchFromResume(
-          {
-            ...profile,
-            careerProfileHub: { ...hub, details: enrichedDetails },
-          },
-          cleanContent,
-          docTargetRole.trim() || enrichedDetails.desiredRole
-        )
-      : undefined;
-
-    commitHubUpdate(
-      (prev) => {
+      syncLocalFormFromProfile(previewNext);
+    } else {
+      commitHubUpdate((prev) => {
         let nextDocs = [...prev.documents];
-        if (shouldBePrimary) {
-          nextDocs = nextDocs.map((d) =>
-            d.kind === 'resume' ? { ...d, isPrimary: false } : d
-          );
-        }
-
         if (editingDocId) {
           nextDocs = nextDocs.map((d) =>
             d.id === editingDocId
@@ -972,7 +955,7 @@ export function CareerProfileStudioView({
                   targetRole: docTargetRole.trim(),
                   content: cleanContent,
                   fileName: docFileName || d.fileName,
-                  isPrimary: docKind === 'resume' ? shouldBePrimary || Boolean(d.isPrimary) : false,
+                  isPrimary: false,
                   updatedAt: now,
                 }
               : d
@@ -985,37 +968,26 @@ export function CareerProfileStudioView({
             targetRole: docTargetRole.trim(),
             content: cleanContent,
             fileName: docFileName || undefined,
-            isPrimary: shouldBePrimary,
+            isPrimary: false,
             source: docFileName ? 'uploaded' : 'manual',
             createdAt: now,
             updatedAt: now,
           };
           nextDocs = [newDoc, ...nextDocs];
         }
-
-        return {
-          ...prev,
-          details: shouldBePrimary ? enrichedDetails : prev.details,
-          documents: nextDocs,
-          interlinkSettings: {
-            autoSyncEnabled: prev.interlinkSettings?.autoSyncEnabled ?? true,
-            syncProfileFields: prev.interlinkSettings?.syncProfileFields ?? true,
-            dismissedSuggestionIds: prev.interlinkSettings?.dismissedSuggestionIds ?? [],
-            lastSyncedAt: shouldBePrimary ? now : prev.interlinkSettings?.lastSyncedAt,
-          },
-        };
-      },
-      workspacePatch
-    );
+        return { ...prev, documents: nextDocs };
+      });
+    }
 
     setDocFormOpen(false);
     setEditingDocId(null);
+    setPendingParsedProfile(null);
     setUploadError(null);
     onShowToast?.(
       docKind === 'resume' && shouldBePrimary
         ? editingDocId
-          ? 'Primary resume updated & interlinked across all workspace features'
-          : 'Resume saved & auto-suggestions populated across your workspace'
+          ? 'Resume updated — profile & all workspace data refreshed'
+          : 'Resume added — profile & all workspace data updated'
         : editingDocId
           ? `${docKind === 'resume' ? 'Resume' : 'Cover letter'} updated`
           : `${docKind === 'resume' ? 'Resume' : 'Cover letter'} added to vault`
@@ -1024,79 +996,60 @@ export function CareerProfileStudioView({
 
   const handleSetPrimaryResume = (docItem: CareerDocumentItem) => {
     if (docItem.kind !== 'resume') return;
-    const now = new Date().toISOString();
-    const localSignals = extractLocalSignalsFromResume(docItem.content);
-    const mergedSkills = Array.from(
-      new Set([...(draftDetails.skills || []), ...localSignals.skills].filter(Boolean))
+    const previewNext = applyResumeDataUpdateToWorkspace(profile, {
+      doc: { ...docItem, isPrimary: true },
+    });
+    onUpdateProfile((prev) =>
+      applyResumeDataUpdateToWorkspace(prev, {
+        doc: { ...docItem, isPrimary: true },
+      })
     );
-    const enrichedDetails: CareerProfileDetails = {
-      ...draftDetails,
-      desiredRole: draftDetails.desiredRole || docItem.targetRole || '',
-      currentRole: draftDetails.currentRole || localSignals.headlineHint || '',
-      yearsExperience: draftDetails.yearsExperience || localSignals.yearsExperience || '',
-      skills: mergedSkills,
-    };
-    setDraftDetails(enrichedDetails);
-    setSkillsInput(mergedSkills.join(', '));
-
-    const workspacePatch = buildWorkspaceFieldsPatchFromResume(
-      {
-        ...profile,
-        careerProfileHub: { ...hub, details: enrichedDetails },
-      },
-      docItem.content,
-      docItem.targetRole || enrichedDetails.desiredRole
-    );
-
-    commitHubUpdate(
-      (prev) => ({
-        ...prev,
-        details: enrichedDetails,
-        documents: prev.documents.map((d) =>
-          d.kind === 'resume' ? { ...d, isPrimary: d.id === docItem.id } : d
-        ),
-        interlinkSettings: {
-          autoSyncEnabled: prev.interlinkSettings?.autoSyncEnabled ?? true,
-          syncProfileFields: prev.interlinkSettings?.syncProfileFields ?? true,
-          dismissedSuggestionIds: prev.interlinkSettings?.dismissedSuggestionIds ?? [],
-          lastSyncedAt: now,
-        },
-      }),
-      workspacePatch
-    );
-    setOptResumeId(docItem.id);
-    setBuilderBaseResumeId(docItem.id);
-    onShowToast?.(`"${docItem.title}" set as primary resume & interlinked across all features`);
+    syncLocalFormFromProfile(previewNext);
+    onShowToast?.(`"${docItem.title}" set as Primary Resume — profile & all workspace data updated`);
   };
 
   const handleDeleteDocument = (id: string) => {
     const target = hub.documents.find((d) => d.id === id);
     const remaining = hub.documents.filter((d) => d.id !== id);
     const remainingResumes = remaining.filter((d) => d.kind === 'resume');
-    let nextSavedResumeText: string | undefined;
 
-    if (target?.kind === 'resume' && target.isPrimary) {
-      if (remainingResumes.length > 0) {
-        remainingResumes[0] = { ...remainingResumes[0], isPrimary: true };
-        nextSavedResumeText = remainingResumes[0].content;
-      } else {
-        nextSavedResumeText = '';
+    if (target?.kind === 'resume') {
+      if (remainingResumes.length === 0) {
+        // Last / only resume removed -> reset EVERY profile & workspace data cleanly
+        handleRemoveResumeAndResetAll(true);
+        return;
+      }
+
+      if (target.isPrimary) {
+        const promoted = { ...remainingResumes[0], isPrimary: true };
+        const previewNext = applyResumeDataUpdateToWorkspace(profile, {
+          doc: promoted,
+          nextDocuments: remaining,
+        });
+        onUpdateProfile((prev) => {
+          const prevRemaining = (prev.careerProfileHub?.documents || []).filter((d) => d.id !== id);
+          const nextFirst = prevRemaining.find((d) => d.kind === 'resume');
+          if (!nextFirst) {
+            return resetWorkspaceDataOnResumeRemoval(prev, { keepCoverLetters: true });
+          }
+          return applyResumeDataUpdateToWorkspace(prev, {
+            doc: { ...nextFirst, isPrimary: true },
+            nextDocuments: prevRemaining,
+          });
+        });
+        syncLocalFormFromProfile(previewNext);
+        setConfirmDeleteDocId(null);
+        onShowToast?.(
+          `Resume removed — switched to "${promoted.title}" and refreshed all workspace data`
+        );
+        return;
       }
     }
 
-    commitHubUpdate(
-      (prev) => {
-        let nextDocs = prev.documents.filter((d) => d.id !== id);
-        if (target?.kind === 'resume' && target.isPrimary) {
-          const firstIdx = nextDocs.findIndex((d) => d.kind === 'resume');
-          if (firstIdx >= 0) {
-            nextDocs = nextDocs.map((d, idx) => (idx === firstIdx ? { ...d, isPrimary: true } : d));
-          }
-        }
-        return { ...prev, documents: nextDocs };
-      },
-      nextSavedResumeText !== undefined ? { savedResumeText: nextSavedResumeText } : undefined
-    );
+    commitHubUpdate((prev) => ({
+      ...prev,
+      documents: prev.documents.filter((d) => d.id !== id),
+    }));
 
     if (optResumeId === id) setOptResumeId('');
     if (optCoverLetterId === id) setOptCoverLetterId('');
@@ -1390,6 +1343,135 @@ export function CareerProfileStudioView({
         </div>
       </section>
 
+      {/* ==================== DIRECT RESUME UPLOAD, REPLACE & FULL RESET BAR ==================== */}
+      <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+        <input
+          ref={quickResumeUploadInputRef}
+          type="file"
+          accept=".pdf,.docx,.txt,.md,.markdown,.png,.jpg,.jpeg"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            void handleUploadFile(file, 'profile-import');
+          }}
+        />
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg accent-soft-bg flex items-center justify-center shrink-0 mt-0.5">
+              <FileText className="w-4 h-4 accent-text" />
+            </div>
+            <div className="min-w-0">
+              {primaryResume ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      Active Resume: {primaryResume.title}
+                    </span>
+                    {primaryResume.fileName && (
+                      <span className="text-slate-500 dark:text-slate-400 font-mono text-[11px]">
+                        ({primaryResume.fileName})
+                      </span>
+                    )}
+                    <span className="text-slate-400" aria-hidden="true">·</span>
+                    <span className="font-mono-num text-emerald-600 dark:text-emerald-400 font-medium">
+                      {primaryResume.content.split(/\s+/).filter(Boolean).length} words
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Uploading a new resume automatically updates your Profile, Skills, Matrix, Roadmap, Tracker &amp; Mind Map. Removing it resets all data cleanly.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Upload Your Resume to Auto-Populate Everything
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Supports PDF, DOCX, TXT, MD, PNG &amp; JPG (up to 4 MB). Every section of your profile and workspace updates automatically when a resume is added.
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => quickResumeUploadInputRef.current?.click()}
+              disabled={uploadingFile}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg accent-bg text-white text-xs font-semibold hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
+            >
+              {uploadingFile ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {uploadingFile
+                  ? 'Extracting & Updating...'
+                  : primaryResume
+                    ? 'Upload New / Replace Resume'
+                    : 'Upload Resume'}
+              </span>
+            </button>
+
+            {!primaryResume && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('documents');
+                  openNewDocForm('resume');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Paste Text
+              </button>
+            )}
+
+            {primaryResume &&
+              (confirmRemoveActiveResume ? (
+                <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60">
+                  <span className="text-[11px] font-medium text-red-700 dark:text-red-300 px-1.5">
+                    Reset all data?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRemoveActiveResume(false)}
+                    className="px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveResumeAndResetAll(false)}
+                    className="px-2.5 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md whitespace-nowrap"
+                  >
+                    Confirm Remove &amp; Reset
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemoveActiveResume(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/60 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Remove Resume &amp; Reset All Data
+                </button>
+              ))}
+          </div>
+        </div>
+
+        {uploadError && (
+          <div className="flex items-start gap-2 p-3 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{uploadError}</span>
+          </div>
+        )}
+      </section>
+
       {/* ==================== WORKSPACE INTERLINK & USER CHOICE BAR ==================== */}
       {interlinkBundle.hasContext && (
         <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
@@ -1584,7 +1666,7 @@ export function CareerProfileStudioView({
               <input
                 ref={profileImportInputRef}
                 type="file"
-                accept=".pdf,.txt,.md,.png,.jpg,.jpeg"
+                accept=".pdf,.docx,.txt,.md,.markdown,.png,.jpg,.jpeg"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -1603,7 +1685,7 @@ export function CareerProfileStudioView({
                 ) : (
                   <Upload className="w-3.5 h-3.5" />
                 )}
-                <span>{uploadingFile ? 'Extracting...' : 'Auto-Fill from Resume File'}</span>
+                <span>{uploadingFile ? 'Extracting...' : 'Upload Resume & Auto-Fill'}</span>
               </button>
               <button
                 type="submit"
@@ -2089,7 +2171,7 @@ export function CareerProfileStudioView({
                     onClick={handleResetProfile}
                     className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg"
                   >
-                    Confirm Clear Profile
+                    Confirm Reset All Data
                   </button>
                 </>
               ) : (
@@ -2099,7 +2181,7 @@ export function CareerProfileStudioView({
                   className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 rounded-lg border border-slate-200 dark:border-slate-700"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Clear Details
+                  Reset All Data
                 </button>
               )}
               <button
@@ -2141,6 +2223,34 @@ export function CareerProfileStudioView({
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {resumes.length > 0 &&
+                (confirmResetAllResumes ? (
+                  <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetAllResumes(false)}
+                      className="px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveResumeAndResetAll(false)}
+                      className="px-2.5 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                    >
+                      Confirm Reset All
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetAllResumes(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Remove Resumes &amp; Reset
+                  </button>
+                ))}
               <button
                 type="button"
                 onClick={() => openNewDocForm('resume')}
@@ -2236,12 +2346,12 @@ export function CareerProfileStudioView({
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5">
                   <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                    Upload File (.pdf, .txt, .md, .png, .jpg — max 4 MB)
+                    Upload File (.pdf, .docx, .txt, .md, .png, .jpg — max 4 MB)
                   </div>
                   <div className="text-[11px] text-slate-500">
                     {docFileName
                       ? `Attached: ${docFileName}`
-                      : 'PDFs and images are cleanly parsed into editable text automatically.'}
+                      : 'PDF, DOCX, text, and images are extracted into editable text and synced automatically.'}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -2253,13 +2363,13 @@ export function CareerProfileStudioView({
                         onChange={(e) => setAutoFillProfileOnUpload(e.target.checked)}
                         className="rounded border-slate-300"
                       />
-                      <span>Also auto-fill empty Profile fields</span>
+                      <span>Update Profile &amp; Workspace data on save</span>
                     </label>
                   )}
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg"
+                    accept=".pdf,.docx,.txt,.md,.markdown,.png,.jpg,.jpeg"
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
@@ -2512,9 +2622,11 @@ export function CareerProfileStudioView({
                           <button
                             type="button"
                             onClick={() => handleDeleteDocument(docItem.id)}
-                            className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 rounded"
+                            className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 rounded whitespace-nowrap"
                           >
-                            Remove
+                            {docItem.kind === 'resume' && resumes.length === 1
+                              ? 'Remove & Reset All'
+                              : 'Remove'}
                           </button>
                         </div>
                       ) : (

@@ -547,7 +547,7 @@ export function SupportAgentWidget({
     <>
       {/* Dual Floating Launcher Dock: Google AI Mode + AI Support */}
       {!open && (
-        <div className="landscape-compact-fab fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom,0px))] md:bottom-5 right-3 sm:right-5 pr-safe z-40 flex items-center gap-1.5 sm:gap-2 max-w-[calc(100vw-1.5rem)]">
+        <div className="landscape-compact-fab fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-3 sm:right-4 z-40 flex items-center gap-1.5 max-w-[calc(100vw-1.5rem)]">
           <button
             type="button"
             onClick={() => {
@@ -555,11 +555,11 @@ export function SupportAgentWidget({
               setOpen(true);
             }}
             aria-label="Open Google AI Mode (Gemini Free)"
-            className="min-h-[40px] sm:min-h-[44px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-full shadow-lg bg-white dark:bg-[#111827] border border-indigo-200 dark:border-indigo-700/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
+            className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full shadow-md bg-white/95 dark:bg-[#111827]/95 backdrop-blur-sm border border-indigo-200 dark:border-indigo-700/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
           >
-            <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
-            <span className="hidden md:inline">Google AI Mode</span>
-            <span className="md:hidden">AI Mode</span>
+            <Sparkles className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+            <span className="hidden lg:inline">Google AI Mode</span>
+            <span className="lg:hidden">AI Mode</span>
           </button>
 
           {supportEnabled && (
@@ -571,16 +571,16 @@ export function SupportAgentWidget({
                 setUnreadAdminReply(false);
               }}
               aria-label="Open AI Support Agent"
-              className="min-h-[40px] sm:min-h-[44px] inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-full shadow-lg bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
+              className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full shadow-md bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
             >
               <span className="relative flex items-center justify-center">
-                <Headphones className="w-4 h-4" />
+                <Headphones className="w-3.5 h-3.5" />
                 {unreadAdminReply && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />
+                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />
                 )}
               </span>
-              <span className="hidden md:inline">AI Support</span>
-              <span className="md:hidden">Help</span>
+              <span className="hidden lg:inline">AI Support</span>
+              <span className="lg:hidden">Help</span>
             </button>
           )}
         </div>

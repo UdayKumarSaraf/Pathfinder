@@ -354,7 +354,7 @@ export class MindsetAmbienceEngine {
 export function splitScriptForSpeech(text: string): string[] {
   const cleaned = text.replace(/\s+/g, ' ').trim();
   if (!cleaned) return [];
-  const rawSentences = cleaned.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [cleaned];
+  const rawSentences = cleaned.match(/[^.!?।。！？؟]+[.!?।。！？؟]+|[^.!?।。！？؟]+$/g) ?? [cleaned];
   const chunks: string[] = [];
   let current = '';
 

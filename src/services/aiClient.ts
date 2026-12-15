@@ -301,16 +301,56 @@ export interface MindsetSessionResponse {
   visualizationTitle: string;
   visualizationScript: string;
   calmResetScript: string;
+  languageCode?: string;
 }
 
 export async function generateMindsetSessionWithAI(params: {
   milestoneFocus?: string;
   profile: WorkspaceProfile;
+  languageCode?: string;
+  languageLabel?: string;
 }): Promise<MindsetSessionResponse> {
   return postJson<MindsetSessionResponse>('/api/ai/mindset-session', {
     milestoneFocus: params.milestoneFocus || '',
+    languageCode: params.languageCode || 'en-US',
+    languageLabel: params.languageLabel || 'English (US)',
     profileContext: buildProfileContext(params.profile),
   });
+}
+
+export async function translateMindsetSessionWithAI(params: {
+  targetLanguageCode: string;
+  targetLanguageLabel: string;
+  affirmations: { id: string; text: string; category: string }[];
+  visualizationTitle: string;
+  visualizationScript: string;
+  calmResetScript: string;
+}): Promise<{
+  affirmations: { id: string; text: string; category: string }[];
+  visualizationTitle: string;
+  visualizationScript: string;
+  calmResetScript: string;
+  languageCode: string;
+}> {
+  return postJson('/api/ai/mindset-translate', params);
+}
+
+export interface MindsetSpeechResponse {
+  audioBase64: string;
+  mimeType: string;
+  spokenText: string;
+  languageCode: string;
+  voice: string;
+}
+
+export async function synthesizeMindsetSpeechWithAI(params: {
+  text: string;
+  languageCode: string;
+  languageLabel: string;
+  voice?: string;
+  ensureLanguage?: boolean;
+}): Promise<MindsetSpeechResponse> {
+  return postJson<MindsetSpeechResponse>('/api/ai/mindset-tts', params);
 }
 
 export interface CustomRoleRoadmapResponse {

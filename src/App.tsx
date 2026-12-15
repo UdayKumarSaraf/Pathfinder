@@ -826,6 +826,18 @@ export default function App() {
     showToast('Workspace preferences saved');
   };
 
+  const handleRenameProfile = (id: string, nextName: string) => {
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    setAppState((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === id ? { ...p, name: trimmed, updatedAt: new Date().toISOString() } : p
+      ),
+    }));
+    showToast(`Renamed workspace to "${trimmed}"`);
+  };
+
   const handleDeleteProfile = (id: string) => {
     if (user) {
       deleteWorkspaceFromCloud(user, id).catch(() => {});
@@ -1290,29 +1302,23 @@ export default function App() {
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2 text-sm min-w-0">
+            <div className="flex items-center gap-2 text-sm min-w-0 flex-1">
               <span className="font-display text-base font-bold text-slate-900 dark:text-slate-100 md:hidden whitespace-nowrap truncate">
                 {activeView === 'overview' ? 'PathFinder' : VIEW_META[activeView].shortLabel}
               </span>
-              <span className="hidden lg:inline text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
-                {activeProfile.name}
-              </span>
-              <span className="hidden lg:inline text-slate-300 dark:text-slate-700" aria-hidden="true">
-                /
-              </span>
-              <span className="hidden md:inline font-medium text-slate-900 dark:text-slate-100 truncate">
+              <span className="hidden md:inline font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {VIEW_META[activeView].label}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Plans / Free vs Pro Badge (Desktop header; mobile/landscape lives in Bottom Sheet) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
+            {/* Plans / Free vs Pro Badge (XL desktop; mobile & compact laptop live in Bottom Sheet / Switcher) */}
             {(platformConfig?.showPricingInApp ?? true) && (
               <button
                 type="button"
                 onClick={() => setPricingModalOpen(true)}
-                className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 whitespace-nowrap shrink-0"
+                className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 whitespace-nowrap shrink-0"
               >
                 <Crown className="w-3.5 h-3.5 shrink-0" />
                 <span>
@@ -1328,13 +1334,15 @@ export default function App() {
             )}
 
             {/* Top-Bar Cross-Device PWA Install & Phone QR Button */}
-            <PWAInstallButton compact externalOpenTrigger={installGuideTrigger} />
+            <div className="hidden xl:flex shrink-0">
+              <PWAInstallButton compact externalOpenTrigger={installGuideTrigger} />
+            </div>
 
-            {/* Guided / Pro Toggle */}
+            {/* Guided / Pro Toggle (XL desktop; available inside Workspace Switcher on smaller widths) */}
             <div
               role="group"
               aria-label="Experience mode"
-              className="hidden lg:inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shrink-0"
+              className="hidden xl:inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shrink-0"
             >
               <button
                 type="button"
@@ -1366,6 +1374,9 @@ export default function App() {
               profiles={appState.profiles}
               activeProfile={activeProfile}
               onSelectProfile={handleSelectProfile}
+              onRenameProfile={handleRenameProfile}
+              onDeleteProfile={handleDeleteProfile}
+              onSetExperienceLevel={handleSetExperienceLevel}
               onOpenWizard={() => setWizardOpen(true)}
               onOpenSettings={() => setSettingsOpen(true)}
               onToggleColorMode={handleToggleColorMode}
@@ -1376,19 +1387,19 @@ export default function App() {
 
             {/* Account / Login & Signup Controls */}
             {isAuthenticated ? (
-              <div className="hidden md:flex items-center gap-1.5 pl-1 border-l border-slate-200 dark:border-slate-800">
+              <div className="hidden md:flex items-center gap-1.5 pl-1.5 border-l border-slate-200 dark:border-slate-800 shrink-0">
                 <span
                   title={authBadgeLabel}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-900 rounded-lg whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-900 rounded-lg whitespace-nowrap"
                 >
                   {cloudSyncing ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin accent-text" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin accent-text shrink-0" />
                   ) : user ? (
-                    <Cloud className="w-3.5 h-3.5 text-emerald-500" />
+                    <Cloud className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   ) : (
-                    <UserCircle2 className="w-3.5 h-3.5 text-slate-500" />
+                    <UserCircle2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   )}
-                  <span className="max-w-[96px] truncate">{displayName}</span>
+                  <span className="hidden lg:inline max-w-[88px] truncate">{displayName}</span>
                 </span>
                 <button
                   type="button"
@@ -1399,7 +1410,7 @@ export default function App() {
                   }}
                   title="Sign out"
                   aria-label="Sign out"
-                  className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg border border-slate-200 dark:border-slate-700"
+                  className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
@@ -1483,7 +1494,7 @@ export default function App() {
         <main
           className={`flex-1 min-w-0 px-3.5 sm:px-6 lg:px-8 pl-safe pr-safe ${
             isPro ? 'py-4 sm:py-6' : 'py-4 sm:py-7'
-          } pb-[calc(8rem+env(safe-area-inset-bottom,0px))] md:pb-12 max-w-7xl w-full mx-auto`}
+          } pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] md:pb-24 max-w-7xl w-full mx-auto overflow-x-clip`}
         >
           <Suspense fallback={<PageLoader />}>
             {!activeFeatureAccess.allowed ? (
@@ -1501,6 +1512,10 @@ export default function App() {
                     onNavigateView={navigateToView}
                     onSelectProfile={handleSelectProfile}
                     onUpdateProfile={updateActiveProfile}
+                    onOpenWizard={() => setWizardOpen(true)}
+                    onRenameProfile={handleRenameProfile}
+                    onDeleteProfile={handleDeleteProfile}
+                    onOpenSettings={() => setSettingsOpen(true)}
                   />
                 )}
                 {activeView === 'profile' && (

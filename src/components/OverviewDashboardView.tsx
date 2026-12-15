@@ -28,6 +28,13 @@ import {
   Mail,
   Link2,
   Shield,
+  Plus,
+  Pencil,
+  Trash2,
+  Check,
+  X,
+  Settings2,
+  FileUp,
 } from 'lucide-react';
 import {
   COACH_TONE_META,
@@ -55,6 +62,10 @@ interface OverviewDashboardViewProps {
   onNavigateView: (view: WorkspaceView) => void;
   onSelectProfile: (id: string) => void;
   onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
+  onOpenWizard?: () => void;
+  onRenameProfile?: (id: string, nextName: string) => void;
+  onDeleteProfile?: (id: string) => void;
+  onOpenSettings?: () => void;
 }
 
 interface FeatureCardItem {
@@ -251,9 +262,24 @@ export function OverviewDashboardView({
   onNavigateView,
   onSelectProfile,
   onUpdateProfile,
+  onOpenWizard,
+  onRenameProfile,
+  onDeleteProfile,
+  onOpenSettings,
 }: OverviewDashboardViewProps) {
   const [dashboardTab, setDashboardTab] = useState<'monitor' | 'directory'>('monitor');
   const [scopeMode, setScopeMode] = useState<'active' | 'all'>('active');
+  const [renamingWsId, setRenamingWsId] = useState<string | null>(null);
+  const [renamingWsName, setRenamingWsName] = useState<string>('');
+  const [confirmDeleteWsId, setConfirmDeleteWsId] = useState<string | null>(null);
+
+  const commitWorkspaceRename = (id: string) => {
+    const trimmed = renamingWsName.trim();
+    if (trimmed && onRenameProfile) {
+      onRenameProfile(id, trimmed);
+    }
+    setRenamingWsId(null);
+  };
 
   const metrics = useMemo(() => computeWorkspaceMetrics(profile), [profile]);
 
@@ -1390,23 +1416,42 @@ export function OverviewDashboardView({
             </div>
           </section>
 
-          {/* Multi-Workspace Comparison (Responsive cards on mobile + full table on tablet/desktop) */}
+          {/* Multi-Workspace Comparison (Responsive cards on mobile/tablet + clean zero-overflow table on desktop) */}
           <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <div>
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
                   All Personal Workspaces Comparison ({allProfiles.length})
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Monitor progress across every workspace and switch in one tap.
+                  Track readiness across workspaces, rename or manage them, and switch in one tap.
                 </p>
               </div>
+              {onOpenWizard && (
+                <button
+                  type="button"
+                  onClick={onOpenWizard}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white accent-bg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Workspace</span>
+                </button>
+              )}
             </div>
 
-            {/* Mobile Touch Cards (Zero horizontal scrollbar or clipped columns) */}
-            <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+            {/* Mobile & Small Tablet Touch Cards (Zero horizontal scrollbar or clipped columns) */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
               {allProfilesBreakdown.map(({ profile: p, metrics: m }) => {
                 const isCurrent = p.id === profile.id;
+                const isRenaming = renamingWsId === p.id;
+                const isConfirmDelete = confirmDeleteWsId === p.id;
+                const hasResume =
+                  Boolean(p.savedResumeText?.trim()) ||
+                  Boolean(
+                    p.careerProfileHub?.documents?.some((d) => d.kind === 'resume' && d.content.trim())
+                  );
+                const needsResumeStart = isCurrent && m.overallScore === 0 && !hasResume;
+
                 return (
                   <div
                     key={p.id}
@@ -1415,19 +1460,67 @@ export function OverviewDashboardView({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
-                            {p.name}
-                          </span>
-                          {isCurrent && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded accent-soft-bg accent-text shrink-0">
-                              Active
+                      <div className="min-w-0 flex-1">
+                        {isRenaming ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={renamingWsName}
+                              autoFocus
+                              onChange={(e) => setRenamingWsName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') commitWorkspaceRename(p.id);
+                                if (e.key === 'Escape') setRenamingWsId(null);
+                              }}
+                              className="flex-1 min-w-0 px-2.5 py-1 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => commitWorkspaceRename(p.id)}
+                              aria-label="Save name"
+                              className="p-1.5 rounded-lg text-white accent-bg shrink-0"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRenamingWsId(null)}
+                              aria-label="Cancel rename"
+                              className="p-1.5 rounded-lg text-slate-500 border border-slate-200 dark:border-slate-700 shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                              {p.name}
                             </span>
-                          )}
-                        </div>
+                            {isCurrent && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded accent-soft-bg accent-text shrink-0">
+                                Active
+                              </span>
+                            )}
+                            {onRenameProfile && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmDeleteWsId(null);
+                                  setRenamingWsId(p.id);
+                                  setRenamingWsName(p.name);
+                                }}
+                                aria-label={`Rename ${p.name}`}
+                                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        )}
                         <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                           {p.targetRole || DOMAIN_META[p.domain].label}
+                          {' · '}
+                          {hasResume ? 'Resume linked' : 'No resume yet'}
                           {p.targetDeadline?.trim() ? ` · ${p.targetDeadline}` : ''}
                         </div>
                       </div>
@@ -1464,48 +1557,113 @@ export function OverviewDashboardView({
                       </div>
                     </div>
 
-                    <div>
-                      {isCurrent ? (
-                        <button
-                          type="button"
-                          onClick={() => onNavigateView('brain-dump')}
-                          className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold accent-soft-bg accent-text rounded-lg"
-                        >
-                          <span>Continue in Workspace</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onSelectProfile(p.id)}
-                          className="w-full min-h-[40px] inline-flex items-center justify-center px-3 py-2 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                        >
-                          Switch Workspace
-                        </button>
-                      )}
-                    </div>
+                    {isConfirmDelete && onDeleteProfile ? (
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs">
+                        <span className="text-red-700 dark:text-red-300 font-medium">
+                          Delete "{p.name}"?
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteWsId(null)}
+                            className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteProfile(p.id);
+                              setConfirmDeleteWsId(null);
+                            }}
+                            className="px-2.5 py-1 rounded-md bg-red-600 text-white font-semibold"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        {isCurrent ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onNavigateView(needsResumeStart ? 'profile' : 'brain-dump')
+                            }
+                            className="flex-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold accent-soft-bg accent-text rounded-lg"
+                          >
+                            {needsResumeStart ? (
+                              <>
+                                <FileUp className="w-3.5 h-3.5" />
+                                <span>Upload Resume to Populate</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>Continue in Workspace</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </>
+                            )}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onSelectProfile(p.id)}
+                            className="flex-1 min-h-[38px] inline-flex items-center justify-center px-3 py-2 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                          >
+                            Switch Workspace
+                          </button>
+                        )}
+                        {onDeleteProfile && allProfiles.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteWsId(p.id)}
+                            aria-label={`Delete ${p.name}`}
+                            className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
 
-            {/* Tablet & Desktop Comparison Table */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+            {/* Desktop Comparison Table (Zero horizontal scroll, responsive column density) */}
+            <div className="hidden md:block">
+              <table className="w-full table-fixed text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-[11px] uppercase tracking-wider text-slate-500">
-                    <th className="py-2.5 px-4 font-semibold">Workspace</th>
-                    <th className="py-2.5 px-3 font-semibold">Domain / Deadline</th>
-                    <th className="py-2.5 px-3 font-semibold text-right">Readiness</th>
-                    <th className="py-2.5 px-3 font-semibold text-right">Tasks</th>
-                    <th className="py-2.5 px-3 font-semibold text-right">Roadmap</th>
-                    <th className="py-2.5 px-3 font-semibold text-right">Projects</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">Action</th>
+                    <th className="py-2.5 px-4 font-semibold w-[32%]">Workspace</th>
+                    <th className="py-2.5 px-3 font-semibold w-[18%]">Domain / Deadline</th>
+                    <th className="py-2.5 px-3 font-semibold w-[16%]">Readiness</th>
+                    <th className="py-2.5 px-3 font-semibold text-right w-[8%]">Tasks</th>
+                    <th className="hidden lg:table-cell py-2.5 px-3 font-semibold text-right w-[9%]">
+                      Roadmap
+                    </th>
+                    <th className="hidden lg:table-cell py-2.5 px-3 font-semibold text-right w-[7%]">
+                      Projects
+                    </th>
+                    <th className="py-2.5 px-4 font-semibold text-right w-[18%] lg:w-[16%]">
+                      Action
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                   {allProfilesBreakdown.map(({ profile: p, metrics: m }) => {
                     const isCurrent = p.id === profile.id;
+                    const isRenaming = renamingWsId === p.id;
+                    const isConfirmDelete = confirmDeleteWsId === p.id;
+                    const hasResume =
+                      Boolean(p.savedResumeText?.trim()) ||
+                      Boolean(
+                        p.careerProfileHub?.documents?.some(
+                          (d) => d.kind === 'resume' && d.content.trim()
+                        )
+                      );
+                    const needsResumeStart = isCurrent && m.overallScore === 0 && !hasResume;
+
                     return (
                       <tr
                         key={p.id}
@@ -1515,54 +1673,169 @@ export function OverviewDashboardView({
                             : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/20'
                         }
                       >
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                            <span>{p.name}</span>
-                            {isCurrent && (
-                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded accent-soft-bg accent-text">
-                                Active
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate max-w-xs">
+                        <td className="py-3 px-4 min-w-0">
+                          {isRenaming ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={renamingWsName}
+                                autoFocus
+                                onChange={(e) => setRenamingWsName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') commitWorkspaceRename(p.id);
+                                  if (e.key === 'Escape') setRenamingWsId(null);
+                                }}
+                                className="flex-1 min-w-0 px-2 py-1 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => commitWorkspaceRename(p.id)}
+                                aria-label="Save name"
+                                className="p-1 rounded text-white accent-bg shrink-0"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRenamingWsId(null)}
+                                aria-label="Cancel"
+                                className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 shrink-0"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 min-w-0">
+                              <span className="truncate">{p.name}</span>
+                              {isCurrent && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded accent-soft-bg accent-text shrink-0">
+                                  Active
+                                </span>
+                              )}
+                              {onRenameProfile && (
+                                <button
+                                  type="button"
+                                  title="Rename workspace"
+                                  aria-label={`Rename ${p.name}`}
+                                  onClick={() => {
+                                    setConfirmDeleteWsId(null);
+                                    setRenamingWsId(p.id);
+                                    setRenamingWsName(p.name);
+                                  }}
+                                  className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded shrink-0"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
                             {p.targetRole || DOMAIN_META[p.domain].label}
+                            {' · '}
+                            <span
+                              className={
+                                hasResume
+                                  ? 'text-emerald-600 dark:text-emerald-400 font-medium'
+                                  : 'text-slate-400'
+                              }
+                            >
+                              {hasResume ? 'Resume linked' : 'No resume yet'}
+                            </span>
                           </div>
                         </td>
                         <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
-                          <div>{DOMAIN_META[p.domain].shortLabel}</div>
-                          <div className="text-[11px] font-mono-num text-slate-400">
+                          <div className="truncate">{DOMAIN_META[p.domain].shortLabel}</div>
+                          <div className="text-[11px] font-mono-num text-slate-400 truncate">
                             {p.targetDeadline?.trim() || 'No deadline set'}
                           </div>
                         </td>
-                        <td className="py-3 px-3 text-right font-mono-num font-bold text-slate-900 dark:text-slate-100">
-                          {m.overallScore}%
+                        <td className="py-3 px-3">
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full accent-bg rounded-full transition-all duration-500"
+                                style={{ width: `${m.overallScore}%` }}
+                              />
+                            </div>
+                            <span className="font-mono-num font-bold text-slate-900 dark:text-slate-100 w-9 text-right shrink-0">
+                              {m.overallScore}%
+                            </span>
+                          </div>
                         </td>
                         <td className="py-3 px-3 text-right font-mono-num text-slate-600 dark:text-slate-300">
                           {m.completedTasks}/{m.totalTasks}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono-num text-slate-600 dark:text-slate-300">
+                        <td className="hidden lg:table-cell py-3 px-3 text-right font-mono-num text-slate-600 dark:text-slate-300">
                           {m.doneMilestones}/{m.totalMilestones}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono-num text-slate-600 dark:text-slate-300">
+                        <td className="hidden lg:table-cell py-3 px-3 text-right font-mono-num text-slate-600 dark:text-slate-300">
                           {m.projectCount}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          {isCurrent ? (
-                            <button
-                              type="button"
-                              onClick={() => onNavigateView('brain-dump')}
-                              className="text-xs font-semibold accent-text hover:underline"
-                            >
-                              Continue →
-                            </button>
+                          {isConfirmDelete && onDeleteProfile ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteWsId(null)}
+                                className="px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteProfile(p.id);
+                                  setConfirmDeleteWsId(null);
+                                }}
+                                className="px-2 py-1 text-[11px] rounded bg-red-600 text-white font-semibold"
+                              >
+                                Delete
+                              </button>
+                            </div>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => onSelectProfile(p.id)}
-                              className="px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-md hover:bg-white dark:hover:bg-slate-800"
-                            >
-                              Switch
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {isCurrent ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onNavigateView(needsResumeStart ? 'profile' : 'brain-dump')
+                                  }
+                                  className="text-xs font-semibold accent-text hover:underline whitespace-nowrap"
+                                >
+                                  {needsResumeStart ? 'Upload Resume →' : 'Continue →'}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectProfile(p.id)}
+                                  className="px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-md hover:bg-white dark:hover:bg-slate-800 whitespace-nowrap"
+                                >
+                                  Switch
+                                </button>
+                              )}
+                              {isCurrent && onOpenSettings && (
+                                <button
+                                  type="button"
+                                  title="Workspace settings"
+                                  aria-label="Workspace settings"
+                                  onClick={onOpenSettings}
+                                  className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
+                                >
+                                  <Settings2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {onDeleteProfile && allProfiles.length > 1 && (
+                                <button
+                                  type="button"
+                                  title="Delete workspace"
+                                  aria-label={`Delete ${p.name}`}
+                                  onClick={() => setConfirmDeleteWsId(p.id)}
+                                  className="p-1 text-slate-400 hover:text-red-600 rounded"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -1571,6 +1844,21 @@ export function OverviewDashboardView({
                 </tbody>
               </table>
             </div>
+
+            {allProfiles.length === 1 && onOpenWizard && (
+              <div className="px-4 sm:px-5 py-2.5 bg-slate-50/70 dark:bg-slate-900/40 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>
+                  Tip: Create separate workspaces to compare different target roles, interview tracks, or sprints side by side.
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenWizard}
+                  className="font-semibold accent-text hover:underline whitespace-nowrap"
+                >
+                  + Create 2nd Workspace
+                </button>
+              </div>
+            )}
           </section>
         </div>
       )}

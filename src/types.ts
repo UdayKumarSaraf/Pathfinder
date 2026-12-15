@@ -383,6 +383,8 @@ export interface MindsetScript {
   createdAt: string;
 }
 
+export type MindsetVoiceName = 'Kore' | 'Zephyr' | 'Puck' | 'Charon' | 'Fenrir';
+
 export interface MindsetStudioState {
   affirmations: MindsetAffirmation[];
   visualizationTitle: string;
@@ -392,6 +394,9 @@ export interface MindsetStudioState {
   savedVisualizations: MindsetScript[];
   calmResetScript: string;
   preferredPreset: SoundscapePreset;
+  preferredLanguage?: string;
+  scriptLanguage?: string;
+  preferredVoice?: MindsetVoiceName;
   speakingRate: number;
   voiceVolume: number;
   ambienceVolume: number;

@@ -16,14 +16,22 @@ import {
   Headphones,
   Check,
   Edit3,
+  Globe,
+  Languages,
+  AlertCircle,
 } from 'lucide-react';
 import {
   MindsetAffirmation,
   MindsetStudioState,
+  MindsetVoiceName,
   SoundscapePreset,
   WorkspaceProfile,
 } from '../types';
-import { generateMindsetSessionWithAI } from '../services/aiClient';
+import {
+  generateMindsetSessionWithAI,
+  synthesizeMindsetSpeechWithAI,
+  translateMindsetSessionWithAI,
+} from '../services/aiClient';
 import { MindsetAmbienceEngine, splitScriptForSpeech } from '../utils/mindsetAudioEngine';
 import { uid } from '../utils/workspaceHelpers';
 import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
@@ -35,6 +43,50 @@ interface MindsetStudioViewProps {
 }
 
 type AudioTrackSource = 'affirmations' | 'favorites' | 'visualization' | 'calm-reset';
+
+interface LanguageOption {
+  code: string;
+  label: string;
+  nativeName: string;
+}
+
+const MINDSET_LANGUAGES: LanguageOption[] = [
+  { code: 'en-US', label: 'English (US)', nativeName: 'English' },
+  { code: 'en-GB', label: 'English (UK)', nativeName: 'English (UK)' },
+  { code: 'hi-IN', label: 'Hindi (हिन्दी)', nativeName: 'हिन्दी' },
+  { code: 'te-IN', label: 'Telugu (తెలుగు)', nativeName: 'తెలుగు' },
+  { code: 'ta-IN', label: 'Tamil (தமிழ்)', nativeName: 'தமிழ்' },
+  { code: 'kn-IN', label: 'Kannada (ಕನ್ನಡ)', nativeName: 'ಕನ್ನಡ' },
+  { code: 'ml-IN', label: 'Malayalam (മലയാളം)', nativeName: 'മലയാളം' },
+  { code: 'mr-IN', label: 'Marathi (मराठी)', nativeName: 'मराठी' },
+  { code: 'bn-IN', label: 'Bengali (বাংলা)', nativeName: 'বাংলা' },
+  { code: 'gu-IN', label: 'Gujarati (ગુજરાતી)', nativeName: 'ગુજરાતી' },
+  { code: 'pa-IN', label: 'Punjabi (ਪੰਜਾਬੀ)', nativeName: 'ਪੰਜਾਬੀ' },
+  { code: 'es-ES', label: 'Spanish (Español)', nativeName: 'Español' },
+  { code: 'fr-FR', label: 'French (Français)', nativeName: 'Français' },
+  { code: 'de-DE', label: 'German (Deutsch)', nativeName: 'Deutsch' },
+  { code: 'pt-BR', label: 'Portuguese (Português)', nativeName: 'Português' },
+  { code: 'it-IT', label: 'Italian (Italiano)', nativeName: 'Italiano' },
+  { code: 'ja-JP', label: 'Japanese (日本語)', nativeName: '日本語' },
+  { code: 'ko-KR', label: 'Korean (한국어)', nativeName: '한국어' },
+  { code: 'zh-CN', label: 'Chinese Mandarin (中文)', nativeName: '中文' },
+  { code: 'ar-SA', label: 'Arabic (العربية)', nativeName: 'العربية' },
+  { code: 'nl-NL', label: 'Dutch (Nederlands)', nativeName: 'Nederlands' },
+  { code: 'ru-RU', label: 'Russian (Русский)', nativeName: 'Русский' },
+  { code: 'tr-TR', label: 'Turkish (Türkçe)', nativeName: 'Türkçe' },
+  { code: 'vi-VN', label: 'Vietnamese (Tiếng Việt)', nativeName: 'Tiếng Việt' },
+  { code: 'id-ID', label: 'Indonesian (Bahasa Indonesia)', nativeName: 'Bahasa Indonesia' },
+  { code: 'pl-PL', label: 'Polish (Polski)', nativeName: 'Polski' },
+  { code: 'sv-SE', label: 'Swedish (Svenska)', nativeName: 'Svenska' },
+];
+
+const VOICE_PERSONAS: { id: MindsetVoiceName; label: string; desc: string }[] = [
+  { id: 'Kore', label: 'Kore — Calm & Warm', desc: 'Soothing, balanced mindfulness voice' },
+  { id: 'Zephyr', label: 'Zephyr — Soft & Serene', desc: 'Gentle, airy relaxation tone' },
+  { id: 'Puck', label: 'Puck — Clear & Gentle', desc: 'Bright, reassuring clarity' },
+  { id: 'Charon', label: 'Charon — Deep & Grounding', desc: 'Steady, low-register calm voice' },
+  { id: 'Fenrir', label: 'Fenrir — Steady & Resonant', desc: 'Confident, grounded narrator' },
+];
 
 const SOUNDSCAPE_PRESETS: { id: SoundscapePreset; label: string; desc: string }[] = [
   { id: 'ambient-pad', label: 'Warm Ambient Pad', desc: 'Slow-blooming Cmaj9 harmonic drone' },
@@ -53,33 +105,60 @@ function formatTimer(totalSeconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-function getDefaultMindset(profile: WorkspaceProfile): MindsetStudioState {
+function base64ToBlobUrl(base64: string, mimeType: string): string {
+  const binary = window.atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
+  return URL.createObjectURL(blob);
+}
+
+function getLanguageOption(code?: string): LanguageOption {
   return (
-    profile.mindset ?? {
-      affirmations: [],
-      visualizationTitle: '',
-      visualizationMilestone: '',
-      visualizationScript: '',
-      visualizationFavorite: false,
-      savedVisualizations: [],
-      calmResetScript: '',
-      preferredPreset: 'ambient-pad',
-      speakingRate: 0.9,
-      voiceVolume: 0.9,
-      ambienceVolume: 0.35,
-      sessionMinutes: 3,
-    }
+    MINDSET_LANGUAGES.find((l) => l.code === code) ||
+    MINDSET_LANGUAGES[0]
   );
+}
+
+function getDefaultMindset(profile: WorkspaceProfile): MindsetStudioState {
+  const m = profile.mindset;
+  return {
+    affirmations: m?.affirmations ?? [],
+    visualizationTitle: m?.visualizationTitle ?? '',
+    visualizationMilestone: m?.visualizationMilestone ?? '',
+    visualizationScript: m?.visualizationScript ?? '',
+    visualizationFavorite: m?.visualizationFavorite ?? false,
+    savedVisualizations: m?.savedVisualizations ?? [],
+    calmResetScript: m?.calmResetScript ?? '',
+    preferredPreset: m?.preferredPreset ?? 'ambient-pad',
+    preferredLanguage: m?.preferredLanguage ?? 'en-US',
+    scriptLanguage: m?.scriptLanguage ?? 'en-US',
+    preferredVoice: m?.preferredVoice ?? 'Kore',
+    speakingRate: m?.speakingRate ?? 0.9,
+    voiceVolume: m?.voiceVolume ?? 0.9,
+    ambienceVolume: m?.ambienceVolume ?? 0.35,
+    sessionMinutes: m?.sessionMinutes ?? 3,
+  };
 }
 
 export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioViewProps) {
   const mindset = getDefaultMindset(profile);
   const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
+  const selectedLanguage = useMemo(
+    () => getLanguageOption(mindset.preferredLanguage),
+    [mindset.preferredLanguage]
+  );
+  const selectedVoice: MindsetVoiceName = mindset.preferredVoice || 'Kore';
 
-  // Generator state
+  // Generator & translation state
   const [milestoneFocus, setMilestoneFocus] = useState(mindset.visualizationMilestone || '');
   const [generating, setGenerating] = useState(false);
+  const [translatingScripts, setTranslatingScripts] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const [languageNotice, setLanguageNotice] = useState<string | null>(null);
 
   // Affirmations editing & custom add
   const [filterFavorites, setFilterFavorites] = useState(false);
@@ -91,19 +170,21 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
 
   // Audio player state
   const [trackSource, setTrackSource] = useState<AudioTrackSource>('visualization');
-  const [playState, setPlayState] = useState<'idle' | 'playing' | 'paused'>('idle');
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>('');
+  const [playState, setPlayState] = useState<'idle' | 'loading' | 'playing' | 'paused'>('idle');
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [localFileName, setLocalFileName] = useState<string | null>(null);
   const [localFileUrl, setLocalFileUrl] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(mindset.sessionMinutes * 60);
   const [breathTick, setBreathTick] = useState<number>(0); // 0..11s cycle: 0-3 Inhale, 4-5 Hold, 6-11 Exhale
   const [activeChunkText, setActiveChunkText] = useState<string>('');
+  const [usingBrowserFallback, setUsingBrowserFallback] = useState<boolean>(false);
 
   const ambienceRef = useRef<MindsetAmbienceEngine | null>(null);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsCacheRef = useRef<Map<string, { url: string; spokenText: string }>>(new Map());
   const speechQueueRef = useRef<string[]>([]);
-  const speechIdxRef = useRef<number>(0);
   const playbackSessionIdRef = useRef<number>(0);
+  const translationReqIdRef = useRef<number>(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -131,16 +212,24 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
     }
   }, [mindset.sessionMinutes, playState]);
 
-  // Initialize Web Audio ambience engine & dispose on unmount
+  // Initialize Web Audio ambience engine & dispose all audio resources on unmount
   useEffect(() => {
     const engine = new MindsetAmbienceEngine();
     ambienceRef.current = engine;
+    const cache = ttsCacheRef.current;
     return () => {
       playbackSessionIdRef.current += 1;
+      if (voiceAudioRef.current) {
+        voiceAudioRef.current.pause();
+        voiceAudioRef.current.src = '';
+        voiceAudioRef.current = null;
+      }
       if (speechSupported) {
         window.speechSynthesis.cancel();
       }
       engine.dispose();
+      cache.forEach((entry) => URL.revokeObjectURL(entry.url));
+      cache.clear();
     };
   }, [speechSupported]);
 
@@ -153,49 +242,39 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
     };
   }, [localFileUrl]);
 
-  // Load browser speechSynthesis voices
-  useEffect(() => {
-    if (!speechSupported) return;
-    const loadVoices = () => {
-      const list = window.speechSynthesis.getVoices();
-      if (list.length === 0) return;
-      const sorted = [...list].sort((a, b) => {
-        const aEn = a.lang.toLowerCase().startsWith('en') ? 0 : 1;
-        const bEn = b.lang.toLowerCase().startsWith('en') ? 0 : 1;
-        if (aEn !== bEn) return aEn - bEn;
-        return a.name.localeCompare(b.name);
-      });
-      setVoices(sorted);
-      setSelectedVoiceUri((curr) => {
-        if (curr && sorted.some((v) => v.voiceURI === curr)) return curr;
-        const preferred =
-          sorted.find(
-            (v) =>
-              v.lang.toLowerCase().startsWith('en') &&
-              /natural|samantha|google us english|aria|serena|daniel|karen/i.test(v.name)
-          ) || sorted[0];
-        return preferred?.voiceURI || '';
-      });
-    };
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-    return () => {
-      window.speechSynthesis.onvoiceschanged = null;
-    };
-  }, [speechSupported]);
-
   // Live background ambience volume adjustment
   useEffect(() => {
     ambienceRef.current?.setVolume(mindset.ambienceVolume);
   }, [mindset.ambienceVolume]);
 
+  // Live voice audio volume & calm speaking rate adjustment on active Gemini TTS playback
+  useEffect(() => {
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.volume = Math.max(0, Math.min(1, mindset.voiceVolume));
+    }
+  }, [mindset.voiceVolume]);
+
+  useEffect(() => {
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.playbackRate = Math.max(0.75, Math.min(1.25, mindset.speakingRate));
+    }
+  }, [mindset.speakingRate]);
+
   const stopSession = useCallback(() => {
     playbackSessionIdRef.current += 1;
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.onended = null;
+      voiceAudioRef.current.onerror = null;
+      voiceAudioRef.current.pause();
+      voiceAudioRef.current.currentTime = 0;
+      voiceAudioRef.current = null;
+    }
     if (speechSupported) {
       window.speechSynthesis.cancel();
     }
     ambienceRef.current?.stop();
     setPlayState('idle');
+    setUsingBrowserFallback(false);
     setActiveChunkText('');
     setBreathTick(0);
     setSecondsLeft(mindset.sessionMinutes * 60);
@@ -235,75 +314,198 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
     [mindset.affirmations, mindset.calmResetScript, mindset.visualizationScript]
   );
 
-  const speakChunkAt = useCallback(
-    (index: number, sessionId: number) => {
-      if (!speechSupported || playbackSessionIdRef.current !== sessionId) return;
-      const queue = speechQueueRef.current;
-      if (index >= queue.length) {
-        setActiveChunkText('Narration complete — resting with background soundscape until timer ends.');
-        return;
+  /**
+   * Strict local fallback: ONLY speaks if the browser has an EXACT voice matching the
+   * user's chosen language AND the text is already verified in that language.
+   * Never silently falls back to an English voice when another language is selected.
+   */
+  const tryStrictLocalLanguageSpeech = useCallback(
+    (text: string, langCode: string, sessionId: number): boolean => {
+      if (!speechSupported) return false;
+      const allVoices = window.speechSynthesis.getVoices();
+      const baseLang = langCode.toLowerCase().split('-')[0];
+      const exactVoice =
+        allVoices.find((v) => v.lang.toLowerCase() === langCode.toLowerCase()) ||
+        allVoices.find((v) => v.lang.toLowerCase().startsWith(`${baseLang}-`)) ||
+        allVoices.find((v) => v.lang.toLowerCase() === baseLang);
+
+      if (!exactVoice) {
+        return false;
       }
 
-      const chunk = queue[index];
-      speechIdxRef.current = index;
-      setActiveChunkText(chunk);
+      const chunks = splitScriptForSpeech(text);
+      if (chunks.length === 0) return false;
+      speechQueueRef.current = chunks;
+      setUsingBrowserFallback(true);
 
-      const utterance = new SpeechSynthesisUtterance(chunk);
-      const chosenVoice = voices.find((v) => v.voiceURI === selectedVoiceUri);
-      if (chosenVoice) utterance.voice = chosenVoice;
-      utterance.rate = mindset.speakingRate;
-      utterance.volume = mindset.voiceVolume;
-      utterance.pitch = 0.98;
-
-      utterance.onend = () => {
+      const speakAt = (idx: number) => {
         if (playbackSessionIdRef.current !== sessionId) return;
-        window.setTimeout(() => {
-          if (playbackSessionIdRef.current === sessionId) {
-            speakChunkAt(index + 1, sessionId);
-          }
-        }, 550);
+        if (idx >= speechQueueRef.current.length) {
+          setActiveChunkText(
+            'Narration complete — resting with background soundscape until timer ends.'
+          );
+          return;
+        }
+        const chunk = speechQueueRef.current[idx];
+        setActiveChunkText(chunk);
+        const utter = new SpeechSynthesisUtterance(chunk);
+        utter.voice = exactVoice;
+        utter.lang = exactVoice.lang || langCode;
+        utter.rate = mindset.speakingRate;
+        utter.volume = mindset.voiceVolume;
+        utter.pitch = 0.98;
+        utter.onend = () => {
+          if (playbackSessionIdRef.current !== sessionId) return;
+          window.setTimeout(() => {
+            if (playbackSessionIdRef.current === sessionId) {
+              speakAt(idx + 1);
+            }
+          }, 500);
+        };
+        window.speechSynthesis.speak(utter);
       };
 
-      utterance.onerror = () => {
-        // Ignore cancellation errors on stop/restart
-      };
-
-      window.speechSynthesis.speak(utterance);
+      setPlayState('playing');
+      speakAt(0);
+      return true;
     },
-    [mindset.speakingRate, mindset.voiceVolume, selectedVoiceUri, speechSupported, voices]
+    [mindset.speakingRate, mindset.voiceVolume, speechSupported]
   );
 
   const startPlayback = useCallback(
-    (overrideText?: string, overrideMinutes?: 1 | 3 | 5) => {
+    async (
+      overrideText?: string,
+      overrideMinutes?: 1 | 3 | 5,
+      overrideLanguageCode?: string
+    ) => {
       const sessionId = playbackSessionIdRef.current + 1;
       playbackSessionIdRef.current = sessionId;
+      setVoiceError(null);
+      setUsingBrowserFallback(false);
 
+      if (voiceAudioRef.current) {
+        voiceAudioRef.current.onended = null;
+        voiceAudioRef.current.onerror = null;
+        voiceAudioRef.current.pause();
+        voiceAudioRef.current = null;
+      }
       if (speechSupported) {
         window.speechSynthesis.cancel();
+      }
+
+      const langOpt = getLanguageOption(overrideLanguageCode || selectedLanguage.code);
+      const fullText = (overrideText ?? buildNarrationText(trackSource)).trim();
+
+      if (!fullText) {
+        setVoiceError(
+          `No script found for this track yet. Click "Generate Scripts in ${langOpt.label}" below to create your session.`
+        );
+        setPlayState('idle');
+        return;
       }
 
       const minutes = overrideMinutes ?? mindset.sessionMinutes;
       setSecondsLeft(minutes * 60);
       setBreathTick(0);
 
-      // Start Web Audio background soundscape
+      // Start Web Audio background soundscape immediately so calm ambience begins right away
       ambienceRef.current?.start(
         mindset.preferredPreset,
         mindset.ambienceVolume,
         localFileUrl
       );
 
-      // Start chunked browser SpeechSynthesis narration
-      const fullText = overrideText ?? buildNarrationText(trackSource);
-      const chunks = splitScriptForSpeech(fullText);
-      speechQueueRef.current = chunks;
-      speechIdxRef.current = 0;
+      // If voice volume is muted, just run soundscape + display script
+      if (mindset.voiceVolume <= 0) {
+        setActiveChunkText(fullText.slice(0, 220) + (fullText.length > 220 ? '…' : ''));
+        setPlayState('playing');
+        return;
+      }
 
-      setPlayState('playing');
-      if (speechSupported && chunks.length > 0 && mindset.voiceVolume > 0) {
-        speakChunkAt(0, sessionId);
-      } else {
-        setActiveChunkText(chunks[0] || '');
+      const cacheKey = `${langOpt.code}|${selectedVoice}|${fullText}`;
+      const cached = ttsCacheRef.current.get(cacheKey);
+
+      const playWavUrl = (url: string, spokenText: string) => {
+        if (playbackSessionIdRef.current !== sessionId) return;
+        const audio = new Audio(url);
+        audio.volume = Math.max(0, Math.min(1, mindset.voiceVolume));
+        audio.playbackRate = Math.max(0.75, Math.min(1.25, mindset.speakingRate));
+        audio.onended = () => {
+          if (playbackSessionIdRef.current !== sessionId) return;
+          setActiveChunkText(
+            `Narration complete (${langOpt.nativeName}) — resting with background soundscape until timer ends.`
+          );
+        };
+        audio.onerror = () => {
+          if (playbackSessionIdRef.current !== sessionId) return;
+          setVoiceError(`Audio playback failed for ${langOpt.label}. Please try playing again.`);
+        };
+        voiceAudioRef.current = audio;
+        setActiveChunkText(
+          spokenText.length > 260 ? `${spokenText.slice(0, 260)}…` : spokenText
+        );
+        setPlayState('playing');
+        void audio.play().catch(() => {
+          if (playbackSessionIdRef.current !== sessionId) return;
+          setVoiceError(
+            `Browser blocked autoplay for ${langOpt.label}. Click Begin Session again to start audio.`
+          );
+          setPlayState('paused');
+        });
+      };
+
+      if (cached) {
+        playWavUrl(cached.url, cached.spokenText);
+        return;
+      }
+
+      // Synthesize native-language audio via Gemini 3.8 TTS (strictly enforcing chosen language)
+      setPlayState('loading');
+      setActiveChunkText(`Preparing native ${langOpt.label} narration…`);
+
+      try {
+        // Always verify/ensure target language whenever language isn't English,
+        // or scripts haven't been synced to this language yet, or an override snippet is played
+        const mustVerifyLanguage =
+          langOpt.code !== 'en-US' ||
+          mindset.scriptLanguage !== langOpt.code ||
+          Boolean(overrideText);
+
+        const ttsRes = await synthesizeMindsetSpeechWithAI({
+          text: fullText,
+          languageCode: langOpt.code,
+          languageLabel: langOpt.label,
+          voice: selectedVoice,
+          ensureLanguage: mustVerifyLanguage,
+        });
+
+        if (playbackSessionIdRef.current !== sessionId) return;
+
+        const wavUrl = base64ToBlobUrl(ttsRes.audioBase64, ttsRes.mimeType || 'audio/wav');
+        ttsCacheRef.current.set(cacheKey, { url: wavUrl, spokenText: ttsRes.spokenText });
+        playWavUrl(wavUrl, ttsRes.spokenText);
+      } catch (err) {
+        if (playbackSessionIdRef.current !== sessionId) return;
+        const errMsg =
+          err instanceof Error ? err.message : `Failed to generate ${langOpt.label} audio.`;
+
+        // Only fall back to browser voice if the script is ALREADY in the selected language
+        // AND the browser has a strict matching voice for that exact language (NEVER English!)
+        const scriptAlreadyInTargetLang =
+          mindset.scriptLanguage === langOpt.code && !overrideText;
+        if (
+          scriptAlreadyInTargetLang &&
+          tryStrictLocalLanguageSpeech(fullText, langOpt.code, sessionId)
+        ) {
+          return;
+        }
+
+        ambienceRef.current?.stop();
+        setPlayState('idle');
+        setActiveChunkText('');
+        setVoiceError(
+          `Could not play audio in ${langOpt.label}: ${errMsg} (English fallback is disabled so your chosen language is always respected.)`
+        );
       }
     },
     [
@@ -311,25 +513,41 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
       localFileUrl,
       mindset.ambienceVolume,
       mindset.preferredPreset,
+      mindset.scriptLanguage,
       mindset.sessionMinutes,
+      mindset.speakingRate,
       mindset.voiceVolume,
-      speakChunkAt,
+      selectedLanguage.code,
+      selectedVoice,
       speechSupported,
       trackSource,
+      tryStrictLocalLanguageSpeech,
     ]
   );
 
   const handleTogglePlayPause = () => {
     if (playState === 'idle') {
-      startPlayback();
+      void startPlayback();
+      return;
+    }
+    if (playState === 'loading') {
+      stopSession();
       return;
     }
     if (playState === 'playing') {
-      if (speechSupported) window.speechSynthesis.pause();
+      if (voiceAudioRef.current) {
+        voiceAudioRef.current.pause();
+      } else if (usingBrowserFallback && speechSupported) {
+        window.speechSynthesis.pause();
+      }
       ambienceRef.current?.pause();
       setPlayState('paused');
     } else {
-      if (speechSupported) window.speechSynthesis.resume();
+      if (voiceAudioRef.current) {
+        void voiceAudioRef.current.play().catch(() => {});
+      } else if (usingBrowserFallback && speechSupported) {
+        window.speechSynthesis.resume();
+      }
       ambienceRef.current?.resume();
       setPlayState('playing');
     }
@@ -353,14 +571,139 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
     }
   };
 
+  /**
+   * Translates all existing mindset scripts & affirmations into the chosen language
+   * so both the readable text AND audio strictly match the selected language.
+   */
+  const translateAllScriptsToLanguage = useCallback(
+    async (langOpt: LanguageOption) => {
+      const hasAnyScript =
+        mindset.affirmations.length > 0 ||
+        Boolean(mindset.visualizationScript.trim()) ||
+        Boolean(mindset.calmResetScript.trim());
+
+      if (!hasAnyScript) {
+        updateMindset((prev) => ({
+          ...prev,
+          preferredLanguage: langOpt.code,
+          scriptLanguage: langOpt.code,
+        }));
+        return;
+      }
+
+      const reqId = translationReqIdRef.current + 1;
+      translationReqIdRef.current = reqId;
+      setTranslatingScripts(true);
+      setGenError(null);
+      setLanguageNotice(`Translating all scripts into ${langOpt.label}…`);
+
+      try {
+        const translated = await translateMindsetSessionWithAI({
+          targetLanguageCode: langOpt.code,
+          targetLanguageLabel: langOpt.label,
+          affirmations: mindset.affirmations.map((a) => ({
+            id: a.id,
+            text: a.text,
+            category: a.category,
+          })),
+          visualizationTitle: mindset.visualizationTitle,
+          visualizationScript: mindset.visualizationScript,
+          calmResetScript: mindset.calmResetScript,
+        });
+
+        if (translationReqIdRef.current !== reqId) return;
+
+        const translatedMap = new Map(
+          (translated.affirmations || []).map((a) => [a.id, a])
+        );
+
+        updateMindset((prev) => ({
+          ...prev,
+          preferredLanguage: langOpt.code,
+          scriptLanguage: langOpt.code,
+          affirmations: prev.affirmations.map((orig) => {
+            const match = translatedMap.get(orig.id);
+            return match
+              ? {
+                  ...orig,
+                  text: match.text || orig.text,
+                  category: match.category || orig.category,
+                }
+              : orig;
+          }),
+          visualizationTitle: translated.visualizationTitle || prev.visualizationTitle,
+          visualizationScript: translated.visualizationScript || prev.visualizationScript,
+          calmResetScript: translated.calmResetScript || prev.calmResetScript,
+        }));
+
+        setLanguageNotice(`All scripts & audio switched to ${langOpt.label}`);
+        window.setTimeout(() => {
+          setLanguageNotice((curr) =>
+            curr === `All scripts & audio switched to ${langOpt.label}` ? null : curr
+          );
+        }, 3500);
+      } catch (err) {
+        if (translationReqIdRef.current !== reqId) return;
+        setLanguageNotice(null);
+        setGenError(
+          err instanceof Error
+            ? `Language set to ${langOpt.label} (audio will still speak in ${langOpt.label}), but script translation failed: ${err.message}`
+            : `Could not translate existing scripts into ${langOpt.label}.`
+        );
+      } finally {
+        if (translationReqIdRef.current === reqId) {
+          setTranslatingScripts(false);
+        }
+      }
+    },
+    [
+      mindset.affirmations,
+      mindset.calmResetScript,
+      mindset.visualizationScript,
+      mindset.visualizationTitle,
+      updateMindset,
+    ]
+  );
+
+  const handleLanguageChange = (nextLangCode: string) => {
+    const langOpt = getLanguageOption(nextLangCode);
+    // Stop any playback from the previous language immediately
+    if (playState !== 'idle') {
+      stopSession();
+    }
+    setVoiceError(null);
+    updateMindset((prev) => ({
+      ...prev,
+      preferredLanguage: langOpt.code,
+    }));
+    void translateAllScriptsToLanguage(langOpt);
+  };
+
+  const handleVoiceChange = (nextVoice: MindsetVoiceName) => {
+    if (playState !== 'idle') {
+      stopSession();
+    }
+    setVoiceError(null);
+    updateMindset((prev) => ({
+      ...prev,
+      preferredVoice: nextVoice,
+    }));
+  };
+
   const handleGenerateMindset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (playState !== 'idle') {
+      stopSession();
+    }
     setGenerating(true);
     setGenError(null);
+    setVoiceError(null);
     try {
       const res = await generateMindsetSessionWithAI({
         milestoneFocus: milestoneFocus.trim(),
         profile,
+        languageCode: selectedLanguage.code,
+        languageLabel: selectedLanguage.label,
       });
       updateMindset((prev) => {
         const preservedCustom = prev.affirmations.filter((a) => a.custom);
@@ -378,10 +721,16 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
           visualizationScript: res.visualizationScript || prev.visualizationScript,
           visualizationFavorite: false,
           calmResetScript: res.calmResetScript || prev.calmResetScript,
+          preferredLanguage: selectedLanguage.code,
+          scriptLanguage: selectedLanguage.code,
         };
       });
+      setLanguageNotice(`Generated fresh scripts in ${selectedLanguage.label}`);
+      window.setTimeout(() => setLanguageNotice(null), 3500);
     } catch (err) {
-      setGenError(err instanceof Error ? err.message : 'Failed to generate personalized mindset session.');
+      setGenError(
+        err instanceof Error ? err.message : 'Failed to generate personalized mindset session.'
+      );
     } finally {
       setGenerating(false);
     }
@@ -426,6 +775,9 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
 
   // Breathing circle phase (0-3 Inhale, 4-5 Hold, 6-11 Exhale)
   const breathPhase = useMemo(() => {
+    if (playState === 'loading') {
+      return { label: `Loading ${selectedLanguage.nativeName}…`, scale: 1.06 };
+    }
     if (playState !== 'playing') {
       return { label: playState === 'paused' ? 'Paused' : 'Ready to breathe', scale: 1 };
     }
@@ -436,11 +788,17 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
       return { label: 'Hold gently (2s)', scale: 1.24 };
     }
     return { label: 'Exhale longer (6s)', scale: 0.92 };
-  }, [playState, breathTick]);
+  }, [playState, breathTick, selectedLanguage.nativeName]);
 
   const displayedAffirmations = filterFavorites
     ? mindset.affirmations.filter((a) => a.favorite)
     : mindset.affirmations;
+
+  const scriptsNeedTranslation =
+    mindset.scriptLanguage !== selectedLanguage.code &&
+    (mindset.affirmations.length > 0 ||
+      Boolean(mindset.visualizationScript.trim()) ||
+      Boolean(mindset.calmResetScript.trim()));
 
   return (
     <div className="space-y-6">
@@ -451,22 +809,23 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
             Mindset, Affirmations & Visualization Studio
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Grounded confidence scripts paired with browser voice narration and synthesized peaceful soundscapes — 100% free and offline-ready.
+            Grounded confidence scripts with strict native-language voice narration and synthesized peaceful soundscapes.
           </p>
         </div>
 
         {/* Quick 60-Second Calm Reset Button */}
         <button
           type="button"
+          disabled={translatingScripts}
           onClick={() => {
             setTrackSource('calm-reset');
             updateMindset((prev) => ({ ...prev, sessionMinutes: 1 }));
-            startPlayback(mindset.calmResetScript, 1);
+            void startPlayback(mindset.calmResetScript, 1);
           }}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white accent-bg rounded-xl transition-colors whitespace-nowrap self-start lg:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white accent-bg rounded-xl transition-colors whitespace-nowrap self-start lg:self-auto disabled:opacity-50"
         >
           <Headphones className="w-4 h-4" />
-          Start 60-Second Calm Reset
+          Start 60-Second Calm Reset ({selectedLanguage.nativeName})
         </button>
       </div>
 
@@ -529,6 +888,9 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                 return {
                   ...prev,
                   affirmations: [nextAff, ...prev.affirmations],
+                  // Mark scriptLanguage as needing sync if user is in a non-English language
+                  scriptLanguage:
+                    selectedLanguage.code === 'en-US' ? prev.scriptLanguage : 'mixed',
                 };
               });
             },
@@ -557,6 +919,8 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
               ...prev,
               visualizationMilestone: ma.milestoneFocus || prev.visualizationMilestone,
               affirmations: [...additions, ...prev.affirmations],
+              scriptLanguage:
+                selectedLanguage.code === 'en-US' ? prev.scriptLanguage : 'mixed',
             };
           });
         };
@@ -608,6 +972,14 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
               </div>
             </div>
 
+            {/* Active Language Lock Indicator */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <Globe className="w-3.5 h-3.5 accent-text" />
+              <span>
+                Audio Language: <strong className="text-slate-900 dark:text-slate-100">{selectedLanguage.label}</strong>
+              </span>
+            </div>
+
             {/* What to narrate */}
             <div className="inline-flex flex-wrap justify-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
               {(
@@ -645,10 +1017,16 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
             <div className="flex items-center gap-3">
               <button
                 type="button"
+                disabled={translatingScripts}
                 onClick={handleTogglePlayPause}
-                className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white accent-bg rounded-xl transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white accent-bg rounded-xl transition-colors whitespace-nowrap disabled:opacity-50"
               >
-                {playState === 'playing' ? (
+                {playState === 'loading' ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Preparing {selectedLanguage.nativeName}…
+                  </>
+                ) : playState === 'playing' ? (
                   <>
                     <Pause className="w-4 h-4" />
                     Pause
@@ -677,9 +1055,16 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                 “{activeChunkText}”
               </p>
             )}
+
+            {voiceError && (
+              <div className="w-full max-w-md flex items-start gap-2 text-left p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{voiceError}</span>
+              </div>
+            )}
           </div>
 
-          {/* Right: Dual-Layer Audio Mixer (Voice + Web Audio Soundscape + Timer) */}
+          {/* Right: Dual-Layer Audio Mixer (Language + Native Voice + Web Audio Soundscape + Timer) */}
           <div className="lg:col-span-7 space-y-5 lg:border-l lg:border-slate-200 lg:dark:border-slate-800 lg:pl-6">
             {/* Session Timer */}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -708,43 +1093,85 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
               </div>
             </div>
 
-            {/* Layer 1: Voice Narration Controls */}
+            {/* Layer 1: Native Multilingual Voice Narration Controls */}
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                   <Volume2 className="w-3.5 h-3.5 accent-text" />
-                  Layer 1: Voice Narration (Browser SpeechSynthesis)
+                  Layer 1: Voice Narration (Native Multilingual Audio)
                 </span>
-                {!speechSupported && (
-                  <span className="text-[11px] text-amber-600 dark:text-amber-400">
-                    Unavailable in this browser
+                {translatingScripts ? (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium accent-text">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    Translating scripts…
                   </span>
-                )}
+                ) : scriptsNeedTranslation ? (
+                  <button
+                    type="button"
+                    onClick={() => void translateAllScriptsToLanguage(selectedLanguage)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold accent-text hover:underline"
+                  >
+                    <Languages className="w-3.5 h-3.5" />
+                    Sync Scripts to {selectedLanguage.nativeName}
+                  </button>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Strict Spoken Language Selector */}
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                    Narrator Voice
+                  <label
+                    htmlFor="mindset-language-select"
+                    className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
+                  >
+                    Spoken &amp; Script Language (Strict)
                   </label>
                   <select
-                    value={selectedVoiceUri}
-                    onChange={(e) => setSelectedVoiceUri(e.target.value)}
-                    disabled={!speechSupported || voices.length === 0}
-                    className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring"
+                    id="mindset-language-select"
+                    value={selectedLanguage.code}
+                    disabled={translatingScripts}
+                    onChange={(e) => handleLanguageChange(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring disabled:opacity-60"
                   >
-                    {voices.length === 0 ? (
-                      <option value="">System Default Voice</option>
-                    ) : (
-                      voices.map((v) => (
-                        <option key={v.voiceURI} value={v.voiceURI}>
-                          {v.name} ({v.lang})
-                        </option>
-                      ))
-                    )}
+                    {MINDSET_LANGUAGES.map((lang) => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
+                {/* Native Voice Persona Selector */}
+                <div>
+                  <label
+                    htmlFor="mindset-voice-select"
+                    className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
+                  >
+                    Narrator Voice Tone
+                  </label>
+                  <select
+                    id="mindset-voice-select"
+                    value={selectedVoice}
+                    onChange={(e) => handleVoiceChange(e.target.value as MindsetVoiceName)}
+                    className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring"
+                  >
+                    {VOICE_PERSONAS.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {languageNotice && (
+                <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>{languageNotice}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
                   <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                     <span>Calm Pace (0.85x–0.95x recommended)</span>
@@ -755,7 +1182,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                   <input
                     type="range"
                     min={0.75}
-                    max={1.1}
+                    max={1.15}
                     step={0.05}
                     value={mindset.speakingRate}
                     onChange={(e) =>
@@ -767,29 +1194,29 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                     className="w-full accent-indigo-600"
                   />
                 </div>
-              </div>
 
-              <div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
-                  <span>Voice Volume</span>
-                  <span className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
-                    {Math.round(mindset.voiceVolume * 100)}%
-                  </span>
+                <div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                    <span>Voice Volume</span>
+                    <span className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {Math.round(mindset.voiceVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={mindset.voiceVolume}
+                    onChange={(e) =>
+                      updateMindset((prev) => ({
+                        ...prev,
+                        voiceVolume: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-indigo-600"
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={mindset.voiceVolume}
-                  onChange={(e) =>
-                    updateMindset((prev) => ({
-                      ...prev,
-                      voiceVolume: Number(e.target.value),
-                    }))
-                  }
-                  className="w-full accent-indigo-600"
-                />
               </div>
             </div>
 
@@ -892,7 +1319,8 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
         <div className="flex flex-col md:flex-row md:items-end gap-3">
           <div className="flex-1">
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              Personalize for Your Upcoming Milestone or Moment
+              Personalize for Your Upcoming Milestone or Moment — Generated in{' '}
+              <span className="font-semibold accent-text">{selectedLanguage.label}</span>
             </label>
             <input
               type="text"
@@ -904,18 +1332,18 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
           </div>
           <button
             type="submit"
-            disabled={generating}
+            disabled={generating || translatingScripts}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white accent-bg rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
           >
             {generating ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Generating Scripts…
+                Generating in {selectedLanguage.nativeName}…
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                Regenerate with AI
+                Generate Scripts in {selectedLanguage.nativeName}
               </>
             )}
           </button>
@@ -978,8 +1406,8 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        title="Read this affirmation aloud"
-                        onClick={() => startPlayback(aff.text, 1)}
+                        title={`Read this affirmation aloud in ${selectedLanguage.label}`}
+                        onClick={() => void startPlayback(aff.text, 1)}
                         className="p-1.5 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded"
                       >
                         <Play className="w-3.5 h-3.5" />
@@ -1097,7 +1525,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                 type="text"
                 value={customAffText}
                 onChange={(e) => setCustomAffText(e.target.value)}
-                placeholder="I bring calm focus and proven skill into every room I enter..."
+                placeholder={`Write in ${selectedLanguage.nativeName} or any language (audio plays in ${selectedLanguage.nativeName})...`}
                 className="flex-1 px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring"
               />
               <button
@@ -1120,7 +1548,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                 2-Minute Guided Visualization Script
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Edit any sentence directly — your changes auto-save locally and update narration immediately.
+                Edit any sentence directly — changes auto-save and play in {selectedLanguage.label}.
               </p>
             </div>
             <button
@@ -1149,6 +1577,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
               onChange={(e) =>
                 updateMindset((prev) => ({ ...prev, visualizationTitle: e.target.value }))
               }
+              placeholder={`Visualization title (${selectedLanguage.nativeName})`}
               className="w-full font-display text-base font-semibold text-slate-900 dark:text-slate-100 bg-transparent border-b border-slate-200 dark:border-slate-800 pb-2 outline-none focus:border-slate-400"
             />
             <textarea
@@ -1157,6 +1586,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
               onChange={(e) =>
                 updateMindset((prev) => ({ ...prev, visualizationScript: e.target.value }))
               }
+              placeholder={`Your guided visualization script in ${selectedLanguage.label} will appear here...`}
               className="w-full px-3.5 py-3 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-200 leading-relaxed resize-y accent-ring"
             />
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -1165,14 +1595,15 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
               </span>
               <button
                 type="button"
+                disabled={translatingScripts}
                 onClick={() => {
                   setTrackSource('visualization');
-                  startPlayback(mindset.visualizationScript, mindset.sessionMinutes);
+                  void startPlayback(mindset.visualizationScript, mindset.sessionMinutes);
                 }}
-                className="inline-flex items-center gap-1.5 font-semibold accent-text hover:underline"
+                className="inline-flex items-center gap-1.5 font-semibold accent-text hover:underline disabled:opacity-50"
               >
                 <Play className="w-3.5 h-3.5" />
-                Play Visualization Now
+                Play Visualization in {selectedLanguage.nativeName}
               </button>
             </div>
           </div>
@@ -1185,7 +1616,10 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
               </h3>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {mindset.savedVisualizations.map((sv) => (
-                  <div key={sv.id} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                  <div
+                    key={sv.id}
+                    className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                  >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {sv.title}

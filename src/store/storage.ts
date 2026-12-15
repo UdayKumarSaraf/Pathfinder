@@ -114,6 +114,9 @@ export function createCleanStarterProfile(ownerName?: string): WorkspaceProfile 
       savedVisualizations: [],
       calmResetScript: '',
       preferredPreset: 'ambient-pad',
+      preferredLanguage: 'en-US',
+      scriptLanguage: 'en-US',
+      preferredVoice: 'Kore',
       speakingRate: 0.9,
       voiceVolume: 0.9,
       ambienceVolume: 0.35,
@@ -300,6 +303,9 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
             savedVisualizations: [],
             calmResetScript: '',
             preferredPreset: raw.mindset?.preferredPreset || 'ambient-pad',
+            preferredLanguage: raw.mindset?.preferredLanguage || 'en-US',
+            scriptLanguage: raw.mindset?.scriptLanguage || 'en-US',
+            preferredVoice: raw.mindset?.preferredVoice || 'Kore',
             speakingRate: raw.mindset?.speakingRate ?? 0.9,
             voiceVolume: raw.mindset?.voiceVolume ?? 0.9,
             ambienceVolume: raw.mindset?.ambienceVolume ?? 0.35,
@@ -380,8 +386,17 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
       }
     : emptyHub;
 
+  const isEmptyLegacySample =
+    /rpa to ai career sprint\s*\(sample\)/i.test(raw.name || '') &&
+    (!Array.isArray(raw.tasks) || raw.tasks.length === 0) &&
+    cleanedRoadmapPhases.length === 0 &&
+    (!Array.isArray(raw.projects) || raw.projects.length === 0) &&
+    !(raw.savedResumeText || '').trim() &&
+    normalizedCareerHub.documents.length === 0;
+
   return {
     ...raw,
+    name: isEmptyLegacySample ? 'My Career Workspace' : raw.name,
     refinedProblemStatement: cleanedStatement,
     targetDeadline: cleanedTargetDeadline,
     currentRole: raw.currentRole || '',
