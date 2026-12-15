@@ -976,5 +976,654 @@ export function authorizeToolCall(
       },
     ],
   },
+  {
+    id: 'course-fde-enterprise-ai',
+    title: 'Forward Deployed Engineer (FDE): Last-Mile Enterprise AI',
+    subtitle:
+      'Bridge frontier AI models to messy legacy systems, ambiguous customer requirements, strict VPC security, and measurable business ROI.',
+    category: 'Future Roles',
+    level: 'Advanced',
+    estimatedHours: '9 hrs',
+    modules: [
+      {
+        id: 'mod-fde-1',
+        title: 'Module 1: Customer Discovery, Pain-Point Scoping & Rapid Prototyping',
+        objective: 'Turn vague executive mandates ("we want AI") into a scoped 2-week production pilot with measurable ROI.',
+        lessons: [
+          {
+            id: 'les-fde-1-1',
+            title: 'The Last-Mile Problem: Legacy Data & Executive Scoping',
+            duration: '25 min',
+            summary:
+              'Why clean lab demos fail on day one inside real enterprises—and how FDEs run structured discovery, map workflow bottlenecks, and ship high-signal prototypes.',
+            contentMarkdown: `Forward Deployed Engineers operate where centralized R&D cannot: directly inside real customer environments filled with fragmented ERPs, undocumented CSV drops, strict compliance rules, and skeptical operators.
+
+1. Start With Operational Pain, Never the Model: Shadow the frontline operator for 60 minutes before touching code. Measure current cycle time, error rate, and escalation volume.
+2. Separate Pilot Scope From Platform Ambition: Deliver one end-to-end thin slice in 5–10 days that solves a daily pain point (e.g., exception triage or contract clause extraction) instead of promising a 12-month platform rewrite.
+3. Quantify ROI Up Front: Define baseline metrics (hours saved/week, SLA adherence, cost per ticket) and build telemetry directly into the prototype so executives see verified impact.
+4. Design for Graceful Human Override: Operators adopt systems they can inspect and correct. Always expose source citations, confidence bands, and 1-click edit/approve flows.`,
+            codeExample: `export interface FdePilotCharter {
+  customerWorkflow: string;
+  baselineMinutesPerTask: number;
+  dailyVolume: number;
+  complianceZone: 'public-cloud' | 'private-vpc' | 'air-gapped';
+  humanOverrideThreshold: number;
+}
+
+export function estimateMonthlyHoursSaved(
+  charter: FdePilotCharter,
+  automationCoveragePct: number
+): { hoursSavedPerMonth: number; requiresPrivateBoundary: boolean } {
+  const dailySavedMinutes =
+    charter.dailyVolume * charter.baselineMinutesPerTask * (automationCoveragePct / 100);
+  return {
+    hoursSavedPerMonth: Math.round((dailySavedMinutes * 22) / 60),
+    requiresPrivateBoundary: charter.complianceZone !== 'public-cloud',
+  };
+}`,
+            keyTakeaways: [
+              'FDEs win by translating ambiguous business pain into narrow, measurable thin-slice deployments.',
+              'Always instrument baseline vs. post-deployment metrics directly inside the pilot.',
+              'Frontline operator trust depends on source transparency and fast human override controls.',
+            ],
+            quiz: {
+              id: 'q-fde-1-1',
+              question: 'What is the primary cause of "last-mile" enterprise AI deployment failure that FDEs are hired to solve?',
+              options: [
+                'Lack of colorful slide decks',
+                'Mismatch between clean lab demos and messy legacy data, security boundaries, and real operator workflows',
+                'Using TypeScript instead of Python',
+                'Having too many unit tests',
+              ],
+              correctIndex: 1,
+              explanation:
+                'Enterprise AI fails in the last mile when prototypes ignore dirty data, legacy connectors, compliance zones, and frontline usability.',
+            },
+          },
+          {
+            id: 'les-fde-1-2',
+            title: 'Wiring Dirty Legacy Systems, VPC Constraints & Audit Trails',
+            duration: '30 min',
+            summary:
+              'Connect brittle SQL/SAP/CSV feeds to modern AI APIs using idempotent adapters, PII redaction, and immutable audit logs.',
+            contentMarkdown: `Real enterprise environments rarely expose clean GraphQL APIs. An FDE builds resilient adapters that shield AI pipelines from legacy quirks.
+
+1. Normalize & Redact at the Edge: Strip or tokenize SSNs, payment tokens, and sensitive PII before sending context to external model endpoints.
+2. Schema-Drift Guards: Legacy exports silently rename columns or emit malformed dates. Validate every ingested row with strict parsers and route anomalies to a quarantine table.
+3. Immutable Decision Audits: Record input hash, retrieved evidence IDs, model version, latency, and human approval decision for every automated action—mandatory for finance, healthcare, and regulated clients.`,
+            codeExample: `export function redactSensitiveTokens(text: string): { sanitized: string; redactedCount: number } {
+  let count = 0;
+  const sanitized = text
+    .replace(/\b\d{3}-\d{2}-\d{4}\b/g, () => {
+      count += 1;
+      return '[REDACTED_SSN]';
+    })
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, () => {
+      count += 1;
+      return '[REDACTED_EMAIL]';
+    });
+  return { sanitized, redactedCount: count };
+}`,
+            keyTakeaways: [
+              'Redact PII deterministically at the ingestion boundary before calling any LLM.',
+              'Quarantine malformed legacy rows instead of crashing the entire batch pipeline.',
+              'Store full audit provenance (inputs, evidence, model version, approver) for enterprise compliance.',
+            ],
+            quiz: {
+              id: 'q-fde-1-2',
+              question: 'Where should PII redaction occur in a regulated enterprise AI deployment?',
+              options: [
+                'Inside a prompt instruction asking the LLM to ignore private data',
+                'Deterministically in the ingestion adapter before text leaves the private boundary',
+                'Only in frontend CSS styling',
+                'After the response is already logged in plaintext',
+              ],
+              correctIndex: 1,
+              explanation:
+                'Deterministic redaction before outbound API calls guarantees sensitive data never leaks to external providers or logs.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-fde-1',
+        title: 'Forward Deployed Enterprise AI Connector & ROI Telemetry Kit',
+        difficulty: 'Advanced',
+        description:
+          'Build an enterprise-ready FDE ingestion adapter with deterministic PII redaction, dirty-CSV quarantine, confidence-gated AI routing, and executive ROI tracking.',
+        stack: ['TypeScript', 'Python', 'FastAPI', 'SQL', 'Docker'],
+        acceptanceCriteria: [
+          'Redacts emails, IDs, and PII deterministically prior to model calls',
+          'Routes malformed rows into a reviewable quarantine queue without crashing batches',
+          'Tracks baseline vs. automated handling time to compute live ROI hours saved',
+        ],
+        freeAiPrompt:
+          'Build a Forward Deployed Engineer (FDE) Enterprise AI Connector with PII redaction middleware, schema-drift quarantine queue, and executive ROI telemetry dashboard.',
+        selfCodedGuide:
+          'Step 1: Build deterministic PII scrubber + unit tests. Step 2: Implement CSV/JSON schema validator with quarantine log. Step 3: Add confidence routing and monthly ROI calculation endpoint.',
+      },
+    ],
+  },
+  {
+    id: 'course-ai-evals-redteam',
+    title: 'AI Evaluation (Evals) & Red-Team Reliability Engineering',
+    subtitle:
+      'Replace subjective vibe checks with deterministic LLM CI/CD harnesses, hallucination scoring, prompt-injection tests, and regression gates.',
+    category: 'Future Roles',
+    level: 'Advanced',
+    estimatedHours: '7 hrs',
+    modules: [
+      {
+        id: 'mod-evals-1',
+        title: 'Module 1: Automated Eval Harnesses & Regression Gates',
+        objective: 'Build repeatable golden datasets and assertion rubrics that block silent AI regressions before production.',
+        lessons: [
+          {
+            id: 'les-evals-1-1',
+            title: 'Golden Datasets, Deterministic Assertions & LLM-as-a-Judge',
+            duration: '25 min',
+            summary:
+              'Combine fast code assertions (JSON schema, latency, word count, citation checks) with calibrated rubric grading.',
+            contentMarkdown: `In 2026+ AI teams, shipping prompt or model updates without automated evals is like shipping backend code without tests.
+
+1. Layered Assertion Pyramid: Run cheap deterministic checks first (valid JSON, required keys, banned phrases, max latency, exact citation IDs), then run targeted semantic grading only on cases that pass structural checks.
+2. Golden + Adversarial Suites: Keep at least 30 real production edge cases plus 15 adversarial inputs (prompt injection, empty context, contradictory facts, multilingual inputs).
+3. Release Gates in CI: Fail a pull request if faithfulness drops below 92%, JSON parse accuracy drops below 99%, or P95 latency regresses by more than 25%.`,
+            codeExample: `export interface EvalCase {
+  id: string;
+  input: string;
+  mustInclude: string[];
+  mustNotInclude: string[];
+  maxWords: number;
+}
+
+export function gradeDeterministic(output: string, tc: EvalCase): { passed: boolean; failures: string[] } {
+  const failures: string[] = [];
+  const lower = output.toLowerCase();
+  const words = output.trim().split(/\s+/).filter(Boolean).length;
+  if (words > tc.maxWords) failures.push(\`Exceeded word limit (\${words}/\${tc.maxWords})\`);
+  for (const req of tc.mustInclude) {
+    if (!lower.includes(req.toLowerCase())) failures.push(\`Missing required term: \${req}\`);
+  }
+  for (const ban of tc.mustNotInclude) {
+    if (lower.includes(ban.toLowerCase())) failures.push(\`Contained forbidden term: \${ban}\`);
+  }
+  return { passed: failures.length === 0, failures };
+}`,
+            keyTakeaways: [
+              'Always layer fast deterministic assertions before slower LLM-as-a-judge rubrics.',
+              'Include real production failures and adversarial prompt-injection payloads in your golden suite.',
+              'Gate merges on explicit quality, safety, and latency thresholds.',
+            ],
+            quiz: {
+              id: 'q-evals-1-1',
+              question: 'Why should deterministic code assertions run before LLM-as-a-judge evaluations in an AI CI pipeline?',
+              options: [
+                'Deterministic checks catch schema, word-count, and safety violations instantly at zero token cost',
+                'LLM-as-a-judge cannot read English text',
+                'Deterministic checks replace the need for golden datasets',
+                'Code assertions automatically retrain the base model',
+              ],
+              correctIndex: 0,
+              explanation:
+                'Code assertions are fast, reproducible, and free—filtering structural and safety bugs immediately before spending tokens on semantic grading.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-evals-1',
+        title: 'Automated LLM Evals & Prompt-Injection Red-Team Suite',
+        difficulty: 'Advanced',
+        description:
+          'Create a runnable evaluation harness comparing two prompt/model variants (A/B) across faithfulness, schema compliance, latency P95, and prompt-injection resistance.',
+        stack: ['TypeScript', 'Node.js', 'Gemini API', 'CI/CD'],
+        acceptanceCriteria: [
+          'Runs 20+ golden and adversarial test cases automatically',
+          'Outputs side-by-side A/B variant comparison scores and P95 latency',
+          'Exits non-zero in CI when pass rate drops below threshold',
+        ],
+        freeAiPrompt:
+          'Scaffold an Automated LLM Evals & Red-Team Regression Suite in TypeScript with golden fixtures, prompt-injection cases, deterministic assertions, and A/B scorecard output.',
+        selfCodedGuide:
+          'Step 1: Define JSON fixture format. Step 2: Implement deterministic and rubric scorers. Step 3: Add CLI A/B runner with threshold exit codes.',
+      },
+    ],
+  },
+  {
+    id: 'course-agentic-mcp-architect',
+    title: 'Agentic Systems Architect & MCP Multi-Agent Orchestration',
+    subtitle:
+      'Design autonomous multi-agent workflows with Model Context Protocol (MCP), bounded state machines, tool sandboxing, and cost circuit breakers.',
+    category: 'Future Roles',
+    level: 'Advanced',
+    estimatedHours: '8 hrs',
+    modules: [
+      {
+        id: 'mod-mcp-1',
+        title: 'Module 1: Bounded State Graphs, MCP Tools & Loop Budgets',
+        objective: 'Prevent infinite agent loops, runaway token bills, and unauthorized side effects in multi-agent systems.',
+        lessons: [
+          {
+            id: 'les-mcp-1-1',
+            title: 'Explicit State Machines & Tool Permission Boundaries',
+            duration: '25 min',
+            summary:
+              'Why unbounded autonomous loops fail in production and how state graphs + read/write tool separation make agents dependable.',
+            contentMarkdown: `Agentic Systems Architects replace open-ended "think forever" loops with explicit, inspectable state graphs.
+
+1. Strict Step & Token Budgets: Every agent run must carry a hard maxSteps (e.g., 6) and maxTokenBudget so a confused tool call never triggers an infinite billing loop.
+2. Read-Only vs. Mutating Tool Split: Classify MCP/backend tools into read-only diagnostics (auto-executable) and state-mutating actions (require dry-run preview + human approval).
+3. Checkpointed Recovery: Persist state after each step so if step 4 times out, the workflow resumes cleanly without duplicating steps 1–3.`,
+            codeExample: `export interface AgentBudget {
+  maxSteps: number;
+  stepsUsed: number;
+  maxTokens: number;
+  tokensUsed: number;
+}
+
+export function assertWithinBudget(budget: AgentBudget): void {
+  if (budget.stepsUsed >= budget.maxSteps) {
+    throw new Error('Agent step budget exhausted — escalating to human operator.');
+  }
+  if (budget.tokensUsed >= budget.maxTokens) {
+    throw new Error('Agent token budget exhausted — halting run safely.');
+  }
+}`,
+            keyTakeaways: [
+              'Always enforce hard step and token budgets on every autonomous agent execution.',
+              'Separate read-only MCP tools from state-changing actions gated by approval.',
+              'Checkpoint intermediate state so retries are idempotent and recoverable.',
+            ],
+            quiz: {
+              id: 'q-mcp-1-1',
+              question: 'What is the safest architectural pattern for an agent that can both read telemetry and modify production infrastructure?',
+              options: [
+                'Give the agent unrestricted admin credentials so it works faster',
+                'Allow read-only diagnostic tools automatically, but gate mutating actions behind dry-run preview and human approval',
+                'Remove step limits so the agent can retry forever',
+                'Hide tool execution logs from operators',
+              ],
+              correctIndex: 1,
+              explanation:
+                'Separating read-only discovery from human-approved writes prevents catastrophic unintended changes while keeping diagnostics fast.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-mcp-1',
+        title: 'Multi-Agent MCP Incident Triage & Runbook Orchestrator',
+        difficulty: 'Advanced',
+        description:
+          'Architect a bounded multi-agent workflow that reads logs, diagnoses root causes, proposes remediation plans, and enforces human approval before mutating state.',
+        stack: ['TypeScript', 'MCP', 'State Machines', 'Express'],
+        acceptanceCriteria: [
+          'Enforces hard maxSteps and token budget limits per incident run',
+          'Separates read-only log inspection from approval-gated remediation tools',
+          'Records complete replayable step trace for post-mortem review',
+        ],
+        freeAiPrompt:
+          'Design a Multi-Agent MCP Incident Triage Orchestrator in TypeScript with step budgets, read/write tool separation, and approval checkpoints.',
+        selfCodedGuide:
+          'Step 1: Define typed MCP tool schemas with read/write flags. Step 2: Implement state-machine executor with budget guards. Step 3: Add approval queue UI.',
+      },
+    ],
+  },
+  {
+    id: 'course-realtime-sre-finops',
+    title: 'Real-Time Production Incident Triage & Cloud FinOps (SRE)',
+    subtitle:
+      'Solve high-pressure production pain points: P95 latency spikes, retry storms, database deadlocks, memory leaks, and runaway cloud/AI costs.',
+    category: 'Real-Time Scenarios',
+    level: 'Intermediate',
+    estimatedHours: '6 hrs',
+    modules: [
+      {
+        id: 'mod-sre-1',
+        title: 'Module 1: Stopping Cascading Failures & Retry Storms',
+        objective: 'Diagnose live bottlenecks quickly using golden signals, circuit breakers, jittered backoff, and FinOps cost alerts.',
+        lessons: [
+          {
+            id: 'les-sre-1-1',
+            title: 'Circuit Breakers, Jittered Backoff & AI Failover Routing',
+            duration: '20 min',
+            summary:
+              'How naive retries amplify outages by 10x—and how circuit breakers + fallback routing keep user latency fast during upstream spikes.',
+            contentMarkdown: `When an upstream database or AI provider slows down, naive retry loops immediately multiply traffic and turn a minor slowdown into a full outage.
+
+1. Bound Every Outbound Call: Never wait indefinitely on an HTTP call. Apply strict timeouts matched to your user SLA.
+2. Add Random Jitter to Backoff: Synchronized retries create thundering herds. Jitter spreads recovery load evenly.
+3. Trip Short Circuit Breakers With Fast Fallback: If a primary dependency returns repeated 503s or timeouts, trip a short cooldown window (e.g., 2 minutes) and route traffic to a fast fallback tier immediately.`,
+            codeExample: `export class ShortCircuitBreaker {
+  private openUntil = 0;
+  constructor(private cooldownMs = 120_000) {}
+
+  isOpen(): boolean {
+    return Date.now() < this.openUntil;
+  }
+
+  trip(): void {
+    this.openUntil = Date.now() + this.cooldownMs;
+  }
+}`,
+            keyTakeaways: [
+              'Always pair timeouts with jittered backoff so retries do not amplify outages.',
+              'Short circuit breakers protect user latency during upstream 503 high-demand spikes.',
+              'Monitor latency P95, error rate, and cost per 1K requests together.',
+            ],
+            quiz: {
+              id: 'q-sre-1-1',
+              question: 'Why do production teams add random jitter to exponential retry delays?',
+              options: [
+                'To increase server memory usage',
+                'To prevent thousands of clients from retrying at the exact same millisecond (thundering herd)',
+                'To disable HTTPS encryption',
+                'To hide error status codes from logs',
+              ],
+              correctIndex: 1,
+              explanation:
+                'Jitter desynchronizes retries across clients so an already-stressed upstream service can recover cleanly.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-sre-1',
+        title: 'Cloud Cost Anomaly & P95 Latency Circuit-Breaker Guard',
+        difficulty: 'Intermediate',
+        description:
+          'Build a real-time observability middleware that tracks endpoint P95 latency, detects token/cloud spend anomalies, and activates graceful fallback routing.',
+        stack: ['TypeScript', 'Node.js', 'Observability', 'FinOps'],
+        acceptanceCriteria: [
+          'Computes rolling P50/P95 latency and error rate per endpoint',
+          'Trips cooldown circuit breaker automatically on sustained 503/timeout spikes',
+          'Triggers budget alerts when hourly AI/cloud usage exceeds baseline',
+        ],
+        freeAiPrompt:
+          'Build a Real-Time P95 Latency & Cloud FinOps Anomaly Guard in TypeScript with rolling percentile calculation and circuit-breaker fallback.',
+        selfCodedGuide:
+          'Step 1: Implement sliding-window latency ring buffer. Step 2: Add circuit-breaker state machine. Step 3: Build anomaly alert rules and tests.',
+      },
+    ],
+  },
+  {
+    id: 'course-legacy-modernization',
+    title: 'Real-World Legacy Modernization & Dirty Data Plumbing',
+    subtitle:
+      'Tackle everyday engineering pain points: messy spreadsheets, flaky third-party webhooks, zero-downtime migrations, and safe schema evolution.',
+    category: 'Real-Time Scenarios',
+    level: 'Beginner',
+    estimatedHours: '5 hrs',
+    modules: [
+      {
+        id: 'mod-leg-1',
+        title: 'Module 1: Idempotent Pipelines & Strangler-Fig Rollouts',
+        objective: 'Replace brittle manual processes safely without breaking live operations or duplicating records.',
+        lessons: [
+          {
+            id: 'les-leg-1-1',
+            title: 'Idempotency Keys & Zero-Downtime Dual Writes',
+            duration: '20 min',
+            summary:
+              'Prevent duplicate invoices, emails, and database rows when flaky networks resend the same webhook twice.',
+            contentMarkdown: `Most real-world bugs happen when a network request succeeds on the server, times out on the client, and gets retried—creating duplicate charges or duplicate records.
+
+1. Idempotency Keys Everywhere: Attach a deterministic unique key (e.g., invoice_id + action) to every mutating webhook or job. If already processed, return the stored result safely.
+2. Strangler-Fig Migration: Never big-bang rewrite a legacy workflow. Route 10% of traffic through the new adapter, compare outputs against the legacy system (shadow mode), then gradually cut over.
+3. Reversible Feature Flags: Always keep a kill switch so operators can revert immediately if an unexpected edge case appears.`,
+            codeExample: `const processedKeys = new Set<string>();
+
+export function processIdempotentJob(idempotencyKey: string, handler: () => void): 'executed' | 'skipped-duplicate' {
+  if (processedKeys.has(idempotencyKey)) {
+    return 'skipped-duplicate';
+  }
+  handler();
+  processedKeys.add(idempotencyKey);
+  return 'executed';
+}`,
+            keyTakeaways: [
+              'Idempotency keys prevent duplicate side effects during network retries.',
+              'Use shadow-mode comparison before cutting over from a legacy workflow.',
+              'Ship risky migrations behind feature flags for instant rollback.',
+            ],
+            quiz: {
+              id: 'q-leg-1-1',
+              question: 'What problem does an idempotency key solve in webhook and payment pipelines?',
+              options: [
+                'It speeds up CSS animations',
+                'It ensures retrying the same network request does not execute duplicate side effects',
+                'It compresses PNG images',
+                'It removes the need for authentication',
+              ],
+              correctIndex: 1,
+              explanation:
+                'Idempotency keys allow safe retries on unreliable networks by ensuring each logical operation runs at most once.',
+            },
+          },
+        ],
+      },
+    ],
+    projects: [
+      {
+        id: 'cproj-leg-1',
+        title: 'Idempotent Webhook & Dirty-CSV Normalization Service',
+        difficulty: 'Beginner',
+        description:
+          'Build a resilient ingestion pipeline that deduplicates retried webhooks, cleans inconsistent CSV exports, and logs quarantined records cleanly.',
+        stack: ['TypeScript', 'Node.js', 'REST APIs', 'Testing'],
+        acceptanceCriteria: [
+          'Deduplicates repeated webhook deliveries via idempotency keys',
+          'Normalizes inconsistent date/currency formats from messy CSV uploads',
+          'Separates valid rows from quarantined invalid rows with clear error reasons',
+        ],
+        freeAiPrompt:
+          'Build an Idempotent Webhook & Dirty-CSV Normalization Service in TypeScript with deduplication store, row validator, and quarantine report.',
+        selfCodedGuide:
+          'Step 1: Add idempotency key store. Step 2: Write forgiving CSV cleaner + validator. Step 3: Test with duplicate and malformed fixtures.',
+      },
+    ],
+  },
 ];
+
+export interface FutureRoleCourseBlueprint {
+  id: string;
+  roleTitle: string;
+  horizon: string;
+  level: 'Beginner' | 'Intermediate' | 'Advanced';
+  summary: string;
+  demandDriver: string;
+  mindMapBranches: {
+    branch: string;
+    mustKnow: boolean;
+    topics: string[];
+  }[];
+  roadmapWeeks: {
+    week: string;
+    milestone: string;
+    deliverable: string;
+  }[];
+}
+
+export const FUTURE_ROLE_BLUEPRINTS: FutureRoleCourseBlueprint[] = [
+  {
+    id: 'bp-fde',
+    roleTitle: 'Forward Deployed Engineer (FDE) — Applied AI',
+    horizon: '2025–2030 High Surge',
+    level: 'Advanced',
+    summary:
+      'Embed directly with enterprise teams to solve last-mile AI deployment, legacy data plumbing, VPC security, and measurable ROI.',
+    demandDriver: 'Enterprises moving past lab demos into messy real-world production deployments (Palantir/Anthropic FDE model).',
+    mindMapBranches: [
+      {
+        branch: 'Customer Discovery & ROI Scoping',
+        mustKnow: true,
+        topics: ['Operator Shadowing', 'Thin-Slice 2-Week Pilots', 'Baseline vs. Automated ROI Math'],
+      },
+      {
+        branch: 'Last-Mile Data & Legacy Plumbing',
+        mustKnow: true,
+        topics: ['Dirty CSV / ERP Adapters', 'Deterministic PII Redaction', 'Schema-Drift Quarantine Queues'],
+      },
+      {
+        branch: 'Production GenAI & RAG',
+        mustKnow: true,
+        topics: ['Hybrid BM25 + Vector Retrieval', 'Strict JSON Contracts', 'Confidence-Gated HITL Override'],
+      },
+      {
+        branch: 'Enterprise Cloud & VPC Security',
+        mustKnow: false,
+        topics: ['Docker / Kubernetes Packaging', 'Immutable Compliance Audits', 'Private VPC & Air-Gapped Deploy'],
+      },
+    ],
+    roadmapWeeks: [
+      { week: 'Week 1', milestone: 'Discovery & Pilot Charter', deliverable: 'ROI baseline calculator & pain-point architecture brief' },
+      { week: 'Week 2', milestone: 'Legacy Adapter & PII Guard', deliverable: 'Sanitized ingestion pipeline with quarantine queue' },
+      { week: 'Week 3', milestone: 'Grounded RAG & HITL UI', deliverable: 'Working prototype with citations & human override' },
+      { week: 'Week 4', milestone: 'VPC Hardening & Executive Demo', deliverable: 'Dockerized pilot + live ROI scorecard walkthrough' },
+    ],
+  },
+  {
+    id: 'bp-ai-evals',
+    roleTitle: 'AI Evaluation (Evals) & Red-Team Engineer',
+    horizon: '2026–2030 High Surge',
+    level: 'Advanced',
+    summary:
+      'Build automated LLM test harnesses, hallucination detectors, adversarial red-team suites, and CI/CD quality gates.',
+    demandDriver: 'Organizations cannot scale autonomous AI workflows without quantitative regression and safety verification.',
+    mindMapBranches: [
+      {
+        branch: 'Golden Datasets & Error Taxonomies',
+        mustKnow: true,
+        topics: ['Production Failure Sampling', 'Edge-Case Fixtures', 'Recall@K vs. Faithfulness'],
+      },
+      {
+        branch: 'Deterministic + Rubric Scoring',
+        mustKnow: true,
+        topics: ['JSON Schema Assertions', 'Calibrated LLM-as-a-Judge', 'A/B Prompt & Model Benchmarking'],
+      },
+      {
+        branch: 'Adversarial Red-Teaming',
+        mustKnow: true,
+        topics: ['Prompt Injection Defense', 'Data Exfiltration Probes', 'Refusal Calibration'],
+      },
+      {
+        branch: 'CI/CD Release Gates',
+        mustKnow: false,
+        topics: ['P95 Latency Regression Checks', 'Cost-Per-Eval Optimization', 'Automated PR Scorecards'],
+      },
+    ],
+    roadmapWeeks: [
+      { week: 'Week 1', milestone: 'Golden Dataset Design', deliverable: '30 curated production + edge test fixtures' },
+      { week: 'Week 2', milestone: 'Deterministic Assertion Engine', deliverable: 'Zero-cost structural, schema & policy checker' },
+      { week: 'Week 3', milestone: 'Red-Team & A/B Runner', deliverable: 'Side-by-side variant benchmark + injection tests' },
+      { week: 'Week 4', milestone: 'CI Quality Gate Integration', deliverable: 'Automated release gate blocking quality drops' },
+    ],
+  },
+  {
+    id: 'bp-agentic-architect',
+    roleTitle: 'Agentic Systems Architect (MCP & Orchestration)',
+    horizon: '2026–2030 Emerging Core',
+    level: 'Advanced',
+    summary:
+      'Architect multi-agent state graphs, Model Context Protocol (MCP) tool servers, loop budgets, and fault-tolerant execution.',
+    demandDriver: 'Shift from single-turn chatbots to autonomous multi-step software workers executing real business tools.',
+    mindMapBranches: [
+      {
+        branch: 'State Machines & Loop Budgets',
+        mustKnow: true,
+        topics: ['Bounded Max-Step Graphs', 'Token & Cost Circuit Breakers', 'Checkpointed State Recovery'],
+      },
+      {
+        branch: 'Model Context Protocol (MCP)',
+        mustKnow: true,
+        topics: ['Typed Tool Schemas', 'Read-Only vs. Mutating Tool Split', 'Server-Side RBAC Enforcement'],
+      },
+      {
+        branch: 'Multi-Agent Coordination',
+        mustKnow: false,
+        topics: ['Planner-Executor-Verifier Pattern', 'Context Compression', 'Human Approval Checkpoints'],
+      },
+    ],
+    roadmapWeeks: [
+      { week: 'Week 1', milestone: 'MCP Tool Registry & RBAC', deliverable: 'Typed read/write tool boundary with auth checks' },
+      { week: 'Week 2', milestone: 'Bounded State Graph Engine', deliverable: 'Deterministic executor with step/token budgets' },
+      { week: 'Week 3', milestone: 'Human-in-the-Loop Approvals', deliverable: 'Dry-run preview & safe execution queue' },
+      { week: 'Week 4', milestone: 'Observability & Replay Traces', deliverable: 'Full step-by-step audit trace dashboard' },
+    ],
+  },
+  {
+    id: 'bp-ai-finops-sre',
+    roleTitle: 'AI Reliability & Cloud FinOps Engineer',
+    horizon: '2025–2029 High Demand',
+    level: 'Intermediate',
+    summary:
+      'Eliminate P95 latency spikes, retry storms, and runaway token/cloud spend across hybrid cloud + AI production stacks.',
+    demandDriver: 'WEF top-growing infrastructure priority: keeping AI & cloud services fast, resilient, and unit-cost profitable.',
+    mindMapBranches: [
+      {
+        branch: 'Golden Signals & Latency',
+        mustKnow: true,
+        topics: ['P50 / P95 / P99 Profiling', 'Timeouts & Jittered Backoff', 'Circuit Breaker Failover'],
+      },
+      {
+        branch: 'AI & Cloud Unit Economics',
+        mustKnow: true,
+        topics: ['Smart Model Tier Routing', 'Prompt & Semantic Caching', 'Token Cost Anomaly Alerts'],
+      },
+      {
+        branch: 'Incident Triage & Post-Mortems',
+        mustKnow: false,
+        topics: ['Blameless RCA Runbooks', 'Load & Chaos Testing', 'SLO Error Budgets'],
+      },
+    ],
+    roadmapWeeks: [
+      { week: 'Week 1', milestone: 'Telemetry & Latency Baselines', deliverable: 'Per-route P95 and error-rate instrumentation' },
+      { week: 'Week 2', milestone: 'Circuit Breaker & Failover', deliverable: 'Automated primary-to-lite model failover guard' },
+      { week: 'Week 3', milestone: 'FinOps Spend Controls', deliverable: 'Hourly cost anomaly alerts & caching layer' },
+      { week: 'Week 4', milestone: 'Chaos Drill & Runbook', deliverable: 'Simulated 503 spike drill with verified recovery' },
+    ],
+  },
+  {
+    id: 'bp-sovereign-ai-gov',
+    roleTitle: 'AI Governance, Privacy & Security Engineer',
+    horizon: '2026–2030 Regulatory Surge',
+    level: 'Intermediate',
+    summary:
+      'Design compliant, privacy-preserving AI systems aligned with EU AI Act, GDPR, SOC 2, and enterprise security policies.',
+    demandDriver: 'Global AI regulation and enterprise data-privacy mandates turning AI safety into a required engineering discipline.',
+    mindMapBranches: [
+      {
+        branch: 'Data Privacy & Minimization',
+        mustKnow: true,
+        topics: ['PII Scrubbing Pipelines', 'Zero-Retention API Config', 'Tenant Data Isolation'],
+      },
+      {
+        branch: 'Application & Model Security',
+        mustKnow: true,
+        topics: ['OWASP LLM Top 10', 'Output Sanitization & Safe URLs', 'Rate Limiting & Abuse Guards'],
+      },
+      {
+        branch: 'Compliance & Auditability',
+        mustKnow: false,
+        topics: ['EU AI Act Risk Tiers', 'Decision Provenance Logs', 'Data Export & Deletion Rights'],
+      },
+    ],
+    roadmapWeeks: [
+      { week: 'Week 1', milestone: 'Threat Model & Policy Baseline', deliverable: 'OWASP LLM risk checklist & trust-boundary map' },
+      { week: 'Week 2', milestone: 'Privacy & Redaction Controls', deliverable: 'Edge PII scrubber + retention guardrails' },
+      { week: 'Week 3', milestone: 'Abuse & Rate-Limit Hardening', deliverable: 'API rate limiter + safe output validators' },
+      { week: 'Week 4', milestone: 'Audit Trail & Compliance Pack', deliverable: 'Exportable governance report & deletion flow' },
+    ],
+  },
+];
+
 

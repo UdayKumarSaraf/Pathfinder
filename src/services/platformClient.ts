@@ -268,3 +268,69 @@ export async function updateSupportTicketStatus(
   });
   return parseJsonResponse(res);
 }
+
+export interface QaRunHistoryRecord {
+  runDate: string;
+  executedAt: string;
+  totalCases: number;
+  passed: number;
+  failed: number;
+  passRate: string;
+  status: string;
+  sheetsCount: number;
+}
+
+export interface QaWorkbookMeta {
+  available: boolean;
+  fileName: string;
+  fileSizeBytes: number;
+  lastUpdatedAt: string | null;
+  lastRunDate: string | null;
+  sheets: string[];
+  latestSummary: {
+    totalCases: number;
+    passed: number;
+    failed: number;
+    passRate: string;
+    status: string;
+  } | null;
+  history: QaRunHistoryRecord[];
+}
+
+export async function fetchPortalQaWorkbookMeta(token: string): Promise<QaWorkbookMeta> {
+  const headers = await buildOwnerPortalHeaders(token);
+  const res = await fetch('/api/admin-portal/qa-workbook/meta', { headers });
+  return parseJsonResponse<QaWorkbookMeta>(res);
+}
+
+export async function triggerPortalQaWorkbookRun(token: string): Promise<QaWorkbookMeta> {
+  const headers = await buildOwnerPortalHeaders(token, true);
+  const res = await fetch('/api/admin-portal/qa-workbook/run', {
+    method: 'POST',
+    headers,
+  });
+  return parseJsonResponse<QaWorkbookMeta>(res);
+}
+
+export async function downloadPortalQaWorkbook(token: string): Promise<string> {
+  const headers = await buildOwnerPortalHeaders(token);
+  const res = await fetch('/api/admin-portal/qa-workbook/download', { headers });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error || `Failed to download QA workbook (${res.status})`);
+  }
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const fileName = match?.[1] || `PathFinder-Studio-Master-QA-Report-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return fileName;
+}
+

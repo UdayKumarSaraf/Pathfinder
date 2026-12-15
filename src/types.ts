@@ -561,12 +561,59 @@ export interface TailoredResumeDraft {
   markdownContent: string;
 }
 
+export interface LinkedInPostDraft {
+  id: string;
+  pillar: '70-expertise' | '20-engagement' | '10-wins';
+  topic: string;
+  content: string;
+  wordCount: number;
+  createdAt: string;
+}
+
+export interface LinkedInAuditAssets {
+  headline?: string;
+  about?: string;
+  experienceBullets?: string[];
+  bannerHooks?: string[];
+  posts?: LinkedInPostDraft[];
+}
+
+export interface FutureSkillsAdvisorReport {
+  id: string;
+  createdAt: string;
+  domain: string;
+  yearsExperience: string;
+  coreSkills: string[];
+  totalWords: number;
+  sourceStatusNote: string;
+  futureDirection: { insight: string; evidenceBasis: 'Published Data' | 'Projection / Strategy' | string }[];
+  currentSkillRelevance: {
+    skill: string;
+    relevance: 'High' | 'Medium' | 'Low' | string;
+    reason: string;
+  }[];
+  futureSkillsTable: {
+    skill: string;
+    category: 'Technical' | 'AI-Related' | 'Soft Skill' | string;
+    priority: 'Must Learn Now' | 'Learn Next' | 'Good to Have' | string;
+    whyItMatters: string;
+  }[];
+  aiAdvantage: string[];
+  humanAdvantage: string[];
+  emergingRoles: { role: string; whyFits: string }[];
+  top3Priorities: string[];
+  markdownReport: string;
+}
+
 export interface CareerProfileHubState {
   details: CareerProfileDetails;
   documents: CareerDocumentItem[];
   lastOptimization?: ProfileOptimizationReport | null;
   optimizationHistory: ProfileOptimizationReport[];
   tailoredResumes: TailoredResumeDraft[];
+  linkedInChecklist?: Record<string, boolean>;
+  linkedInAssets?: LinkedInAuditAssets;
+  futureSkillsReport?: FutureSkillsAdvisorReport | null;
 }
 
 export interface WorkspaceProfile {

@@ -21,9 +21,13 @@ export function PlansPricingModal({
   if (!pricingModalOpen || !config) return null;
 
   const currentTier: PlanTier = entitlement?.tier || 'free';
-  const featureList = Object.values(config.features).filter((f) => f.enabled);
-  const freeFeatures = featureList.filter((f) => f.tier === 'free');
-  const paidFeatures = featureList.filter((f) => f.tier === 'paid');
+  const featureList = Object.values(config.features);
+  const freeFeatures = featureList.filter((f) =>
+    typeof f.enabledFree === 'boolean' ? f.enabledFree : f.enabled && f.tier === 'free'
+  );
+  const paidFeatures = featureList.filter((f) =>
+    typeof f.enabledPaid === 'boolean' ? f.enabledPaid : f.enabled
+  );
 
   const tiers: PlanTier[] = ['free', 'pro', 'enterprise'];
 
@@ -318,17 +322,24 @@ export function PlansPricingModal({
             <div>
               <div className="font-semibold text-slate-900 dark:text-slate-100 mb-2 flex items-center gap-1.5">
                 <Crown className="w-3.5 h-3.5 text-amber-500" />
-                Pro / Paid Tier Features ({paidFeatures.length})
+                Included in Pro / Paid Tier ({paidFeatures.length})
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {paidFeatures.map((f) => (
-                  <span
-                    key={f.key}
-                    className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
-                  >
-                    {f.label}
-                  </span>
-                ))}
+                {paidFeatures.map((f) => {
+                  const isFree =
+                    typeof f.enabledFree === 'boolean'
+                      ? f.enabledFree
+                      : f.enabled && f.tier === 'free';
+                  return (
+                    <span
+                      key={f.key}
+                      className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                    >
+                      {f.label}
+                      {!isFree ? ' · Pro' : ''}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           </div>

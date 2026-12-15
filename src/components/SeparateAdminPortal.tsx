@@ -29,6 +29,12 @@ import {
   UserPlus,
   Users,
   AlertCircle,
+  FileSpreadsheet,
+  Download,
+  Play,
+  Calendar,
+  Search,
+  X,
 } from 'lucide-react';
 import {
   AdminPortalAuthStatus,
@@ -41,18 +47,22 @@ import {
 } from '../types/platform';
 import {
   deleteUserPlanOverride,
+  downloadPortalQaWorkbook,
   fetchAdminPortalDashboard,
+  fetchPortalQaWorkbookMeta,
   getPortalAuthStatus,
   loginAdminPortal,
   logoutAdminPortal,
+  QaWorkbookMeta,
   replyToSupportTicket,
   saveAdminPortalConfig,
   signupAdminPortal,
+  triggerPortalQaWorkbookRun,
   updateSupportTicketStatus,
   upsertUserPlanOverride,
 } from '../services/platformClient';
 
-type PortalTab = 'features' | 'plans' | 'users' | 'support' | 'accounts';
+type PortalTab = 'features' | 'plans' | 'users' | 'support' | 'qa-reports' | 'accounts';
 
 interface SeparateAdminPortalProps {
   onBackToApp: () => void;
@@ -89,6 +99,33 @@ export function SeparateAdminPortal({
   const [savingConfig, setSavingConfig] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copiedPortalUrl, setCopiedPortalUrl] = useState(false);
+  const [qaMeta, setQaMeta] = useState<QaWorkbookMeta | null>(null);
+  const [qaLoading, setQaLoading] = useState(false);
+  const [qaRunning, setQaRunning] = useState(false);
+  const [qaDownloading, setQaDownloading] = useState(false);
+
+  // Per-Feature Access Control responsive filters
+  const [featureSearch, setFeatureSearch] = useState('');
+  const [featureFilter, setFeatureFilter] = useState<'all' | 'free' | 'paid' | 'paused'>('all');
+  const [featureCategory, setFeatureCategory] = useState<string>('all');
+
+  const loadQaMeta = useCallback(async (portalToken: string) => {
+    setQaLoading(true);
+    try {
+      const meta = await fetchPortalQaWorkbookMeta(portalToken);
+      setQaMeta(meta);
+    } catch {
+      // ignore initial meta error
+    } finally {
+      setQaLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (token && activeTab === 'qa-reports') {
+      loadQaMeta(token);
+    }
+  }, [token, activeTab, loadQaMeta]);
 
   const handleCopyPortalUrl = async () => {
     try {
@@ -271,18 +308,30 @@ export function SeparateAdminPortal({
 
       (Object.keys(nextFeatures) as FeatureKey[]).forEach((key) => {
         if (preset === 'all-free') {
-          nextFeatures[key] = { ...nextFeatures[key], enabled: true, tier: 'free' };
-        } else if (preset === 'recommended-freemium') {
           nextFeatures[key] = {
             ...nextFeatures[key],
+            enabledFree: true,
+            enabledPaid: true,
             enabled: true,
-            tier: recommendedFreeKeys.includes(key) ? 'free' : 'paid',
+            tier: 'free',
+          };
+        } else if (preset === 'recommended-freemium') {
+          const isFree = recommendedFreeKeys.includes(key);
+          nextFeatures[key] = {
+            ...nextFeatures[key],
+            enabledFree: isFree,
+            enabledPaid: true,
+            enabled: true,
+            tier: isFree ? 'free' : 'paid',
           };
         } else {
+          const isFree = freeCoreKeys.includes(key);
           nextFeatures[key] = {
             ...nextFeatures[key],
+            enabledFree: isFree,
+            enabledPaid: true,
             enabled: true,
-            tier: freeCoreKeys.includes(key) ? 'free' : 'paid',
+            tier: isFree ? 'free' : 'paid',
           };
         }
       });
@@ -735,9 +784,38 @@ export function SeparateAdminPortal({
   // ============================================================================
   const config = draftConfig || dashboard?.config;
   const featureList = config ? Object.values(config.features) : [];
-  const freeCount = featureList.filter((f) => f.enabled && f.tier === 'free').length;
-  const paidCount = featureList.filter((f) => f.enabled && f.tier === 'paid').length;
-  const pausedCount = featureList.filter((f) => !f.enabled).length;
+  const isFreeOn = (f: (typeof featureList)[number]) =>
+    typeof f.enabledFree === 'boolean' ? f.enabledFree : f.enabled && f.tier === 'free';
+  const isPaidOn = (f: (typeof featureList)[number]) =>
+    typeof f.enabledPaid === 'boolean' ? f.enabledPaid : f.enabled;
+
+  const freeCount = featureList.filter((f) => isFreeOn(f)).length;
+  const paidCount = featureList.filter((f) => isPaidOn(f)).length;
+  const pausedCount = featureList.filter((f) => !isFreeOn(f) && !isPaidOn(f)).length;
+
+  const toggleFeaturePlan = (key: FeatureKey, plan: 'free' | 'paid') => {
+    updateDraft((prev) => {
+      const cur = prev.features[key];
+      const curFree =
+        typeof cur.enabledFree === 'boolean' ? cur.enabledFree : cur.enabled && cur.tier === 'free';
+      const curPaid = typeof cur.enabledPaid === 'boolean' ? cur.enabledPaid : cur.enabled;
+      const nextFree = plan === 'free' ? !curFree : curFree;
+      const nextPaid = plan === 'paid' ? !curPaid : curPaid;
+      return {
+        ...prev,
+        features: {
+          ...prev.features,
+          [key]: {
+            ...cur,
+            enabledFree: nextFree,
+            enabledPaid: nextPaid,
+            enabled: nextFree || nextPaid,
+            tier: nextFree ? 'free' : 'paid',
+          },
+        },
+      };
+    });
+  };
 
   const filteredTickets = (dashboard?.supportTickets || []).filter((t) => {
     if (ticketFilter === 'all') return true;
@@ -748,8 +826,24 @@ export function SeparateAdminPortal({
     filteredTickets[0] ||
     null;
 
+  const featureCategories = Array.from(new Set(featureList.map((f) => f.category)));
+  const filteredFeatures = featureList.filter((feat) => {
+    const freeEnabled = isFreeOn(feat);
+    const paidEnabled = isPaidOn(feat);
+    if (featureFilter === 'free' && !freeEnabled) return false;
+    if (featureFilter === 'paid' && !paidEnabled) return false;
+    if (featureFilter === 'paused' && (freeEnabled || paidEnabled)) return false;
+    if (featureCategory !== 'all' && feat.category !== featureCategory) return false;
+    const q = featureSearch.trim().toLowerCase();
+    if (q) {
+      const hay = `${feat.label} ${feat.description} ${feat.category}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden">
       {/* Standalone Admin Portal Header */}
       <header className="sticky top-0 z-30 h-15 px-4 sm:px-6 lg:px-8 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -930,6 +1024,11 @@ export function SeparateAdminPortal({
                   label: `AI Support Desk (${dashboard?.realtime.escalatedOpenTickets ?? 0})`,
                   icon: <Bot className="w-3.5 h-3.5" />,
                 },
+                {
+                  id: 'qa-reports',
+                  label: 'QA Reports (.xlsx)',
+                  icon: <FileSpreadsheet className="w-3.5 h-3.5" />,
+                },
                 { id: 'accounts', label: 'Admin Accounts', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
               ] as { id: PortalTab; label: string; icon: React.ReactNode }[]
             ).map((tab) => (
@@ -1082,123 +1181,248 @@ export function SeparateAdminPortal({
               </div>
             </div>
 
-            {/* Per-Feature Free vs Paid Matrix */}
-            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-base font-bold">
-                    2. Per-Feature Access Control (Free vs. Paid Version)
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Choose exactly which features are enabled globally and whether each belongs to the
-                    Free or Paid (Pro) tier.
-                  </p>
+            {/* Per-Feature Free vs Paid Adaptive Control Grid (Zero Horizontal Scroll) */}
+            <section className="space-y-4">
+              {/* Section Header + Responsive Filter Toolbar */}
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                      2. Per-Feature Access Control (Free vs. Paid Version)
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Enable or disable each module independently for Free and Paid (Pro) plans. Turning both off disables the feature globally.
+                    </p>
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono-num shrink-0">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">{featureList.length}</span> modules
+                    <span className="mx-1.5" aria-hidden="true">·</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">{freeCount} Free</span>
+                    <span className="mx-1.5" aria-hidden="true">·</span>
+                    <span className="text-indigo-600 dark:text-indigo-400 font-medium">{paidCount} Paid</span>
+                    {pausedCount > 0 && (
+                      <>
+                        <span className="mx-1.5" aria-hidden="true">·</span>
+                        <span className="text-rose-600 dark:text-rose-400 font-medium">{pausedCount} Off</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-col lg:flex-row lg:items-center gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  {/* Search input */}
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={featureSearch}
+                      onChange={(e) => setFeatureSearch(e.target.value)}
+                      placeholder="Search feature modules..."
+                      aria-label="Search feature modules"
+                      className="w-full pl-8 pr-8 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                    />
+                    {featureSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setFeatureSearch('')}
+                        aria-label="Clear feature search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Status / Tier Segmented Filter (2x2 on narrow mobile, single row on sm+) */}
+                  <div className="grid grid-cols-2 sm:inline-flex p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 gap-1">
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: featureList.length },
+                        { id: 'free', label: 'Free On', count: freeCount },
+                        { id: 'paid', label: 'Paid On', count: paidCount },
+                        { id: 'paused', label: 'Off', count: pausedCount },
+                      ] as const
+                    ).map((opt) => {
+                      const active = featureFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setFeatureFilter(opt.id)}
+                          className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap text-center font-mono-num ${
+                            active
+                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          {opt.label} <span className="opacity-65">({opt.count})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Category Selector */}
+                  <select
+                    value={featureCategory}
+                    onChange={(e) => setFeatureCategory(e.target.value)}
+                    aria-label="Filter features by category"
+                    className="w-full lg:w-48 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                  >
+                    <option value="all">All Categories</option>
+                    {featureCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 uppercase text-[10px] tracking-wider">
-                    <tr>
-                      <th className="px-5 py-3">Feature Module</th>
-                      <th className="px-4 py-3">Category</th>
-                      <th className="px-4 py-3">Global Status</th>
-                      <th className="px-4 py-3">Version Tier</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {featureList.map((feat) => (
-                      <tr key={feat.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/30">
-                        <td className="px-5 py-3.5">
-                          <div className="font-semibold text-slate-900 dark:text-slate-100">
-                            {feat.label}
+              {/* Adaptive Card Grid — Independent Free & Paid switches per module, zero bottom scroll */}
+              {filteredFeatures.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                  {filteredFeatures.map((feat) => {
+                    const freeOn = isFreeOn(feat);
+                    const paidOn = isPaidOn(feat);
+                    const anyOn = freeOn || paidOn;
+                    const statusLabel =
+                      freeOn && paidOn
+                        ? 'All Plans'
+                        : paidOn
+                          ? 'Paid Only'
+                          : freeOn
+                            ? 'Free Only'
+                            : 'Disabled';
+                    const statusTone =
+                      freeOn && paidOn
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : paidOn
+                          ? 'text-indigo-700 dark:text-indigo-400'
+                          : freeOn
+                            ? 'text-teal-700 dark:text-teal-400'
+                            : 'text-rose-700 dark:text-rose-400';
+
+                    return (
+                      <div
+                        key={feat.key}
+                        className={`rounded-xl border p-4 flex flex-col justify-between gap-4 transition-colors ${
+                          anyOn
+                            ? 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                            : 'bg-slate-100/70 dark:bg-slate-900/50 border-slate-200/80 dark:border-slate-800/70'
+                        }`}
+                      >
+                        {/* Top Category & Derived Availability Label */}
+                        <div className="space-y-2 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                              {feat.category}
+                            </span>
+                            <span className={`text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 ${statusTone}`}>
+                              {anyOn ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                              {statusLabel}
+                            </span>
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            {feat.description}
+
+                          <div className="min-w-0">
+                            <h3
+                              className={`text-sm font-semibold leading-snug ${
+                                anyOn
+                                  ? 'text-slate-900 dark:text-slate-100'
+                                  : 'text-slate-500 dark:text-slate-400 line-through decoration-slate-400/60'
+                              }`}
+                            >
+                              {feat.label}
+                            </h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                              {feat.description}
+                            </p>
                           </div>
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px]">
-                            {feat.category}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
+                        </div>
+
+                        {/* Independent Free & Paid Toggle Controls */}
+                        <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-2 gap-2">
                           <button
                             type="button"
-                            onClick={() =>
-                              updateDraft((prev) => ({
-                                ...prev,
-                                features: {
-                                  ...prev.features,
-                                  [feat.key]: { ...feat, enabled: !feat.enabled },
-                                },
-                              }))
-                            }
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
-                              feat.enabled
-                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                            role="switch"
+                            aria-checked={freeOn}
+                            aria-label={`${feat.label} Free plan access`}
+                            onClick={() => toggleFeaturePlan(feat.key, 'free')}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                              freeOn
+                                ? 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'
                             }`}
                           >
-                            {feat.enabled ? (
-                              <>
-                                <Unlock className="w-3 h-3" /> Enabled
-                              </>
-                            ) : (
-                              <>
-                                <Lock className="w-3 h-3" /> Paused
-                              </>
-                            )}
+                            <span className="truncate">Free</span>
+                            <span
+                              className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors ${
+                                freeOn
+                                  ? 'bg-emerald-600 dark:bg-emerald-500'
+                                  : 'bg-slate-300 dark:bg-slate-700'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ${
+                                  freeOn ? 'translate-x-4' : 'translate-x-0.5'
+                                }`}
+                              />
+                            </span>
                           </button>
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <div className="inline-flex p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateDraft((prev) => ({
-                                  ...prev,
-                                  features: {
-                                    ...prev.features,
-                                    [feat.key]: { ...feat, tier: 'free' },
-                                  },
-                                }))
-                              }
-                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
-                                feat.tier === 'free'
-                                  ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                                  : 'text-slate-500'
+
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={paidOn}
+                            aria-label={`${feat.label} Paid plan access`}
+                            onClick={() => toggleFeaturePlan(feat.key, 'paid')}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                              paidOn
+                                ? 'border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-800 dark:text-indigo-300'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'
+                            }`}
+                          >
+                            <span className="truncate">Paid</span>
+                            <span
+                              className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors ${
+                                paidOn
+                                  ? 'bg-indigo-600 dark:bg-indigo-500'
+                                  : 'bg-slate-300 dark:bg-slate-700'
                               }`}
                             >
-                              Free
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateDraft((prev) => ({
-                                  ...prev,
-                                  features: {
-                                    ...prev.features,
-                                    [feat.key]: { ...feat, tier: 'paid' },
-                                  },
-                                }))
-                              }
-                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
-                                feat.tier === 'paid'
-                                  ? 'bg-indigo-600 text-white shadow-xs'
-                                  : 'text-slate-500'
-                              }`}
-                            >
-                              Paid (Pro)
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                              <span
+                                className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ${
+                                  paidOn ? 'translate-x-4' : 'translate-x-0.5'
+                                }`}
+                              />
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-2">
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    No feature modules match your current filters
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Try clearing the search query or switching back to all tiers and categories.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFeatureSearch('');
+                      setFeatureFilter('all');
+                      setFeatureCategory('all');
+                    }}
+                    className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    Reset Filters
+                  </button>
+                </div>
+              )}
+            </section>
           </div>
         )}
 
@@ -1545,86 +1769,78 @@ export function SeparateAdminPortal({
             </form>
 
             <div className="lg:col-span-2 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="px-4 sm:px-5 py-4 border-b border-slate-200 dark:border-slate-800">
                 <h2 className="font-display text-sm font-bold">
                   Active User Plan Assignments ({dashboard?.userOverrides.length ?? 0})
                 </h2>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 uppercase text-[10px]">
-                    <tr>
-                      <th className="px-4 py-3">User</th>
-                      <th className="px-4 py-3">Tier</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Credits</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {(dashboard?.userOverrides || []).map((u) => (
-                      <tr key={u.email}>
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900 dark:text-slate-100">
+              {dashboard?.userOverrides && dashboard.userOverrides.length > 0 ? (
+                <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {dashboard.userOverrides.map((u) => (
+                    <div
+                      key={u.email}
+                      className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-900/30"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-semibold text-xs text-slate-900 dark:text-slate-100 truncate">
                             {u.displayName}
-                          </div>
-                          <div className="text-[11px] text-slate-500">{u.email}</div>
-                          {u.note && <div className="text-[10px] text-slate-400 mt-0.5">{u.note}</div>}
-                        </td>
-                        <td className="px-4 py-3">
-                          <select
-                            value={u.tier}
-                            onChange={(e) =>
-                              handleQuickTierChange(
-                                u.email,
-                                e.target.value as PlanTier,
-                                u.status,
-                                u.bonusAiCredits,
-                                u.displayName,
-                                u.note
-                              )
-                            }
-                            className="px-2 py-1 rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
-                          >
-                            <option value="free">Free</option>
-                            <option value="pro">Pro</option>
-                            <option value="enterprise">Enterprise</option>
-                          </select>
-                        </td>
-                        <td className="px-4 py-3">
+                          </span>
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                            className={`text-[11px] font-semibold ${
                               u.status === 'active'
-                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
                             }`}
                           >
-                            {u.status}
+                            · {u.status === 'active' ? 'Active' : u.status}
                           </span>
-                        </td>
-                        <td className="px-4 py-3 font-mono-num">{u.bonusAiCredits}</td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveUserOverride(u.email)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded"
-                            title="Remove override"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                    {(!dashboard?.userOverrides || dashboard.userOverrides.length === 0) && (
-                      <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                          No user overrides configured yet. All users follow the default launch mode.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                        </div>
+                        <div className="text-[11px] text-slate-500 break-all">{u.email}</div>
+                        {u.note && <div className="text-[11px] text-slate-400 mt-0.5">{u.note}</div>}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
+                          +{u.bonusAiCredits} credits
+                        </span>
+                        <select
+                          value={u.tier}
+                          aria-label={`Plan tier for ${u.email}`}
+                          onChange={(e) =>
+                            handleQuickTierChange(
+                              u.email,
+                              e.target.value as PlanTier,
+                              u.status,
+                              u.bonusAiCredits,
+                              u.displayName,
+                              u.note
+                            )
+                          }
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                        >
+                          <option value="free">Free</option>
+                          <option value="pro">Pro</option>
+                          <option value="enterprise">Enterprise</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveUserOverride(u.email)}
+                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
+                          title="Remove override"
+                          aria-label={`Remove plan override for ${u.email}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="px-5 py-8 text-center text-xs text-slate-400">
+                  No user overrides configured yet. All users follow the default launch mode.
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1964,7 +2180,167 @@ export function SeparateAdminPortal({
           </div>
         )}
 
-        {/* TAB 5: ADMIN ACCOUNTS */}
+        {/* TAB 5: OWNER-ONLY QA REPORTS & DATED EXCEL WORKBOOK */}
+        {activeTab === 'qa-reports' && (
+          <div className="space-y-6">
+            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-display text-base font-bold flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
+                    Private Master QA Excel Workbook (.xlsx)
+                  </h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                    Exclusively accessible inside this owner-authenticated Admin Portal (never exposed to regular user accounts). Every test run automatically updates all 9 sheets with the execution date and appends an entry to the <strong>Test Run History</strong> sheet.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={!token || qaRunning}
+                    onClick={async () => {
+                      if (!token) return;
+                      setQaRunning(true);
+                      try {
+                        const updated = await triggerPortalQaWorkbookRun(token);
+                        setQaMeta(updated);
+                        flashNotice(
+                          `QA Suite completed (${updated.latestSummary?.passRate || '100%'}) and updated Excel workbook for ${updated.lastRunDate}.`
+                        );
+                      } catch (err) {
+                        flashNotice(
+                          err instanceof Error ? err.message : 'Failed to execute QA suite.',
+                          'error'
+                        );
+                      } finally {
+                        setQaRunning(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-xs font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-950/70 disabled:opacity-50"
+                  >
+                    {qaRunning ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5" />
+                    )}
+                    <span>{qaRunning ? 'Running Full QA Suite…' : 'Run Live QA & Update Date'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!token || qaDownloading || !qaMeta?.available}
+                    onClick={async () => {
+                      if (!token) return;
+                      setQaDownloading(true);
+                      try {
+                        const fileName = await downloadPortalQaWorkbook(token);
+                        flashNotice(`Downloaded ${fileName}`);
+                      } catch (err) {
+                        flashNotice(
+                          err instanceof Error ? err.message : 'Download failed.',
+                          'error'
+                        );
+                      } finally {
+                        setQaDownloading(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    {qaDownloading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    <span>Download Excel Workbook (.xlsx)</span>
+                  </button>
+                </div>
+              </div>
+
+              {qaLoading && !qaMeta ? (
+                <div className="py-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Loading QA Workbook metadata…
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[11px] text-slate-500">Last Updated Date</div>
+                    <div className="font-mono-num text-sm font-bold mt-0.5 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-indigo-500" />
+                      {qaMeta?.lastRunDate || 'Not yet run'}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[11px] text-slate-500">Latest Pass Rate</div>
+                    <div className="font-mono-num text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      {qaMeta?.latestSummary
+                        ? `${qaMeta.latestSummary.passed}/${qaMeta.latestSummary.totalCases} (${qaMeta.latestSummary.passRate})`
+                        : '—'}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[11px] text-slate-500">Workbook Sheets</div>
+                    <div className="font-mono-num text-sm font-bold mt-0.5">
+                      {qaMeta?.sheets.length || 9} Sheets
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[11px] text-slate-500">Dated File Name</div>
+                    <div className="font-mono text-[11px] font-semibold mt-1 truncate" title={qaMeta?.fileName}>
+                      {qaMeta?.fileName || 'PathFinder-Studio-Master-QA-Report.xlsx'}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {qaMeta?.sheets && (
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <strong>Included Sheets:</strong> {qaMeta.sheets.join(' · ')}
+                </div>
+              )}
+            </div>
+
+            {/* Dated Test Run History (Responsive List — Zero Horizontal Scroll) */}
+            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+              <h3 className="font-display text-sm font-bold">
+                Dated Test Run History ({qaMeta?.history.length ?? 0} Recorded Runs)
+              </h3>
+              {qaMeta && qaMeta.history.length > 0 ? (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {qaMeta.history.map((run, idx) => (
+                    <div
+                      key={`${run.executedAt}_${idx}`}
+                      className="py-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-1.5 sm:gap-3 items-center text-xs"
+                    >
+                      <div className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">
+                        {run.runDate}
+                      </div>
+                      <div className="font-mono-num text-[11px] text-slate-500 truncate" title={run.executedAt}>
+                        {run.executedAt}
+                      </div>
+                      <div className="font-mono-num text-slate-700 dark:text-slate-300">
+                        {run.passed} / {run.totalCases} passed
+                      </div>
+                      <div className="font-mono-num font-semibold text-emerald-600 dark:text-emerald-400">
+                        {run.passRate}
+                      </div>
+                      <div className="font-semibold text-slate-800 dark:text-slate-200 lg:text-right">
+                        {run.status}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  No dated test runs recorded yet. Click "Run Live QA & Update Date" above to generate your dated workbook.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: ADMIN ACCOUNTS */}
         {activeTab === 'accounts' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">

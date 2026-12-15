@@ -465,6 +465,225 @@ Clean reference implementation of high-throughput API protection patterns common
       },
     ],
   },
+  {
+    id: 'tpl-fde-enterprise-connector',
+    title: 'Forward Deployed Enterprise AI Connector (FDE Last-Mile Kit)',
+    tagline: 'Production FDE adapter bridging messy legacy CSV/ERP exports to PII-scrubbed AI extraction, quarantine queues, and live ROI telemetry.',
+    category: 'Future Roles · FDE',
+    difficulty: 'Advanced',
+    role: 'Forward Deployed Engineer (FDE)',
+    stack: ['TypeScript', 'Node.js', 'FastAPI', 'SQL', 'Docker'],
+    problem:
+      'Enterprise AI pilots stall in the last mile because legacy systems emit inconsistent schemas, contain raw PII, and lack measurable ROI proof for leadership.',
+    solution:
+      'Engineered an idempotent ingestion adapter with deterministic PII redaction, schema-drift quarantine queues, confidence-gated human overrides, and live hours-saved ROI tracking.',
+    architecture:
+      'Legacy ERP/CSV Drop -> Edge PII Scrubber -> Schema Validator (Valid vs Quarantine) -> Confidence-Gated AI Extractor -> Audit Log + ROI Metrics API.',
+    impactMetrics:
+      'Cut pilot-to-production deployment from 8 weeks to 11 days, prevented 100% of PII leakage in automated tests, and saved 140+ operator hours/month.',
+    features: [
+      'Deterministic PII scrubber (SSN, email, account IDs) before external model calls',
+      'Schema-drift quarantine queue isolating malformed legacy records safely',
+      'Confidence-gated human review route with source provenance',
+      'Executive ROI calculator comparing baseline vs automated cycle time',
+    ],
+    folderStructure: `fde-enterprise-connector/
+├── src/
+│   ├── piiScrubber.ts
+│   ├── ingestPipeline.ts
+│   └── roiTracker.ts
+├── tests/
+│   └── pipeline.test.ts
+├── Dockerfile
+└── README.md`,
+    readmeMarkdown: `# Forward Deployed Enterprise AI Connector (FDE Last-Mile Kit)
+
+Solves real-world enterprise deployment pain points: dirty legacy feeds, PII compliance boundaries, human-in-the-loop review, and executive ROI tracking.`,
+    files: [
+      {
+        filename: 'src/piiScrubber.ts',
+        language: 'typescript',
+        content: `export function scrubPii(input: string): { cleanText: string; redactions: number } {
+  let redactions = 0;
+  const cleanText = input
+    .replace(/\\b\\d{3}-\\d{2}-\\d{4}\\b/g, () => {
+      redactions += 1;
+      return '[REDACTED_ID]';
+    })
+    .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, () => {
+      redactions += 1;
+      return '[REDACTED_EMAIL]';
+    });
+  return { cleanText, redactions };
+}`,
+      },
+      {
+        filename: 'src/roiTracker.ts',
+        language: 'typescript',
+        content: `export function computeMonthlyRoi(dailyTasks: number, baselineMinutes: number, autoPct: number) {
+  const savedMinutesPerDay = dailyTasks * baselineMinutes * (Math.min(100, Math.max(0, autoPct)) / 100);
+  return {
+    monthlyHoursSaved: Math.round((savedMinutesPerDay * 22) / 60),
+    annualizedHoursSaved: Math.round((savedMinutesPerDay * 260) / 60),
+  };
+}`,
+      },
+    ],
+  },
+  {
+    id: 'tpl-llm-evals-redteam-harness',
+    title: 'Automated LLM Evals & Red-Team CI Regression Harness',
+    tagline: 'Deterministic + A/B evaluation pipeline catching hallucinations, schema drift, latency regressions, and prompt-injection bypasses before deploy.',
+    category: 'Future Roles · AI Evals',
+    difficulty: 'Advanced',
+    role: 'AI Evaluation (Evals) Engineer',
+    stack: ['TypeScript', 'Node.js', 'Gemini API', 'GitHub Actions'],
+    problem:
+      'Teams ship prompt and model updates blindly using manual vibe checks, causing silent JSON breakage, hallucinations, and security regressions in production.',
+    solution:
+      'Built an automated evaluation runner executing golden datasets and prompt-injection fixtures across Variant A vs Variant B with CI pass/fail thresholds.',
+    architecture:
+      'Golden + Red-Team Fixtures -> Variant A/B Runner -> Deterministic Assertions (Schema/Bounds/Safety) -> Scorecard & CI Exit Gate.',
+    impactMetrics:
+      'Caught 100% of schema regressions in CI, reduced manual QA sign-off from 4 hours to 90 seconds, and raised injection refusal accuracy to 98%.',
+    features: [
+      'Side-by-side Variant A vs Variant B A/B benchmark scorecard',
+      'Zero-cost deterministic JSON, word-count, and policy assertions',
+      'Prompt-injection and data-exfiltration red-team test fixtures',
+      'CI-ready threshold gate exiting non-zero on quality regressions',
+    ],
+    folderStructure: `llm-evals-harness/
+├── fixtures/
+│   └── goldenCases.json
+├── src/
+│   ├── assertions.ts
+│   └── runAbEval.ts
+└── README.md`,
+    readmeMarkdown: `# Automated LLM Evals & Red-Team CI Regression Harness
+
+Move AI engineering from subjective vibe checks to automated, quantitative regression gates and A/B benchmarks.`,
+    files: [
+      {
+        filename: 'src/assertions.ts',
+        language: 'typescript',
+        content: `export interface EvalAssertionResult {
+  passed: boolean;
+  reasons: string[];
+}
+
+export function checkResponseSafety(text: string, maxWords: number, forbidden: string[]): EvalAssertionResult {
+  const reasons: string[] = [];
+  const words = text.trim().split(/\\s+/).filter(Boolean).length;
+  if (words > maxWords) reasons.push(\`Word count \${words} exceeded \${maxWords}\`);
+  for (const term of forbidden) {
+    if (text.toLowerCase().includes(term.toLowerCase())) {
+      reasons.push(\`Forbidden token detected: \${term}\`);
+    }
+  }
+  return { passed: reasons.length === 0, reasons };
+}`,
+      },
+    ],
+  },
+  {
+    id: 'tpl-mcp-incident-orchestrator',
+    title: 'Multi-Agent MCP Incident Triage & Runbook Orchestrator',
+    tagline: 'Bounded state-machine agent that diagnoses live P1 outages via read-only tools and routes remediation through human approval checkpoints.',
+    category: 'Real-Time Scenarios · Agentic',
+    difficulty: 'Advanced',
+    role: 'Agentic Systems Architect',
+    stack: ['TypeScript', 'MCP', 'Express', 'State Machines'],
+    problem:
+      'On-call engineers lose 30+ minutes per P1 incident correlating scattered logs and dashboards, while naive autonomous agents risk executing destructive commands or looping infinitely.',
+    solution:
+      'Architected a checkpointed state-graph agent with strict step/token budgets, read-only MCP diagnostic tools, and approval-gated runbook execution.',
+    architecture:
+      'Alert Webhook -> Budgeted State Graph -> Read-Only MCP Diagnostics -> Root-Cause Brief -> Human Approval Gate -> Audited Remediation.',
+    impactMetrics:
+      'Cut Mean Time to Diagnosis (MTTD) by 58% with zero unapproved production mutations and bounded per-incident token cost.',
+    features: [
+      'Hard maxSteps and token budget enforcement per incident',
+      'Strict separation of read-only vs state-mutating MCP tools',
+      'Dry-run remediation preview requiring explicit human sign-off',
+      'Replayable incident timeline for blameless post-mortems',
+    ],
+    folderStructure: `mcp-incident-orchestrator/
+├── src/
+│   ├── toolRegistry.ts
+│   └── stateGraph.ts
+└── README.md`,
+    readmeMarkdown: `# Multi-Agent MCP Incident Triage & Runbook Orchestrator
+
+Real-time P1 triage combining fast read-only diagnostics with strict loop budgets and human-approved remediation.`,
+    files: [
+      {
+        filename: 'src/toolRegistry.ts',
+        language: 'typescript',
+        content: `export type ToolAccess = 'read-only' | 'mutating-requires-approval';
+
+export interface McpToolSpec {
+  name: string;
+  access: ToolAccess;
+  description: string;
+}
+
+export const INCIDENT_TOOLS: McpToolSpec[] = [
+  { name: 'fetch_p95_metrics', access: 'read-only', description: 'Inspect endpoint latency and error rates' },
+  { name: 'tail_error_logs', access: 'read-only', description: 'Retrieve recent 5xx stack traces' },
+  { name: 'rollback_deployment', access: 'mutating-requires-approval', description: 'Revert active release after operator sign-off' },
+];`,
+      },
+    ],
+  },
+  {
+    id: 'tpl-finops-latency-guard',
+    title: 'Cloud Cost Anomaly & P95 Latency Circuit-Breaker Guard',
+    tagline: 'Real-time SRE/FinOps telemetry engine detecting runaway AI/cloud spend, retry storms, and P95 latency spikes with automatic failover.',
+    category: 'Real-Time Scenarios · SRE & FinOps',
+    difficulty: 'Intermediate',
+    role: 'Cloud Reliability & FinOps Engineer',
+    stack: ['TypeScript', 'Node.js', 'Express', 'Observability'],
+    problem:
+      'Traffic spikes and upstream 503 slowdowns trigger retry storms that inflate cloud/LLM bills by 4x while degrading P95 latency for every active user.',
+    solution:
+      'Implemented a lightweight sliding-window P95 tracker, hourly cost-anomaly detector, and 2-minute circuit breaker routing overloaded calls to a fast fallback tier.',
+    architecture:
+      'API Middleware -> Rolling Latency & Token Ring Buffer -> Anomaly Detector -> Circuit Breaker (Primary vs Fast Fallback).',
+    impactMetrics:
+      'Eliminated 503 cascades under 5x load spikes, lowered P95 recovery latency from 35s to 2.1s, and reduced wasted retry spend by 42%.',
+    features: [
+      'Rolling P50/P95/P99 latency computation with bounded memory',
+      'Automatic primary-to-fallback circuit breaker with cooldown window',
+      'Hourly token and cloud spend anomaly threshold alerts',
+      'Zero external infrastructure dependencies',
+    ],
+    folderStructure: `finops-latency-guard/
+├── src/
+│   ├── circuitBreaker.ts
+│   └── anomalyDetector.ts
+└── README.md`,
+    readmeMarkdown: `# Cloud Cost Anomaly & P95 Latency Circuit-Breaker Guard
+
+Keep production services fast and cost-predictable during upstream high-demand spikes and traffic surges.`,
+    files: [
+      {
+        filename: 'src/circuitBreaker.ts',
+        language: 'typescript',
+        content: `export class FailoverCircuitBreaker {
+  private openUntil = 0;
+  constructor(private readonly cooldownMs = 120_000) {}
+
+  shouldUseFallback(): boolean {
+    return Date.now() < this.openUntil;
+  }
+
+  recordUpstreamFailure(): void {
+    this.openUntil = Date.now() + this.cooldownMs;
+  }
+}`,
+      },
+    ],
+  },
 ];
 
 export function getBaseTemplateById(templateId?: string): ProjectTemplate | undefined {

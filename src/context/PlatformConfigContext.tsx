@@ -124,32 +124,40 @@ export function PlatformConfigProvider({ children }: { children: React.ReactNode
         return { allowed: false, reason: 'suspended', feature };
       }
 
-      if (!feature.enabled) {
+      const freeEnabled =
+        typeof feature.enabledFree === 'boolean'
+          ? feature.enabledFree
+          : feature.enabled && feature.tier === 'free';
+      const paidEnabled =
+        typeof feature.enabledPaid === 'boolean' ? feature.enabledPaid : feature.enabled;
+
+      if (!freeEnabled && !paidEnabled) {
         return { allowed: false, reason: 'disabled', feature };
       }
 
       const userTier = entitlement?.tier || 'free';
       if (userTier === 'pro' || userTier === 'enterprise') {
-        return { allowed: true, feature };
+        if (paidEnabled) {
+          return { allowed: true, feature };
+        }
+        return { allowed: false, reason: 'disabled', feature };
       }
 
+      // Free tier user
       if (config.launchMode === 'free-beta') {
+        return { allowed: freeEnabled || paidEnabled, feature };
+      }
+
+      if (freeEnabled) {
         return { allowed: true, feature };
       }
 
       if (config.launchMode === 'invite-only') {
-        if (feature.tier === 'paid') {
-          return { allowed: false, reason: 'invite-only', feature };
-        }
-        return { allowed: true, feature };
+        return { allowed: false, reason: 'invite-only', feature };
       }
 
-      // Freemium mode: Free users can use 'free' features; 'paid' features require Pro/Enterprise
-      if (config.launchMode === 'freemium' && feature.tier === 'paid') {
-        return { allowed: false, reason: 'paid-required', feature };
-      }
-
-      return { allowed: true, feature };
+      // Freemium mode: disabled on Free but enabled on Paid => prompt Pro upgrade
+      return { allowed: false, reason: 'paid-required', feature };
     },
     [config, entitlement]
   );

@@ -599,4 +599,122 @@ export async function buildTailoredResumeWithAI(params: {
   return postJson<BuildTailoredResumeResponse>('/api/ai/build-tailored-resume', params);
 }
 
+export interface DynamicStaticResumeResponse {
+  mode: 'dynamic' | 'static';
+  modeLabel: string;
+  targetCountryUsed: string;
+  contactInfo: string;
+  professionalSummary: string;
+  workExperienceText: string;
+  projectsText: string;
+  skillsText: string;
+  certificationsText: string;
+  educationText: string;
+  optionalAddOnsText: string;
+  extractedKeywords: string[];
+  quantifiedBulletsPct: number;
+  grammarAndToneNotes: string[];
+  markdownResume: string;
+  sectionWordCounts: {
+    contactInfo: number;
+    professionalSummary: number;
+    workExperience: number;
+    projects: number;
+    skills: number;
+    certifications: number;
+    education: number;
+    optionalAddOns: number;
+  };
+  totalWordCount: number;
+  withinTargetBudget: boolean;
+}
+
+export async function buildDynamicOrStaticResumeWithAI(params: {
+  mode: 'dynamic' | 'static';
+  oldCvText?: string;
+  jobDescription?: string;
+  targetCountry?: string;
+  targetRole?: string;
+  profileDetails?: CareerProfileDetails;
+}): Promise<DynamicStaticResumeResponse> {
+  return postJson<DynamicStaticResumeResponse>('/api/ai/build-dynamic-static-resume', params);
+}
+
+export interface XyzCoverLetterResponse {
+  subjectLine: string;
+  coverLetterText: string;
+  xyzHighlights: { xWhat: string; yHow: string; zResult: string }[];
+  clichesAvoided: string[];
+  wordCount: number;
+  withinBudget: boolean;
+}
+
+export async function generateXyzCoverLetterWithAI(params: {
+  resumeText?: string;
+  jobDescription?: string;
+  targetRole?: string;
+  companyName?: string;
+  targetCountry?: string;
+  profileDetails?: CareerProfileDetails;
+}): Promise<XyzCoverLetterResponse> {
+  return postJson<XyzCoverLetterResponse>('/api/ai/generate-xyz-cover-letter', params);
+}
+
+export interface LinkedInProfilePackResponse {
+  action: 'profile-pack';
+  headline: string;
+  aboutSection: string;
+  aboutWordCount: number;
+  experienceBullets: string[];
+  bannerHooks: string[];
+  networkingMessage: string;
+}
+
+export interface LinkedInPostWriterResponse {
+  action: 'post-writer';
+  hookLine: string;
+  postContent: string;
+  hashtags: string[];
+  bestPostingTip: string;
+  wordCount: number;
+}
+
+export async function generateLinkedInProfilePackWithAI(params: {
+  resumeText?: string;
+  targetRole?: string;
+  techStack?: string;
+  profileDetails?: CareerProfileDetails;
+}): Promise<LinkedInProfilePackResponse> {
+  return postJson<LinkedInProfilePackResponse>('/api/ai/linkedin-studio', {
+    action: 'profile-pack',
+    ...params,
+  });
+}
+
+export async function generateLinkedInPostWithAI(params: {
+  targetRole?: string;
+  techStack?: string;
+  postPillar: '70-expertise' | '20-engagement' | '10-wins';
+  postTopic?: string;
+  profileDetails?: CareerProfileDetails;
+}): Promise<LinkedInPostWriterResponse> {
+  return postJson<LinkedInPostWriterResponse>('/api/ai/linkedin-studio', {
+    action: 'post-writer',
+    ...params,
+  });
+}
+
+export async function generateFutureSkillsAdvisorWithAI(params: {
+  domain: string;
+  yearsExperience?: string;
+  coreSkills: string[];
+  targetMarket?: string;
+}): Promise<import('../types').FutureSkillsAdvisorReport> {
+  return postJson<import('../types').FutureSkillsAdvisorReport>(
+    '/api/ai/future-skills-advisor',
+    params
+  );
+}
+
+
 

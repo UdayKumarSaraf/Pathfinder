@@ -16,15 +16,27 @@ import {
   Plus,
   Trash2,
   FolderGit2,
+  Network,
+  Map,
+  Compass,
+  ArrowUp,
+  ArrowDown,
+  RefreshCw,
 } from 'lucide-react';
 import {
   CourseItem,
   CourseProjectIdea,
+  MindMapNode,
   ProjectBuildMode,
+  RoadmapPhase,
   UserProjectItem,
   WorkspaceProfile,
 } from '../types';
-import { CURATED_COURSES } from '../data/coursesCatalog';
+import {
+  CURATED_COURSES,
+  FUTURE_ROLE_BLUEPRINTS,
+  FutureRoleCourseBlueprint,
+} from '../data/coursesCatalog';
 import { generateCourseWithAI, generateProjectScaffoldWithAI } from '../services/aiClient';
 
 interface CoursesHubViewProps {
@@ -33,7 +45,22 @@ interface CoursesHubViewProps {
   onOpenProjectInStudio: (projectId: string) => void;
 }
 
-type CourseReaderTab = 'lessons' | 'projects';
+type CourseReaderTab = 'lessons' | 'mindmap-roadmap' | 'projects';
+
+interface CustomizerBranch {
+  id: string;
+  branch: string;
+  mustKnow: boolean;
+  enabled: boolean;
+  topics: { label: string; enabled: boolean }[];
+}
+
+interface CustomizerWeek {
+  week: string;
+  milestone: string;
+  deliverable: string;
+  enabled: boolean;
+}
 
 function slugifyRepo(name: string): string {
   return (
@@ -92,13 +119,275 @@ export function CoursesHubView({
   const [levelFilter, setLevelFilter] = useState<CourseLevelFilter>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
 
-  // Generate Custom AI Course form
+  // Generate Custom AI Course + Mind Map & Roadmap Customizer state
   const [showGenerator, setShowGenerator] = useState(false);
-  const [genTopic, setGenTopic] = useState('');
-  const [genLevel, setGenLevel] = useState<'Beginner' | 'Intermediate' | 'Advanced'>('Intermediate');
-  const [genGoal, setGenGoal] = useState('');
+  const [selectedBlueprintId, setSelectedBlueprintId] = useState<string>(
+    FUTURE_ROLE_BLUEPRINTS[0]?.id || ''
+  );
+  const [genTopic, setGenTopic] = useState(FUTURE_ROLE_BLUEPRINTS[0]?.roleTitle || '');
+  const [genLevel, setGenLevel] = useState<'Beginner' | 'Intermediate' | 'Advanced'>(
+    FUTURE_ROLE_BLUEPRINTS[0]?.level || 'Intermediate'
+  );
+  const [genGoal, setGenGoal] = useState(FUTURE_ROLE_BLUEPRINTS[0]?.summary || '');
+  const [customizerMode, setCustomizerMode] = useState<'mindmap' | 'roadmap'>('mindmap');
+  const [customBranches, setCustomBranches] = useState<CustomizerBranch[]>(() =>
+    (FUTURE_ROLE_BLUEPRINTS[0]?.mindMapBranches || []).map((b, idx) => ({
+      id: `br_${idx}`,
+      branch: b.branch,
+      mustKnow: b.mustKnow,
+      enabled: true,
+      topics: b.topics.map((t) => ({ label: t, enabled: true })),
+    }))
+  );
+  const [customWeeks, setCustomWeeks] = useState<CustomizerWeek[]>(() =>
+    (FUTURE_ROLE_BLUEPRINTS[0]?.roadmapWeeks || []).map((w) => ({
+      ...w,
+      enabled: true,
+    }))
+  );
+  const [newBranchName, setNewBranchName] = useState('');
+  const [newTopicInputs, setNewTopicInputs] = useState<Record<string, string>>({});
   const [genLoading, setGenLoading] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  const applyBlueprint = (bp: FutureRoleCourseBlueprint) => {
+    setSelectedBlueprintId(bp.id);
+    setGenTopic(bp.roleTitle);
+    setGenLevel(bp.level);
+    setGenGoal(bp.summary);
+    setCustomBranches(
+      bp.mindMapBranches.map((b, idx) => ({
+        id: `br_${bp.id}_${idx}`,
+        branch: b.branch,
+        mustKnow: b.mustKnow,
+        enabled: true,
+        topics: b.topics.map((t) => ({ label: t, enabled: true })),
+      }))
+    );
+    setCustomWeeks(bp.roadmapWeeks.map((w) => ({ ...w, enabled: true })));
+  };
+
+  const handleAddCustomBranch = () => {
+    const clean = newBranchName.trim();
+    if (!clean) return;
+    setCustomBranches((prev) => [
+      ...prev,
+      {
+        id: `br_custom_${Date.now()}`,
+        branch: clean,
+        mustKnow: true,
+        enabled: true,
+        topics: [{ label: `${clean} Fundamentals`, enabled: true }],
+      },
+    ]);
+    setNewBranchName('');
+  };
+
+  const handleAddTopicToBranch = (branchId: string) => {
+    const text = (newTopicInputs[branchId] || '').trim();
+    if (!text) return;
+    setCustomBranches((prev) =>
+      prev.map((b) =>
+        b.id === branchId
+          ? { ...b, enabled: true, topics: [...b.topics, { label: text, enabled: true }] }
+          : b
+      )
+    );
+    setNewTopicInputs((prev) => ({ ...prev, [branchId]: '' }));
+  };
+
+  const handleBuildInstantBlueprintCourse = () => {
+    const topicTitle = genTopic.trim();
+    if (!topicTitle) return;
+    const activeBranches = customBranches.filter(
+      (b) => b.enabled && b.topics.some((t) => t.enabled)
+    );
+    const activeWeeks = customWeeks.filter((w) => w.enabled);
+    const baseId = `course_custom_${Date.now()}`;
+    const modules = (
+      activeBranches.length > 0
+        ? activeBranches
+        : [
+            {
+              id: 'br_default',
+              branch: `${topicTitle} Core Foundations`,
+              mustKnow: true,
+              enabled: true,
+              topics: [{ label: 'Architecture & Production Workflow', enabled: true }],
+            },
+          ]
+    ).map((br, mIdx) => {
+      const enabledTopics = br.topics.filter((t) => t.enabled);
+      const linkedWeek = activeWeeks[mIdx];
+      return {
+        id: `${baseId}_m${mIdx}`,
+        title: `Module ${mIdx + 1}: ${br.branch}${br.mustKnow ? ' (Must-Know)' : ' (Optional)'}`,
+        objective: linkedWeek
+          ? `${linkedWeek.week} Milestone: ${linkedWeek.milestone} — Deliverable: ${linkedWeek.deliverable}`
+          : `Master ${br.branch} with practical production patterns and measurable verification.`,
+        lessons: enabledTopics.map((tp, lIdx) => ({
+          id: `${baseId}_m${mIdx}_l${lIdx}`,
+          title: tp.label,
+          duration: '20 min',
+          summary: `Hands-on engineering breakdown of ${tp.label} within ${topicTitle}.`,
+          contentMarkdown: `### Why ${tp.label} Matters for ${topicTitle}\n\nThis custom lesson was generated from your visual Mind Map & Roadmap branch **${br.branch}**.\n\n1. **Core Problem:** Identify real-world failure modes and production constraints when implementing ${tp.label}.\n2. **Design Pattern:** Build an observable, testable workflow with clear inputs, typed boundaries, and rollback safety.\n3. **Verification:** Benchmark latency, edge-case accuracy, and stakeholder ROI before shipping.\n\n${genGoal.trim() ? `**Target Goal Focus:** ${genGoal.trim()}` : ''}`,
+          keyTakeaways: [
+            `Map ${tp.label} directly to a measurable business or engineering KPI.`,
+            `Document failure modes, fallback paths, and verification tests.`,
+            linkedWeek
+              ? `Target deliverable for ${linkedWeek.week}: ${linkedWeek.deliverable}`
+              : `Add a working artifact to your Project Studio repository.`,
+          ],
+        })),
+      };
+    });
+
+    const newCourse: CourseItem = {
+      id: baseId,
+      title: topicTitle,
+      subtitle:
+        genGoal.trim() ||
+        `Visual Mind-Map & Roadmap customized ${genLevel} learning track (${modules.length} modules).`,
+      category: 'Future Roles & Custom Tracks',
+      level: genLevel,
+      estimatedHours: `${Math.max(2, modules.length * 2)} hrs`,
+      isCustom: true,
+      modules,
+      projects: [
+        {
+          id: `${baseId}_p0`,
+          title: `${topicTitle} — Production Capstone`,
+          difficulty: genLevel,
+          description:
+            activeWeeks.length > 0
+              ? `Deliver all customized roadmap milestones: ${activeWeeks.map((w) => `${w.week}: ${w.deliverable}`).join(' | ')}`
+              : `Build an end-to-end portfolio implementation proving mastery of ${topicTitle}.`,
+          stack: activeBranches.slice(0, 4).map((b) => b.branch),
+          acceptanceCriteria: activeWeeks.length
+            ? activeWeeks.map((w) => `${w.week} (${w.milestone}): ${w.deliverable}`)
+            : [
+                'Clean modular implementation with typed boundaries',
+                'Automated verification tests for edge cases',
+                'Architecture README and Git deployment',
+              ],
+          freeAiPrompt: `Scaffold a production capstone for ${topicTitle} covering ${activeBranches.map((b) => b.branch).join(', ')}.`,
+          selfCodedGuide: `Follow your customized roadmap milestones step-by-step, committing each verified milestone to Git.`,
+        },
+      ],
+    };
+
+    onUpdateProfile((prev) => ({
+      ...prev,
+      customCourses: [newCourse, ...(prev.customCourses || [])],
+      updatedAt: new Date().toISOString(),
+    }));
+    setShowGenerator(false);
+    setActiveCourseId(newCourse.id);
+    setReaderTab('mindmap-roadmap');
+    setActiveLessonId(newCourse.modules[0]?.lessons[0]?.id || null);
+  };
+
+  const handleMoveCustomModule = (courseId: string, modIdx: number, direction: -1 | 1) => {
+    onUpdateProfile((prev) => ({
+      ...prev,
+      customCourses: (prev.customCourses || []).map((c) => {
+        if (c.id !== courseId) return c;
+        const target = modIdx + direction;
+        if (target < 0 || target >= c.modules.length) return c;
+        const nextMods = [...c.modules];
+        const [moved] = nextMods.splice(modIdx, 1);
+        nextMods.splice(target, 0, moved);
+        return { ...c, modules: nextMods };
+      }),
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
+  const handleSyncCourseToWorkspace = (course: CourseItem) => {
+    const now = new Date().toISOString();
+    const coursePrefix = `course_sync_${course.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 18)}`;
+
+    onUpdateProfile((prev) => {
+      const existingNodes = (prev.mindMapNodes || []).filter(
+        (n) => !n.id.startsWith(coursePrefix)
+      );
+      const existingPhases = (prev.roadmapPhases || []).filter(
+        (p) => !p.id.startsWith(coursePrefix)
+      );
+
+      const rootId = `${coursePrefix}_root`;
+      const newNodes: MindMapNode[] = [
+        {
+          id: rootId,
+          label: course.title,
+          parentId: null,
+          x: 420,
+          y: 120,
+          depth: 0,
+          importance: 'must-know',
+          whyImportant: course.subtitle,
+          notes: `Synced from Courses Hub (${course.level} · ${course.estimatedHours}).`,
+        },
+      ];
+
+      const newPhases: RoadmapPhase[] = course.modules.map((mod, mIdx) => {
+        const modNodeId = `${coursePrefix}_m${mIdx}`;
+        const modX = 160 + mIdx * 260;
+        const modY = 260;
+        newNodes.push({
+          id: modNodeId,
+          label: mod.title,
+          parentId: rootId,
+          x: modX,
+          y: modY,
+          depth: 1,
+          importance: mIdx < 2 ? 'must-know' : 'optional',
+          whyImportant: mod.objective,
+          notes: mod.objective,
+        });
+
+        mod.lessons.forEach((les, lIdx) => {
+          newNodes.push({
+            id: `${coursePrefix}_m${mIdx}_l${lIdx}`,
+            label: les.title,
+            parentId: modNodeId,
+            x: modX - 40 + (lIdx % 2) * 120,
+            y: modY + 120 + Math.floor(lIdx / 2) * 90,
+            depth: 2,
+            importance: mIdx < 2 ? 'must-know' : 'optional',
+            whyImportant: les.summary,
+            notes: les.keyTakeaways.join(' • '),
+          });
+        });
+
+        return {
+          id: `${coursePrefix}_ph${mIdx}`,
+          title: `${course.title.slice(0, 26)} — ${mod.title}`,
+          timeframe: `Week ${mIdx + 1}`,
+          objective: mod.objective,
+          milestones: mod.lessons.map((les, lIdx) => ({
+            id: `${coursePrefix}_ms_${mIdx}_${lIdx}`,
+            title: les.title,
+            estimatedTime: les.duration || '20 min',
+            completed: completedLessonIds.includes(les.id),
+            importance: mIdx < 2 ? 'must-know' : 'optional',
+            whyImportant: les.keyTakeaways[0] || mod.objective,
+          })),
+        };
+      });
+
+      return {
+        ...prev,
+        mindMapNodes: [...existingNodes, ...newNodes],
+        roadmapPhases: [...existingPhases, ...newPhases],
+        updatedAt: now,
+      };
+    });
+
+    setSyncNotice(`Synced "${course.title}" (${course.modules.length} modules) into your Workspace Mind Map & Execution Roadmap.`);
+    window.setTimeout(() => setSyncNotice(null), 4000);
+  };
 
   // Course Project Launcher state (Free AI vs Own Coding Skills)
   const [launchingIdeaId, setLaunchingIdeaId] = useState<string | null>(null);
@@ -203,10 +492,33 @@ export function CoursesHubView({
     setGenLoading(true);
     setGenError(null);
     try {
+      const selectedBranchSpec = customBranches
+        .filter((b) => b.enabled)
+        .map(
+          (b) =>
+            `${b.branch} (${b.mustKnow ? 'Must-Know' : 'Optional'}): ${b.topics
+              .filter((t) => t.enabled)
+              .map((t) => t.label)
+              .join(', ')}`
+        )
+        .filter(Boolean)
+        .join(' | ');
+      const selectedRoadmapSpec = customWeeks
+        .filter((w) => w.enabled)
+        .map((w) => `${w.week}: ${w.milestone} (${w.deliverable})`)
+        .join(' | ');
+      const enrichedGoal = [
+        genGoal.trim(),
+        selectedBranchSpec ? `Mind Map Branches: ${selectedBranchSpec}` : '',
+        selectedRoadmapSpec ? `Roadmap Milestones: ${selectedRoadmapSpec}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
       const res = await generateCourseWithAI({
         topic: genTopic.trim(),
         level: genLevel,
-        goalNote: genGoal.trim(),
+        goalNote: enrichedGoal,
         profile,
       });
       const baseId = `course_custom_${Date.now()}`;
@@ -492,6 +804,18 @@ export function CoursesHubView({
               </button>
               <button
                 type="button"
+                onClick={() => setReaderTab('mindmap-roadmap')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+                  readerTab === 'mindmap-roadmap'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                <Network className="w-3.5 h-3.5" />
+                Mind Map & Roadmap
+              </button>
+              <button
+                type="button"
                 onClick={() => setReaderTab('projects')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
                   readerTab === 'projects'
@@ -500,11 +824,219 @@ export function CoursesHubView({
                 }`}
               >
                 <FolderGit2 className="w-3.5 h-3.5" />
-                Projects & Git Deploy ({activeCourse.projects.length})
+                Projects & Git ({activeCourse.projects.length})
               </button>
             </div>
           </div>
         </div>
+
+        {syncNotice && (
+          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+            <span>{syncNotice}</span>
+            <button
+              type="button"
+              onClick={() => setSyncNotice(null)}
+              className="font-semibold underline shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* TAB: INTERACTIVE MIND MAP & ROADMAP VIEW */}
+        {readerTab === 'mindmap-roadmap' && (
+          <div className="space-y-6">
+            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Visual Mind Map & Execution Roadmap
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Click any branch lesson to jump straight into learning, reorder custom modules, or sync this entire track into your main Workspace Mind Map & Roadmap.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSyncCourseToWorkspace(activeCourse)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white accent-bg rounded-lg whitespace-nowrap shrink-0 min-h-[40px]"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Sync to Workspace Roadmap & Mind Map
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+              {/* Left: Visual Mind Map Tree */}
+              <div className="xl:col-span-7 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Network className="w-4 h-4 accent-text" />
+                    <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Course Knowledge Mind Map
+                    </h3>
+                  </div>
+                  <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                    {activeCourse.modules.length} branches · {progress.total} nodes
+                  </span>
+                </div>
+
+                {/* Root Course Node */}
+                <div className="p-3.5 rounded-xl border-2 accent-border accent-soft-bg">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide accent-text">
+                    Root Track · {LEVEL_META[activeCourse.level].shortLabel}
+                  </div>
+                  <div className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                    {activeCourse.title}
+                  </div>
+                </div>
+
+                {/* Branches */}
+                <div className="space-y-3 pl-3 sm:pl-5 border-l-2 border-slate-200 dark:border-slate-700">
+                  {activeCourse.modules.map((mod, mIdx) => {
+                    const modDone = mod.lessons.filter((l) => completedLessonIds.includes(l.id)).length;
+                    return (
+                      <div
+                        key={mod.id}
+                        className="relative p-4 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-display font-semibold text-slate-900 dark:text-slate-100">
+                                {mod.title}
+                              </span>
+                              <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                                ({modDone}/{mod.lessons.length} done)
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              {mod.objective}
+                            </p>
+                          </div>
+                          {activeCourse.isCustom && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={mIdx === 0}
+                                onClick={() => handleMoveCustomModule(activeCourse.id, mIdx, -1)}
+                                className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+                                title="Move module up"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={mIdx === activeCourse.modules.length - 1}
+                                onClick={() => handleMoveCustomModule(activeCourse.id, mIdx, 1)}
+                                className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+                                title="Move module down"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {mod.lessons.map((les) => {
+                            const isDone = completedLessonIds.includes(les.id);
+                            return (
+                              <button
+                                key={les.id}
+                                type="button"
+                                onClick={() => {
+                                  setActiveLessonId(les.id);
+                                  setReaderTab('lessons');
+                                }}
+                                className={`flex items-start gap-2 p-2.5 rounded-lg border text-left transition-colors ${
+                                  isDone
+                                    ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-100'
+                                    : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 text-slate-800 dark:text-slate-200'
+                                }`}
+                              >
+                                {isDone ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                                ) : (
+                                  <Circle className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                                )}
+                                <div className="min-w-0">
+                                  <div className="text-xs font-medium leading-snug">{les.title}</div>
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono-num mt-0.5">
+                                    {les.duration}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right: Execution Roadmap Timeline */}
+              <div className="xl:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Map className="w-4 h-4 accent-text" />
+                  <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Chronological Execution Roadmap
+                  </h3>
+                </div>
+
+                <div className="space-y-4">
+                  {activeCourse.modules.map((mod, idx) => {
+                    const modDone = mod.lessons.filter((l) => completedLessonIds.includes(l.id)).length;
+                    const pct = mod.lessons.length
+                      ? Math.round((modDone / mod.lessons.length) * 100)
+                      : 0;
+                    return (
+                      <div
+                        key={mod.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-mono-num font-semibold accent-text">
+                            Phase {idx + 1} · Week {idx + 1}
+                          </span>
+                          <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
+                            {pct}% complete
+                          </span>
+                        </div>
+                        <div className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {mod.title}
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-400">{mod.objective}</p>
+                        <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div className="h-full accent-bg" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {activeCourse.projects.length > 0 && (
+                    <div className="p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-2">
+                      <div className="text-xs font-mono-num font-semibold accent-text">
+                        Final Milestone · Capstone Ship
+                      </div>
+                      <div className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {activeCourse.projects[0].title}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReaderTab('projects')}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold accent-text hover:underline"
+                      >
+                        Open Project & Git Deploy
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* TAB 1: DETAILED LEARNING MATERIALS */}
         {readerTab === 'lessons' && currentLesson && (
@@ -1040,36 +1572,74 @@ export function CoursesHubView({
         </button>
       </div>
 
-      {/* Custom Course Generator Panel */}
+      {/* Mind Map & Roadmap Custom Course Studio */}
       {showGenerator && (
         <form
           onSubmit={handleGenerateCourse}
-          className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4"
+          className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-5"
         >
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Generate a Detailed Custom Course with Projects
-            </h2>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Compass className="w-4 h-4 accent-text" />
+                Visual Mind Map & Roadmap Course Customizer
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Start from a researched Future Role Blueprint (FDE, AI Evals, Agentic MCP, FinOps SRE, AI Governance) or enter any topic, toggle branches & weekly milestones, then generate.
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setShowGenerator(false)}
-              className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
+              className="px-2.5 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
             >
               Close
             </button>
           </div>
 
+          {/* Future Role Blueprint Presets */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              1. Pick a Researched Future Role Blueprint (or customize from scratch below)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              {FUTURE_ROLE_BLUEPRINTS.map((bp) => {
+                const selected = selectedBlueprintId === bp.id;
+                return (
+                  <button
+                    key={bp.id}
+                    type="button"
+                    onClick={() => applyBlueprint(bp)}
+                    className={`p-3 rounded-xl border text-left transition-colors space-y-1 ${
+                      selected
+                        ? 'accent-border accent-soft-bg'
+                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <div className="text-[10px] font-mono-num text-slate-500 dark:text-slate-400">
+                      {bp.horizon}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                      {bp.roleTitle}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Core Course Inputs */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <div className="md:col-span-5">
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Course Topic or Role
+                Course Topic or Future Role
               </label>
               <input
                 type="text"
                 required
                 value={genTopic}
                 onChange={(e) => setGenTopic(e.target.value)}
-                placeholder="e.g. Kubernetes & Terraform, LangGraph Agents, Next.js..."
+                placeholder="e.g. Forward Deployed Engineer (FDE), AI Evals, Kubernetes..."
                 className="w-full px-3.5 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring"
               />
             </div>
@@ -1091,37 +1661,267 @@ export function CoursesHubView({
             </div>
             <div className="md:col-span-4">
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Goal / Focus (optional)
+                Goal / Real-World Pain Point Focus
               </label>
               <input
                 type="text"
                 value={genGoal}
                 onChange={(e) => setGenGoal(e.target.value)}
-                placeholder="e.g. Interview prep + 1 portfolio repo"
+                placeholder="e.g. Ship a client-ready FDE pilot + interview prep"
                 className="w-full px-3.5 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring"
               />
             </div>
           </div>
 
+          {/* Step 2: Mind Map vs Roadmap Interactive Customizer */}
+          <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                2. Customize Your Syllabus Visually (Toggle Must-Know Branches & Roadmap Milestones)
+              </span>
+              <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setCustomizerMode('mindmap')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md ${
+                    customizerMode === 'mindmap'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Network className="w-3.5 h-3.5" />
+                  Mind Map View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomizerMode('roadmap')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md ${
+                    customizerMode === 'roadmap'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Map className="w-3.5 h-3.5" />
+                  Roadmap Timeline
+                </button>
+              </div>
+            </div>
+
+            {customizerMode === 'mindmap' ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {customBranches.map((br) => (
+                    <div
+                      key={br.id}
+                      className={`p-3.5 rounded-xl border space-y-2.5 transition-opacity ${
+                        br.enabled
+                          ? 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800'
+                          : 'bg-slate-50/40 dark:bg-slate-900/30 border-slate-200/60 dark:border-slate-800/60 opacity-60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={br.enabled}
+                            onChange={() =>
+                              setCustomBranches((prev) =>
+                                prev.map((item) =>
+                                  item.id === br.id ? { ...item, enabled: !item.enabled } : item
+                                )
+                              )
+                            }
+                            className="rounded border-slate-300"
+                          />
+                          <span>{br.branch}</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCustomBranches((prev) =>
+                              prev.map((item) =>
+                                item.id === br.id ? { ...item, mustKnow: !item.mustKnow } : item
+                              )
+                            )
+                          }
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+                            br.mustKnow
+                              ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {br.mustKnow ? 'Must-Know' : 'Optional'}
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {br.topics.map((tp, tIdx) => (
+                          <button
+                            key={tIdx}
+                            type="button"
+                            onClick={() =>
+                              setCustomBranches((prev) =>
+                                prev.map((item) =>
+                                  item.id === br.id
+                                    ? {
+                                        ...item,
+                                        topics: item.topics.map((sub, sIdx) =>
+                                          sIdx === tIdx ? { ...sub, enabled: !sub.enabled } : sub
+                                        ),
+                                      }
+                                    : item
+                                )
+                              )
+                            }
+                            className={`px-2.5 py-1 text-[11px] rounded-md border transition-colors ${
+                              tp.enabled && br.enabled
+                                ? 'accent-border accent-soft-bg accent-text font-medium'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-400 line-through'
+                            }`}
+                          >
+                            {tp.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <input
+                          type="text"
+                          value={newTopicInputs[br.id] || ''}
+                          onChange={(e) =>
+                            setNewTopicInputs((prev) => ({ ...prev, [br.id]: e.target.value }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddTopicToBranch(br.id);
+                            }
+                          }}
+                          placeholder="Add sub-topic node..."
+                          className="flex-1 px-2.5 py-1 text-xs bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleAddTopicToBranch(br.id)}
+                          className="px-2 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add New Branch */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input
+                    type="text"
+                    value={newBranchName}
+                    onChange={(e) => setNewBranchName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomBranch();
+                      }
+                    }}
+                    placeholder="Add a custom Mind Map branch (e.g. HIPAA Compliance, Rust Edge Runtime)..."
+                    className="flex-1 px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomBranch}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Mind Map Branch
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {customWeeks.map((wk, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-xl border grid grid-cols-1 sm:grid-cols-12 gap-2 items-center ${
+                      wk.enabled
+                        ? 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800'
+                        : 'opacity-55 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <label className="sm:col-span-2 inline-flex items-center gap-2 text-xs font-mono-num font-semibold text-slate-900 dark:text-slate-100">
+                      <input
+                        type="checkbox"
+                        checked={wk.enabled}
+                        onChange={() =>
+                          setCustomWeeks((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, enabled: !item.enabled } : item
+                            )
+                          )
+                        }
+                      />
+                      {wk.week}
+                    </label>
+                    <input
+                      type="text"
+                      value={wk.milestone}
+                      onChange={(e) =>
+                        setCustomWeeks((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, milestone: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="sm:col-span-4 px-2.5 py-1.5 text-xs bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                    />
+                    <input
+                      type="text"
+                      value={wk.deliverable}
+                      onChange={(e) =>
+                        setCustomWeeks((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, deliverable: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="sm:col-span-6 px-2.5 py-1.5 text-xs bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {genError && <p className="text-xs text-rose-600 dark:text-rose-400">{genError}</p>}
 
-          <button
-            type="submit"
-            disabled={genLoading || !genTopic.trim()}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white accent-bg rounded-lg disabled:opacity-50"
-          >
-            {genLoading ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Building Syllabus & Hands-On Projects…
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-3.5 h-3.5" />
-                Create Course
-              </>
-            )}
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="submit"
+              disabled={genLoading || !genTopic.trim()}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white accent-bg rounded-lg disabled:opacity-50 min-h-[40px]"
+            >
+              {genLoading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Building AI Syllabus & Projects…
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Generate Full AI Course From Mind Map
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={genLoading || !genTopic.trim()}
+              onClick={handleBuildInstantBlueprintCourse}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 min-h-[40px]"
+            >
+              <Network className="w-3.5 h-3.5" />
+              Create Instant Course From Selected Branches
+            </button>
+          </div>
         </form>
       )}
 

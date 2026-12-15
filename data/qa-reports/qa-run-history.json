@@ -1,0 +1,12 @@
+[
+  {
+    "runDate": "2026-12-15",
+    "executedAt": "2026-12-15T08:37:33.759Z",
+    "totalCases": 44,
+    "passed": 44,
+    "failed": 0,
+    "passRate": "100%",
+    "status": "ALL SUITES PASSED",
+    "sheetsCount": 9
+  }
+]

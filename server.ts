@@ -567,6 +567,44 @@ async function startServer() {
     next();
   });
 
+  // Security headers (iframe-safe: intentionally omits X-Frame-Options)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
+    next();
+  });
+
+  // Sliding-window rate limiter for AI routes (60 req / 5 min per client IP)
+  const aiRateWindowMs = 5 * 60 * 1000;
+  const aiRateLimitMax = 60;
+  const aiRateBuckets = new Map<string, number[]>();
+  app.use('/api/ai', (req, res, next) => {
+    const ip =
+      String(req.headers['x-forwarded-for'] || '')
+        .split(',')[0]
+        .trim() ||
+      req.ip ||
+      'local';
+    const now = Date.now();
+    const recent = (aiRateBuckets.get(ip) || []).filter((ts) => now - ts < aiRateWindowMs);
+    if (recent.length >= aiRateLimitMax) {
+      const retrySec = Math.max(1, Math.ceil((aiRateWindowMs - (now - recent[0])) / 1000));
+      res.setHeader('Retry-After', String(retrySec));
+      return res.status(429).json({
+        error: `Too many AI requests in a short window. Please wait ${retrySec}s and try again.`,
+      });
+    }
+    recent.push(now);
+    aiRateBuckets.set(ip, recent);
+    if (aiRateBuckets.size > 1000) {
+      for (const [k, list] of aiRateBuckets.entries()) {
+        if (list.every((ts) => now - ts >= aiRateWindowMs)) aiRateBuckets.delete(k);
+      }
+    }
+    next();
+  });
+
   // Public Health Endpoint (safe non-sensitive readiness probe)
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -870,6 +908,33 @@ async function startServer() {
       routeVisitCounts.clear();
     }
     return res.json({ cleared: true, scope, timestamp: new Date().toISOString() });
+  });
+
+  app.get('/api/admin/qa-workbook/download', requireAdminAuth, (_req, res) => {
+    const qaDir = path.resolve(process.cwd(), 'data', 'qa-reports');
+    const wbPath = path.join(qaDir, 'PathFinder-Studio-Master-QA-Report.xlsx');
+    if (!fs.existsSync(wbPath)) {
+      return res.status(404).json({
+        error: 'QA Excel workbook is not available yet. Run the QA suite from the Admin Portal.',
+      });
+    }
+    let dateTag = new Date().toISOString().slice(0, 10);
+    try {
+      const hist = JSON.parse(fs.readFileSync(path.join(qaDir, 'qa-run-history.json'), 'utf8'));
+      if (Array.isArray(hist) && hist[0]?.runDate) dateTag = hist[0].runDate;
+    } catch {
+      // use today's date
+    }
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="PathFinder-Studio-Master-QA-Report-${dateTag}.xlsx"`
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(wbPath);
   });
 
   // Register Separate Admin Portal Auth, Live Feature/Plan Engine & AI Support Agent
@@ -1652,6 +1717,514 @@ CRITICAL TRUTHFULNESS & QUALITY RULES:
       const text = (response.text ?? '{}').trim();
       const parsed = JSON.parse(text);
       return res.json(parsed);
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // Helper to count words accurately server-side
+  const countWordsExact = (val: unknown): number => {
+    if (typeof val !== 'string') return 0;
+    const cleaned = val
+      .replace(/[#*_`>|~]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return cleaned ? cleaned.split(' ').length : 0;
+  };
+
+  // 1f. Dynamic Country-Tailored Resume (500-600w) & Static General Portal Resume (<=590w)
+  app.post('/api/ai/build-dynamic-static-resume', async (req, res) => {
+    try {
+      const { mode, oldCvText, jobDescription, targetCountry, targetRole, profileDetails } =
+        req.body ?? {};
+      const cleanMode = mode === 'static' ? 'static' : 'dynamic';
+      const cleanCv = String(oldCvText || '').trim();
+      const cleanJd = String(jobDescription || '').trim();
+      const cleanCountry = String(targetCountry || 'EU (Default Clean EU Style)').trim();
+      const cleanRole = String(targetRole || profileDetails?.desiredRole || '').trim();
+
+      if (!cleanCv && !profileDetails?.fullName && !(profileDetails?.experiences?.length > 0)) {
+        return res.status(400).json({
+          error: 'Please paste your existing CV or fill in your Career Profile details first.',
+        });
+      }
+      if (cleanMode === 'dynamic' && !cleanJd && !cleanRole) {
+        return res.status(400).json({
+          error: 'Dynamic mode requires a Job Description or target role.',
+        });
+      }
+
+      const ai = getAiClient();
+      const prompt =
+        cleanMode === 'dynamic'
+          ? `You are a senior international hiring specialist and ATS resume strategist.
+Follow this exact 3-step workflow:
+Step 1: Read and understand the candidate's OLD CV / Profile below without fabricating any employers, dates, degrees, or unrealistic metrics.
+Step 2: Study the Job Description (JD) and extract high-weightage keywords, tools, responsibilities, and soft skills.
+Step 3: Write a clean, ATS-optimized, human-sounding resume tailored for Target Country: ${cleanCountry} (if unlisted, follow that country's common style; when unsure default to a clean EU-style resume).
+
+STRICT RULES & WORD BUDGETS (Target Total: 500–600 words):
+1. Contact Information: Full name, phone, email, LinkedIn profile, current location (City, Country). No photos, no tables, no icons.
+2. Professional Summary (MAX 50 words): X years of experience in domain; skilled in 3 top JD skills; delivered quantifiable result at last company; MUST end with "Open to relocation."
+3. Work Experience (MAX 350 words): Reverse chronological order. Latest role: 5–6 outcome bullets. Earlier roles: 3–4 concise points. Every bullet follows Action -> Skill -> Result. At least 50% of bullets MUST include numbers/metrics. If exact numbers are missing in source CV, use conservative phrasing ("approximately", "around", "over", "more than") — never invent unrealistic numbers.
+4. Skills (MAX 50 words): Technical + soft skills from JD, comma-separated, no generic fluff.
+5. Education (MAX 50 words): Degree, institution, location, dates in MM/YYYY format.
+6. Certifications & Training (MAX 50 words): Issuing org + date (if not certified, write "XYZ trained").
+7. Optional Add-Ons (MAX 50 words): Relevant awards, projects with links, or languages only if relevant.
+8. Perform a strict Grammar, Spelling, and Human-Tone check: simple, confident, collaborative, zero AI clichés.
+
+Target Role: ${cleanRole || 'Inferred from JD'}
+Target Country: ${cleanCountry}
+
+OLD CV:
+"""
+${cleanCv.slice(0, 12000) || JSON.stringify(profileDetails || {}, null, 2).slice(0, 6000)}
+"""
+
+JOB DESCRIPTION:
+"""
+${cleanJd.slice(0, 10000) || '(Use Target Role hiring patterns for ' + cleanCountry + ')'}
+"""`
+          : `You are an expert international ATS resume architect. Create a ONE-TIME GENERAL (STATIC) RESUME designed for LinkedIn and global job portals (NOT tailored to a single JD), targeting roles across APAC (India, Singapore, Australia), EMEA (Germany, UK, Netherlands, UAE), and US/Canada.
+
+STRICT RULES & WORD BUDGETS (MUST stay under 590 words total):
+1. Research & include 15–25 high-frequency industry keywords matching the candidate's real domain, tools, and target role.
+2. Professional Summary (40–50 words): Broad, confident, international tone, clearly indicating openness to relocation/remote opportunities.
+3. Work Experience (MAX 350 words): Reverse chronological, 4–5 bullets for latest role, 3–4 for previous roles. Every bullet follows Action -> Skill -> Outcome. At least 40–50% of bullets contain realistic metrics using "approximately", "around", "over", or "more than" where source numbers aren't exact.
+4. Skills (40–50 words): Dedicated ATS-scannable technical + domain + soft skills section.
+5. Education (MAX 50 words): Degree, institution, dates (MM/YYYY).
+6. Certifications & Training (MAX 50 words) + Optional Add-Ons (MAX 40 words).
+7. Clean single-column ATS format (no tables, no images, no URLs inside bullets, no columns). Run full Grammar, Spelling, and Human-Tone check.
+
+Target Role / Domain: ${cleanRole || 'Software / Cloud / AI Engineer'}
+
+OLD CV / PROFILE:
+"""
+${cleanCv.slice(0, 12000) || JSON.stringify(profileDetails || {}, null, 2).slice(0, 6000)}
+"""`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: FREE_LITE_MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'Produce concise, 100% ATS-safe, human-sounding resumes strictly obeying section word budgets. Never fabricate employment history.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                modeLabel: { type: Type.STRING },
+                targetCountryUsed: { type: Type.STRING },
+                contactInfo: { type: Type.STRING },
+                professionalSummary: { type: Type.STRING },
+                workExperienceText: { type: Type.STRING },
+                projectsText: { type: Type.STRING },
+                skillsText: { type: Type.STRING },
+                certificationsText: { type: Type.STRING },
+                educationText: { type: Type.STRING },
+                optionalAddOnsText: { type: Type.STRING },
+                extractedKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+                quantifiedBulletsPct: { type: Type.INTEGER },
+                grammarAndToneNotes: { type: Type.ARRAY, items: { type: Type.STRING } },
+                markdownResume: { type: Type.STRING },
+              },
+              required: [
+                'modeLabel',
+                'targetCountryUsed',
+                'contactInfo',
+                'professionalSummary',
+                'workExperienceText',
+                'projectsText',
+                'skillsText',
+                'certificationsText',
+                'educationText',
+                'optionalAddOnsText',
+                'extractedKeywords',
+                'quantifiedBulletsPct',
+                'grammarAndToneNotes',
+                'markdownResume',
+              ],
+            },
+          },
+        })
+      );
+
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const sectionWordCounts = {
+        contactInfo: countWordsExact(parsed.contactInfo),
+        professionalSummary: countWordsExact(parsed.professionalSummary),
+        workExperience: countWordsExact(parsed.workExperienceText),
+        projects: countWordsExact(parsed.projectsText),
+        skills: countWordsExact(parsed.skillsText),
+        certifications: countWordsExact(parsed.certificationsText),
+        education: countWordsExact(parsed.educationText),
+        optionalAddOns: countWordsExact(parsed.optionalAddOnsText),
+      };
+      const totalWordCount =
+        countWordsExact(parsed.markdownResume) ||
+        Object.values(sectionWordCounts).reduce((a, b) => a + b, 0);
+
+      return res.json({
+        ...parsed,
+        mode: cleanMode,
+        sectionWordCounts,
+        totalWordCount,
+        withinTargetBudget:
+          cleanMode === 'dynamic'
+            ? totalWordCount >= 420 && totalWordCount <= 650
+            : totalWordCount >= 350 && totalWordCount <= 600,
+      });
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 1g. XYZ Method Cover Letter Generator (220-250 words)
+  app.post('/api/ai/generate-xyz-cover-letter', async (req, res) => {
+    try {
+      const { resumeText, jobDescription, targetRole, companyName, targetCountry, profileDetails } =
+        req.body ?? {};
+      const cleanResume = String(resumeText || '').trim();
+      const cleanJd = String(jobDescription || '').trim();
+      const cleanRole = String(targetRole || profileDetails?.desiredRole || '').trim();
+
+      if (!cleanResume && !profileDetails?.fullName) {
+        return res.status(400).json({
+          error: 'Please paste your resume or fill in your Career Profile first.',
+        });
+      }
+
+      const ai = getAiClient();
+      const prompt = `Write a concise, genuine, human-sounding Cover Letter using the XYZ Method:
+- X = What you did
+- Y = How you did it
+- Z = Measurable result
+
+STRICT RULES:
+1. Total length MUST be 220–250 words.
+2. Include a clear 2-sentence opening explaining why this role at ${companyName || 'the company'} aligns with the candidate's experience.
+3. Include 2–3 short, sharp XYZ bullet points showing real accomplishments from the resume.
+4. Clearly mention openness to relocation (${targetCountry ? `including ${targetCountry}` : 'internationally / locally'}).
+5. Natural, confident, humble human tone — STRICTLY AVOID robotic clichés ("hardworking", "go-getter", "passionate self-starter", "think outside the box", "synergy", "hit the ground running").
+6. Never invent fake achievements or companies.
+
+Target Role: ${cleanRole || 'Target Role'}
+Company: ${companyName || 'Hiring Team'}
+Target Country: ${targetCountry || 'International / Local'}
+
+Candidate Resume / Profile:
+"""
+${cleanResume.slice(0, 9000) || JSON.stringify(profileDetails || {}, null, 2).slice(0, 5000)}
+"""
+
+Job Description:
+"""
+${cleanJd.slice(0, 8000) || '(Align with Target Role above)'}
+"""`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: FREE_LITE_MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'Write natural, concise 220-250 word XYZ-method cover letters with zero corporate clichés.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                subjectLine: { type: Type.STRING },
+                coverLetterText: { type: Type.STRING },
+                xyzHighlights: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      xWhat: { type: Type.STRING },
+                      yHow: { type: Type.STRING },
+                      zResult: { type: Type.STRING },
+                    },
+                    required: ['xWhat', 'yHow', 'zResult'],
+                  },
+                },
+                clichesAvoided: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: ['subjectLine', 'coverLetterText', 'xyzHighlights', 'clichesAvoided'],
+            },
+          },
+        })
+      );
+
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const wordCount = countWordsExact(parsed.coverLetterText);
+      return res.json({
+        ...parsed,
+        wordCount,
+        withinBudget: wordCount >= 195 && wordCount <= 275,
+      });
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 1h. LinkedIn 12-Step Audit Studio & 70-20-10 Post Generator
+  app.post('/api/ai/linkedin-studio', async (req, res) => {
+    try {
+      const { action, resumeText, targetRole, techStack, postPillar, postTopic, profileDetails } =
+        req.body ?? {};
+      const cleanAction = action === 'post-writer' ? 'post-writer' : 'profile-pack';
+      const cleanRole = String(targetRole || profileDetails?.desiredRole || 'Cloud & AI Engineer').trim();
+      const cleanStack = String(
+        techStack || (Array.isArray(profileDetails?.skills) ? profileDetails.skills.slice(0, 6).join(', ') : '')
+      ).trim();
+
+      const ai = getAiClient();
+
+      if (cleanAction === 'post-writer') {
+        const pillarDesc =
+          postPillar === '20-engagement'
+            ? '20% Engagement & Community (thoughtful industry question, poll idea, or practical tradeoff debate)'
+            : postPillar === '10-wins'
+              ? '10% Personal Wins & Milestones (humble, transparent story of a project shipped, cert earned, or lesson learned)'
+              : '70% Expertise & Learning (clear hands-on lesson, architecture takeaway, or production troubleshooting tip)';
+
+        const prompt = `Write a high-value, human-sounding LinkedIn post (200–300 words) for a ${cleanRole}.
+Content Pillar (70-20-10 Framework): ${pillarDesc}
+Tech Stack / Domain: ${cleanStack || cleanRole}
+Topic / Angle: ${String(postTopic || 'Real-world production lesson and practical architecture takeaway').trim()}
+
+Rules:
+- Hook in the first 2 lines (curious, specific, zero clickbait).
+- Short scannable paragraphs or 3–4 crisp bullets.
+- End with 1 genuine conversation-starting question + 3–5 focused hashtags.
+- Sound like an experienced practitioner sharing a real insight — no robotic AI phrases.`;
+
+        const response = await generateWithRetry(() =>
+          ai.models.generateContent({
+            model: FREE_LITE_MODEL_NAME,
+            contents: prompt,
+            config: {
+              systemInstruction: 'Write concise, authentic 200-300 word LinkedIn posts following the 70-20-10 rule.',
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  hookLine: { type: Type.STRING },
+                  postContent: { type: Type.STRING },
+                  hashtags: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  bestPostingTip: { type: Type.STRING },
+                },
+                required: ['hookLine', 'postContent', 'hashtags', 'bestPostingTip'],
+              },
+            },
+          })
+        );
+
+        const parsed = JSON.parse((response.text ?? '{}').trim());
+        return res.json({
+          action: 'post-writer',
+          ...parsed,
+          wordCount: countWordsExact(parsed.postContent),
+        });
+      }
+
+      // Default: profile-pack (Headline + 150-200w About + Experience Impact Bullets + Banner Hooks)
+      const prompt = `Generate a high-converting LinkedIn Profile Upgrade Pack based on the 12-Step LinkedIn Self-Audit methodology.
+Target Role: ${cleanRole}
+Core Tech Stack: ${cleanStack || 'Modern Cloud, Automation, AI'}
+Resume / Profile Background:
+"""
+${String(resumeText || '').slice(0, 8000) || JSON.stringify(profileDetails || {}, null, 2).slice(0, 5000)}
+"""
+
+Deliver:
+1. headline: Formula "[Target Role] | [Top 3–4 Technologies] | [Quantified Impact Value]" (max 210 chars).
+2. aboutSection: 150–200 words, first-person human voice covering who you are, what problems you solve, top technical strengths, measurable proof, and clear call-to-action ("Open to roles & relocation").
+3. experienceBullets: 4 crisp impact bullets (Action -> Skill -> Result) ready to paste under the latest LinkedIn role.
+4. bannerHooks: 3 short plug-and-play LinkedIn banner taglines (under 10 words each).
+5. networkingMessage: A respectful 3-sentence recruiter/peer connection note.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: FREE_LITE_MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'Craft crisp, recruiter-searchable LinkedIn profile copy strictly grounded in the candidate background.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                headline: { type: Type.STRING },
+                aboutSection: { type: Type.STRING },
+                experienceBullets: { type: Type.ARRAY, items: { type: Type.STRING } },
+                bannerHooks: { type: Type.ARRAY, items: { type: Type.STRING } },
+                networkingMessage: { type: Type.STRING },
+              },
+              required: [
+                'headline',
+                'aboutSection',
+                'experienceBullets',
+                'bannerHooks',
+                'networkingMessage',
+              ],
+            },
+          },
+        })
+      );
+
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      return res.json({
+        action: 'profile-pack',
+        ...parsed,
+        aboutWordCount: countWordsExact(parsed.aboutSection),
+      });
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 1i. Global Career & Future Skills Advisor (<= 600 words, WEF 2025 / WEF 2027 availability transparency / Layoffs.fyi)
+  app.post('/api/ai/future-skills-advisor', async (req, res) => {
+    try {
+      const { domain, yearsExperience, coreSkills, targetMarket } = req.body ?? {};
+      const cleanDomain = String(domain || '').trim();
+      const cleanYears = String(yearsExperience || '').trim();
+      const cleanSkills: string[] = Array.isArray(coreSkills)
+        ? coreSkills.map((s) => String(s).trim()).filter(Boolean)
+        : String(coreSkills || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+      if (!cleanDomain || cleanSkills.length === 0) {
+        return res.status(400).json({
+          error: 'Please enter your current IT domain and at least 1 core technical skill.',
+        });
+      }
+
+      const ai = getAiClient();
+      const prompt = `You are a Global Career & Future Skills Advisor specializing in IT, Cloud, Infrastructure, Software Engineering, and AI Transformation.
+
+Analyze this candidate profile:
+- Current IT Domain: ${cleanDomain}
+- Years of Experience: ${cleanYears || 'Not specified'}
+- Top Core Technical Skills: ${cleanSkills.join(', ')}
+- Target Market: ${targetMarket || 'Global (EU, APAC, US, India)'}
+
+Benchmark Sources to Compare & Reference Honestly:
+1. WEF Future of Jobs Report 2025 (https://www.weforum.org/publications/the-future-of-jobs-report-2025) — published dataset showing AI/Big Data, Networks & Cybersecurity, Technological Literacy, Resilience, and Analytical Thinking among the fastest-growing skills through 2030.
+2. WEF Future of Jobs Report 2027 (https://www.weforum.org/publications/the-future-of-jobs-report-2027) — IMPORTANT TRANSPARENCY RULE: Explicitly state in sourceStatusNote that WEF Future of Jobs is published biennially and the 2027 edition is not yet published as verified data; never fabricate 2027 statistics—clearly separate published 2025/historical data from 2027–2030 strategic projections!
+3. Global Tech Layoff Trends (https://layoffs.fyi/) — historical consolidation of routine support/manual ops roles vs. sustained hiring for AI reliability, cloud security, and forward-deployed engineering.
+4. Current global market demand for automation, AI evaluation, FinOps, and platform architecture.
+
+STRICT OUTPUT RULES:
+- Keep the ENTIRE combined report concise, practical, and under 600 words total!
+- Strictly separate "Published Data" vs "Projection / Strategy" in futureDirection.
+- Deliver all 6 required sections:
+  1. futureDirection: Exactly 5 short, specific insights on how this domain will evolve over 3–5 years.
+  2. currentSkillRelevance: Evaluate EVERY core skill listed by the candidate with relevance ("High", "Medium", or "Low") and a 1-sentence reason.
+  3. futureSkillsTable: 6–8 prioritized future skills across categories ("Technical", "AI-Related", "Soft Skill") and priorities ("Must Learn Now", "Learn Next", "Good to Have") with concise whyItMatters.
+  4. aiAdvantage: Exactly 3 practical ways to use AI in daily work right now to become 2–3x more productive.
+  5. humanAdvantage: Exactly 3 uniquely human areas AI cannot replace in this domain.
+  6. emergingRoles: Exactly 3 high-growth emerging roles (e.g., Forward Deployed Engineer, AI Evals Engineer, Agentic Systems Architect, AI FinOps SRE, Sovereign AI Governance Engineer, or domain-native equivalents) + top3Priorities (exact 3 starting steps).
+- Also produce a crisp markdownReport (<= 600 words) combining all 6 sections with tables and verified reference URLs.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: FREE_LITE_MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'Act as a rigorous, transparent Global Career & Future Skills Advisor. Never invent unpublished 2027 report figures; separate verified published trends from strategic projections. Keep total output under 600 words.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                sourceStatusNote: { type: Type.STRING },
+                futureDirection: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      insight: { type: Type.STRING },
+                      evidenceBasis: { type: Type.STRING },
+                    },
+                    required: ['insight', 'evidenceBasis'],
+                  },
+                },
+                currentSkillRelevance: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      skill: { type: Type.STRING },
+                      relevance: { type: Type.STRING },
+                      reason: { type: Type.STRING },
+                    },
+                    required: ['skill', 'relevance', 'reason'],
+                  },
+                },
+                futureSkillsTable: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      skill: { type: Type.STRING },
+                      category: { type: Type.STRING },
+                      priority: { type: Type.STRING },
+                      whyItMatters: { type: Type.STRING },
+                    },
+                    required: ['skill', 'category', 'priority', 'whyItMatters'],
+                  },
+                },
+                aiAdvantage: { type: Type.ARRAY, items: { type: Type.STRING } },
+                humanAdvantage: { type: Type.ARRAY, items: { type: Type.STRING } },
+                emergingRoles: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      role: { type: Type.STRING },
+                      whyFits: { type: Type.STRING },
+                    },
+                    required: ['role', 'whyFits'],
+                  },
+                },
+                top3Priorities: { type: Type.ARRAY, items: { type: Type.STRING } },
+                markdownReport: { type: Type.STRING },
+              },
+              required: [
+                'sourceStatusNote',
+                'futureDirection',
+                'currentSkillRelevance',
+                'futureSkillsTable',
+                'aiAdvantage',
+                'humanAdvantage',
+                'emergingRoles',
+                'top3Priorities',
+                'markdownReport',
+              ],
+            },
+          },
+        })
+      );
+
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      return res.json({
+        id: `fskills_${Date.now()}`,
+        createdAt: new Date().toISOString(),
+        domain: cleanDomain,
+        yearsExperience: cleanYears || 'Unspecified',
+        coreSkills: cleanSkills,
+        totalWords: countWordsExact(parsed.markdownReport),
+        ...parsed,
+      });
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });

@@ -241,3 +241,26 @@ export async function clearAdminLogs(
   });
   return parseAdminResponse(res);
 }
+
+export async function downloadAdminQaWorkbook(token: string): Promise<string> {
+  const headers = await buildOwnerAdminHeaders(token);
+  const res = await fetch('/api/admin/qa-workbook/download', { headers });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error || `Failed to download QA workbook (${res.status})`);
+  }
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const fileName = match?.[1] || `PathFinder-Studio-Master-QA-Report-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return fileName;
+}
+

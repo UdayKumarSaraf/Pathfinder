@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'crypto';
+import { execFile } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -88,6 +89,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Brain Dump & AI Reframer',
         category: 'Core Planning',
         description: 'Turn messy thoughts into clear statements, blind spots, and scored tasks.',
+        enabledFree: true,
+        enabledPaid: true,
         enabled: true,
         tier: 'free',
       },
@@ -96,6 +99,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Smart Priority Matrix',
         category: 'Core Planning',
         description: 'Impact vs Speed, Eisenhower, and 1-3-5 Daily Rule task prioritization.',
+        enabledFree: true,
+        enabledPaid: true,
         enabled: true,
         tier: 'free',
       },
@@ -104,6 +109,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Interactive Mind Map + AI Deep-Dive',
         category: 'Core Planning',
         description: 'Zoomable node canvas with AI node expansion and full study pages.',
+        enabledFree: true,
+        enabledPaid: true,
         enabled: true,
         tier: 'free',
       },
@@ -112,6 +119,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Custom Role & Skills Roadmap',
         category: 'Core Planning',
         description: 'Personalized multi-week execution roadmap with Must-Know essentials.',
+        enabledFree: false,
+        enabledPaid: true,
         enabled: true,
         tier: 'paid',
       },
@@ -120,6 +129,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Daily Focus & Execution Tracker',
         category: 'Core Planning',
         description: 'Top 3 daily priorities plus adaptive Kanban & Table pipeline tracker.',
+        enabledFree: true,
+        enabledPaid: true,
         enabled: true,
         tier: 'free',
       },
@@ -128,6 +139,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Courses & Learning Hub',
         category: 'Learn & Build',
         description: 'Structured learning tracks, quizzes, and hands-on capstone project builders.',
+        enabledFree: true,
+        enabledPaid: true,
         enabled: true,
         tier: 'free',
       },
@@ -136,6 +149,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Projects Studio & Git Deploy',
         category: 'Learn & Build',
         description: 'Build custom portfolio projects with AI or self-coding and push to Git.',
+        enabledFree: false,
+        enabledPaid: true,
         enabled: true,
         tier: 'paid',
       },
@@ -144,6 +159,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Portfolio Studio & HTML Export',
         category: 'Learn & Build',
         description: 'Generate case studies and export a standalone portfolio website.',
+        enabledFree: false,
+        enabledPaid: true,
         enabled: true,
         tier: 'paid',
       },
@@ -152,6 +169,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Global ATS Scanner & Outreach Kit',
         category: 'Career & AI',
         description: 'Region-specific ATS keyword matrix, gap bullets, cover letters, and DMs.',
+        enabledFree: false,
+        enabledPaid: true,
         enabled: true,
         tier: 'paid',
       },
@@ -160,6 +179,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Real-Time Scenario & Mock Interviews',
         category: 'Career & AI',
         description: 'Multi-turn live workplace scenarios and 6-question STAR mock coaching.',
+        enabledFree: false,
+        enabledPaid: true,
         enabled: true,
         tier: 'paid',
       },
@@ -168,6 +189,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         label: 'Mindset, Affirmations & Calm Audio',
         category: 'Career & AI',
         description: 'Personalized confidence scripts with zero-cost browser soundscape player.',
+        enabledFree: true,
+        enabledPaid: true,
         enabled: true,
         tier: 'free',
       },
@@ -177,6 +200,8 @@ function createDefaultPlatformConfig(): PlatformConfig {
         category: 'Support',
         description:
           'Live AI help desk plus Google AI Mode (web-grounded Gemini Flash & Gemini Free fast chat) included free on all plans.',
+        enabledFree: true,
+        enabledPaid: true,
         enabled: true,
         tier: 'free',
       },
@@ -300,11 +325,28 @@ function loadPersistedStore(): PersistedPlatformStore {
       const mergedFeatures = { ...defaults.features };
       if (parsed.config?.features) {
         for (const key of Object.keys(defaults.features) as FeatureKey[]) {
-          if (parsed.config.features[key]) {
+          const saved = parsed.config.features[key];
+          if (saved) {
+            const legacyEnabled =
+              typeof saved.enabled === 'boolean' ? saved.enabled : defaults.features[key].enabled;
+            const legacyTier =
+              saved.tier === 'paid' || saved.tier === 'free'
+                ? saved.tier
+                : defaults.features[key].tier;
+            const enabledFree =
+              typeof saved.enabledFree === 'boolean'
+                ? saved.enabledFree
+                : legacyEnabled && legacyTier === 'free';
+            const enabledPaid =
+              typeof saved.enabledPaid === 'boolean' ? saved.enabledPaid : legacyEnabled;
             mergedFeatures[key] = {
               ...defaults.features[key],
-              ...parsed.config.features[key],
+              ...saved,
               key,
+              enabledFree,
+              enabledPaid,
+              enabled: enabledFree || enabledPaid,
+              tier: enabledFree ? 'free' : 'paid',
             };
           }
         }
@@ -781,18 +823,37 @@ export function registerPlatformControlRoutes(
       ? (incoming.launchMode as LaunchMode)
       : store.config.launchMode;
 
-    // Sanitize & merge feature flags
+    // Sanitize & merge feature flags (independent Free & Paid enablement)
     const nextFeatures: Record<FeatureKey, FeatureControl> = { ...store.config.features };
     if (incoming.features && typeof incoming.features === 'object') {
       for (const key of Object.keys(store.config.features) as FeatureKey[]) {
         const candidate = incoming.features[key];
+        const cur = store.config.features[key];
         if (candidate && typeof candidate === 'object') {
+          const hasExplicitSplit =
+            typeof candidate.enabledFree === 'boolean' || typeof candidate.enabledPaid === 'boolean';
+          const enabledFree = hasExplicitSplit
+            ? typeof candidate.enabledFree === 'boolean'
+              ? candidate.enabledFree
+              : cur.enabledFree
+            : typeof candidate.enabled === 'boolean'
+              ? candidate.enabled && (candidate.tier ?? cur.tier) === 'free'
+              : cur.enabledFree;
+          const enabledPaid = hasExplicitSplit
+            ? typeof candidate.enabledPaid === 'boolean'
+              ? candidate.enabledPaid
+              : cur.enabledPaid
+            : typeof candidate.enabled === 'boolean'
+              ? candidate.enabled
+              : cur.enabledPaid;
+
           nextFeatures[key] = {
-            ...store.config.features[key],
-            enabled: typeof candidate.enabled === 'boolean' ? candidate.enabled : store.config.features[key].enabled,
-            tier: candidate.tier === 'paid' || candidate.tier === 'free' ? candidate.tier : store.config.features[key].tier,
-            description:
-              cleanStr(candidate.description, 220) || store.config.features[key].description,
+            ...cur,
+            enabledFree,
+            enabledPaid,
+            enabled: enabledFree || enabledPaid,
+            tier: enabledFree ? 'free' : 'paid',
+            description: cleanStr(candidate.description, 220) || cur.description,
           };
         }
       }
@@ -1010,6 +1071,118 @@ export function registerPlatformControlRoutes(
   });
 
   // ==========================================================================
+  // 3B. OWNER-ONLY PRIVATE QA EXCEL WORKBOOK & DATED TEST RUNNER
+  // ==========================================================================
+  const qaReportsDir = path.resolve(process.cwd(), 'data', 'qa-reports');
+  const qaWorkbookPath = path.join(qaReportsDir, 'PathFinder-Studio-Master-QA-Report.xlsx');
+  const qaHistoryPath = path.join(qaReportsDir, 'qa-run-history.json');
+  const qaScriptPath = path.resolve(process.cwd(), 'scripts', 'runQaSuiteAndExportExcel.mjs');
+  let qaRunInFlight = false;
+
+  const readQaWorkbookMeta = () => {
+    const exists = fs.existsSync(qaWorkbookPath);
+    const stat = exists ? fs.statSync(qaWorkbookPath) : null;
+    let history: {
+      runDate: string;
+      executedAt: string;
+      totalCases: number;
+      passed: number;
+      failed: number;
+      passRate: string;
+      status: string;
+      sheetsCount: number;
+    }[] = [];
+    if (fs.existsSync(qaHistoryPath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(qaHistoryPath, 'utf8'));
+        if (Array.isArray(parsed)) history = parsed;
+      } catch {
+        history = [];
+      }
+    }
+    const latest = history[0] || null;
+    const dateTag = latest?.runDate || (stat ? stat.mtime.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+    return {
+      available: exists,
+      fileName: `PathFinder-Studio-Master-QA-Report-${dateTag}.xlsx`,
+      fileSizeBytes: stat?.size || 0,
+      lastUpdatedAt: latest?.executedAt || stat?.mtime.toISOString() || null,
+      lastRunDate: dateTag,
+      sheets: [
+        'Executive Summary',
+        'Test Run History',
+        'Test Scenarios',
+        'Unit Tests',
+        'Functional Tests',
+        'End-to-End Tests',
+        'Regression Tests',
+        'A_B Testing',
+        'UAT',
+      ],
+      latestSummary: latest
+        ? {
+            totalCases: latest.totalCases,
+            passed: latest.passed,
+            failed: latest.failed,
+            passRate: latest.passRate,
+            status: latest.status,
+          }
+        : null,
+      history: history.slice(0, 25),
+    };
+  };
+
+  app.get('/api/admin-portal/qa-workbook/meta', requirePortalAuth, (_req, res) => {
+    return res.json(readQaWorkbookMeta());
+  });
+
+  app.get('/api/admin-portal/qa-workbook/download', requirePortalAuth, (_req, res) => {
+    if (!fs.existsSync(qaWorkbookPath)) {
+      return res.status(404).json({
+        error: 'QA workbook has not been generated yet. Click "Run Live QA Suite & Update Sheet" first.',
+      });
+    }
+    const meta = readQaWorkbookMeta();
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${meta.fileName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(qaWorkbookPath);
+  });
+
+  app.post('/api/admin-portal/qa-workbook/run', requirePortalAuth, (_req, res) => {
+    if (qaRunInFlight) {
+      return res.status(409).json({
+        error: 'A QA test run is already in progress. Please wait a moment for it to finish.',
+      });
+    }
+    if (!fs.existsSync(qaScriptPath)) {
+      return res.status(500).json({ error: 'QA test runner script not found on server.' });
+    }
+    qaRunInFlight = true;
+    const port = Number(process.env.PORT) || 3000;
+    execFile(
+      process.execPath,
+      [qaScriptPath],
+      {
+        cwd: process.cwd(),
+        timeout: 120000,
+        env: { ...process.env, QA_BASE_URL: `http://127.0.0.1:${port}` },
+      },
+      (err) => {
+        qaRunInFlight = false;
+        const meta = readQaWorkbookMeta();
+        if (err && !meta.available) {
+          return res.status(500).json({ error: 'QA suite execution failed to produce workbook.' });
+        }
+        return res.json(meta);
+      }
+    );
+  });
+
+  // ==========================================================================
   // 4. REAL-TIME AI SUPPORT AGENT & USER ESCALATION ROUTES
   // ==========================================================================
   app.post('/api/support/chat', async (req, res) => {
@@ -1034,13 +1207,15 @@ export function registerPlatformControlRoutes(
 
       const entitlement = resolveUserEntitlement(userEmail);
       const freeFeatures = Object.values(store.config.features)
-        .filter((f) => f.enabled && (store.config.launchMode === 'free-beta' || f.tier === 'free'))
+        .filter((f) =>
+          store.config.launchMode === 'free-beta' ? f.enabledFree || f.enabledPaid : f.enabledFree
+        )
         .map((f) => f.label);
       const paidFeatures = Object.values(store.config.features)
-        .filter((f) => f.enabled && f.tier === 'paid')
+        .filter((f) => f.enabledPaid)
         .map((f) => f.label);
       const disabledFeatures = Object.values(store.config.features)
-        .filter((f) => !f.enabled)
+        .filter((f) => !f.enabledFree && !f.enabledPaid)
         .map((f) => f.label);
 
       const faqsText = store.config.supportAgent.customFaqs

@@ -1,5 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import { X, Sun, Moon, Trash2, Download, Sparkles, Loader2, Check, Clock } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  X,
+  Sun,
+  Moon,
+  Trash2,
+  Download,
+  Sparkles,
+  Loader2,
+  Check,
+  Clock,
+  ShieldCheck,
+  HardDrive,
+} from 'lucide-react';
 import {
   ACCENT_META,
   AccentTheme,
@@ -19,6 +31,7 @@ import {
   DeadlineSuggestionResponse,
   suggestDeadlineWithAI,
 } from '../services/aiClient';
+import { compactWorkspaceProfile } from '../store/storage';
 import { exportWorkspaceAsMarkdown } from '../utils/workspaceHelpers';
 import { ModalPortal } from './ModalPortal';
 
@@ -78,6 +91,16 @@ export function WorkspaceSettingsModal({
   const [deadlineSuggestion, setDeadlineSuggestion] =
     useState<DeadlineSuggestionResponse | null>(null);
   const [deadlineSuggestError, setDeadlineSuggestError] = useState<string | null>(null);
+  const [compactNotice, setCompactNotice] = useState<string | null>(null);
+
+  const profileSizeKb = useMemo(() => {
+    try {
+      return Math.round((new Blob([JSON.stringify(profile)]).size / 1024) * 10) / 10;
+    } catch {
+      return 0;
+    }
+  }, [profile]);
+  const storagePct = Math.min(100, Math.round((profileSizeKb / 800) * 100));
 
   useEffect(() => {
     if (isOpen) {
@@ -529,6 +552,57 @@ export function WorkspaceSettingsModal({
                   Dark
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* Storage Optimization, Security Policy & Master QA Report */}
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <HardDrive className="w-3.5 h-3.5 accent-text" />
+                <span>Storage Footprint & Auto-Optimization</span>
+              </div>
+              <span className="text-[11px] font-mono-num text-slate-600 dark:text-slate-400">
+                {profileSizeKb} KB / 800 KB cloud budget ({storagePct}%)
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-all ${
+                  storagePct >= 80
+                    ? 'bg-rose-500'
+                    : storagePct >= 50
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-500'
+                }`}
+                style={{ width: `${Math.max(4, storagePct)}%` }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const compacted = compactWorkspaceProfile(profile);
+                  onSave(compacted);
+                  setCompactNotice('Trimmed older history snapshots to keep sync fast and lean.');
+                  window.setTimeout(() => setCompactNotice(null), 3500);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <Sparkles className="w-3 h-3" />
+                Optimize & Compact History
+              </button>
+            </div>
+            {compactNotice && (
+              <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{compactNotice}</p>
+            )}
+
+            <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-start gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <span>
+                <strong>Privacy & Safety Policy:</strong> Your resumes, notes, and workspaces remain scoped to your browser or private signed-in account. All AI requests run through rate-limited server proxies with no hardcoded client keys and full export/delete control.
+              </span>
             </div>
           </div>
 

@@ -26,6 +26,7 @@ import {
   AdminAuthStatus,
   AdminOverviewData,
   clearAdminLogs,
+  downloadAdminQaWorkbook,
   fetchAdminOverview,
   getAdminAuthStatus,
   loginAdmin,
@@ -1080,6 +1081,18 @@ export function AdminMonitorView() {
                 >
                   <Download className="w-3.5 h-3.5" />
                   Visual Dashboard (.html)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (adminToken) {
+                      downloadAdminQaWorkbook(adminToken).catch(() => {});
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Excel QA Workbook (.xlsx)
                 </button>
               </div>
             </div>

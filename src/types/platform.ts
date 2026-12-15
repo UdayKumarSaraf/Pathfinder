@@ -21,6 +21,8 @@ export interface FeatureControl {
   label: string;
   category: 'Core Planning' | 'Learn & Build' | 'Career & AI' | 'Support';
   description: string;
+  enabledFree: boolean;
+  enabledPaid: boolean;
   enabled: boolean;
   tier: 'free' | 'paid';
 }

@@ -34,6 +34,9 @@ export function createEmptyCareerProfileHub(ownerName?: string): CareerProfileHu
     lastOptimization: null,
     optimizationHistory: [],
     tailoredResumes: [],
+    linkedInChecklist: {},
+    linkedInAssets: { posts: [] },
+    futureSkillsReport: null,
   };
 }
 
@@ -336,6 +339,22 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
         tailoredResumes: Array.isArray(raw.careerProfileHub.tailoredResumes)
           ? raw.careerProfileHub.tailoredResumes
           : [],
+        linkedInChecklist:
+          raw.careerProfileHub.linkedInChecklist &&
+          typeof raw.careerProfileHub.linkedInChecklist === 'object'
+            ? raw.careerProfileHub.linkedInChecklist
+            : {},
+        linkedInAssets:
+          raw.careerProfileHub.linkedInAssets &&
+          typeof raw.careerProfileHub.linkedInAssets === 'object'
+            ? {
+                ...raw.careerProfileHub.linkedInAssets,
+                posts: Array.isArray(raw.careerProfileHub.linkedInAssets.posts)
+                  ? raw.careerProfileHub.linkedInAssets.posts
+                  : [],
+              }
+            : { posts: [] },
+        futureSkillsReport: raw.careerProfileHub.futureSkillsReport ?? null,
       }
     : emptyHub;
 
@@ -406,11 +425,88 @@ export function loadAppState(scope?: string | null, ownerName?: string): AppStat
   };
 }
 
+export interface StorageDiagnostics {
+  totalBytes: number;
+  totalKb: number;
+  cloudLimitKb: number;
+  utilizationPct: number;
+  status: 'healthy' | 'moderate' | 'heavy';
+  largestSections: { label: string; kb: number }[];
+}
+
+export function getStorageDiagnostics(state: AppState): StorageDiagnostics {
+  const serialized = JSON.stringify(state);
+  const totalBytes = new Blob([serialized]).size;
+  const totalKb = Math.round((totalBytes / 1024) * 10) / 10;
+  // Firestore single document cap is ~1024 KB; keep comfortable 800 KB target budget
+  const cloudLimitKb = 800;
+  const utilizationPct = Math.min(100, Math.round((totalKb / cloudLimitKb) * 100));
+  const status: StorageDiagnostics['status'] =
+    utilizationPct >= 80 ? 'heavy' : utilizationPct >= 45 ? 'moderate' : 'healthy';
+
+  const active = state.profiles.find((p) => p.id === state.activeProfileId) || state.profiles[0];
+  const measureKb = (val: unknown) =>
+    Math.round((new Blob([JSON.stringify(val ?? null)]).size / 1024) * 10) / 10;
+
+  const largestSections = active
+    ? [
+        { label: 'Projects & Code Files', kb: measureKb(active.projects) },
+        { label: 'Career Resumes & Drafts', kb: measureKb(active.careerProfileHub) },
+        { label: 'Custom Courses & Notes', kb: measureKb({ c: active.customCourses, n: active.lessonNotes }) },
+        { label: 'Interview Reports', kb: measureKb(active.interviewReports) },
+        { label: 'Help / AI Mode History', kb: measureKb(active.assistantHistory) },
+        { label: 'Mind Map & Roadmap', kb: measureKb({ m: active.mindMapNodes, r: active.roadmapPhases }) },
+      ].sort((a, b) => b.kb - a.kb)
+    : [];
+
+  return {
+    totalBytes,
+    totalKb,
+    cloudLimitKb,
+    utilizationPct,
+    status,
+    largestSections,
+  };
+}
+
+export function compactWorkspaceProfile(profile: WorkspaceProfile): WorkspaceProfile {
+  return {
+    ...profile,
+    brainDumpHistory: (profile.brainDumpHistory || []).slice(0, 12),
+    assistantHistory: (profile.assistantHistory || []).slice(0, 25),
+    interviewReports: (profile.interviewReports || []).slice(0, 10),
+    careerProfileHub: profile.careerProfileHub
+      ? {
+          ...profile.careerProfileHub,
+          optimizationHistory: (profile.careerProfileHub.optimizationHistory || []).slice(0, 8),
+          tailoredResumes: (profile.careerProfileHub.tailoredResumes || []).slice(0, 12),
+          linkedInAssets: profile.careerProfileHub.linkedInAssets
+            ? {
+                ...profile.careerProfileHub.linkedInAssets,
+                posts: (profile.careerProfileHub.linkedInAssets.posts || []).slice(0, 12),
+              }
+            : { posts: [] },
+        }
+      : undefined,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export function saveAppState(state: AppState, scope?: string | null): void {
+  const key = getScopedStorageKey(scope);
   try {
-    localStorage.setItem(getScopedStorageKey(scope), JSON.stringify(state));
+    localStorage.setItem(key, JSON.stringify(state));
   } catch (err) {
-    console.warn('Failed to save PathFinder Studio state to localStorage:', err);
+    // Auto-compact large histories if browser storage hits QuotaExceededError
+    try {
+      const compacted: AppState = {
+        ...state,
+        profiles: state.profiles.map(compactWorkspaceProfile),
+      };
+      localStorage.setItem(key, JSON.stringify(compacted));
+    } catch {
+      console.warn('Failed to save PathFinder Studio state to localStorage:', err);
+    }
   }
 }
 

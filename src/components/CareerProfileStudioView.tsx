@@ -25,6 +25,9 @@ import {
   Layers,
   Save,
   RotateCcw,
+  Globe,
+  Compass,
+  Award,
 } from 'lucide-react';
 import {
   CareerDocumentItem,
@@ -46,6 +49,9 @@ import {
 } from '../services/aiClient';
 import { createEmptyCareerProfileHub } from '../store/storage';
 import { downloadTextFile, uid } from '../utils/workspaceHelpers';
+import { CareerAtsPlaybookPanel } from './CareerAtsPlaybookPanel';
+import { LinkedInAuditStudioPanel } from './LinkedInAuditStudioPanel';
+import { FutureSkillsAdvisorPanel } from './FutureSkillsAdvisorPanel';
 
 interface CareerProfileStudioViewProps {
   profile: WorkspaceProfile;
@@ -55,7 +61,14 @@ interface CareerProfileStudioViewProps {
   onShowToast?: (text: string, type?: 'success' | 'error') => void;
 }
 
-type StudioTab = 'profile' | 'documents' | 'optimizer' | 'builder';
+type StudioTab =
+  | 'profile'
+  | 'documents'
+  | 'optimizer'
+  | 'builder'
+  | 'ats-playbook'
+  | 'linkedin-audit'
+  | 'future-skills';
 
 const INSTITUTIONAL_FRAMEWORKS: {
   id: string;
@@ -1106,8 +1119,8 @@ export function CareerProfileStudioView({
           </div>
         </div>
 
-        {/* 4 Studio Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+        {/* Studio Tabs (responsive horizontal scroll on mobile, clean wrap on wide screens) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 pt-2 border-t border-slate-100 dark:border-slate-800">
           {(
             [
               {
@@ -1117,18 +1130,33 @@ export function CareerProfileStudioView({
               },
               {
                 id: 'documents',
-                label: `Resumes & Cover Letters (${hub.documents.length})`,
+                label: `Vault (${hub.documents.length})`,
                 icon: <FileText className="w-3.5 h-3.5" />,
               },
               {
                 id: 'optimizer',
-                label: 'AI Profile & Resume Optimizer',
+                label: 'AI Optimizer',
                 icon: <Sparkles className="w-3.5 h-3.5" />,
               },
               {
                 id: 'builder',
-                label: 'AI Resume Builder (JD + Global Standards)',
+                label: 'JD Resume Builder',
                 icon: <Wand2 className="w-3.5 h-3.5" />,
+              },
+              {
+                id: 'ats-playbook',
+                label: 'Dynamic/Static CV & XYZ Cover Letter',
+                icon: <Globe className="w-3.5 h-3.5" />,
+              },
+              {
+                id: 'linkedin-audit',
+                label: 'LinkedIn 12-Step Audit',
+                icon: <Award className="w-3.5 h-3.5" />,
+              },
+              {
+                id: 'future-skills',
+                label: 'Future Skills Advisor',
+                icon: <Compass className="w-3.5 h-3.5" />,
               },
             ] as const
           ).map((tab) => (
@@ -1136,7 +1164,7 @@ export function CareerProfileStudioView({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 min-h-[38px] transition-colors ${
                 activeTab === tab.id
                   ? 'accent-soft-bg accent-text'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -2979,6 +3007,75 @@ export function CareerProfileStudioView({
             )}
           </div>
         </div>
+      )}
+
+      {/* ==================== TAB 5: ATS PLAYBOOK, DYNAMIC/STATIC RESUME & XYZ COVER LETTER ==================== */}
+      {activeTab === 'ats-playbook' && (
+        <CareerAtsPlaybookPanel
+          details={draftDetails}
+          documents={hub.documents}
+          onSaveDocumentToVault={({ kind, title, targetRole, content }) => {
+            const now = new Date().toISOString();
+            const newDoc: CareerDocumentItem = {
+              id: uid('cdoc'),
+              kind,
+              title,
+              targetRole,
+              content,
+              source: 'ai-tailored',
+              isPrimary: kind === 'resume' && resumes.length === 0,
+              createdAt: now,
+              updatedAt: now,
+            };
+            commitHubUpdate((prevHub) => ({
+              ...prevHub,
+              documents: [newDoc, ...prevHub.documents],
+            }));
+            onShowToast?.(`Saved "${title}" to your Document Vault.`, 'success');
+          }}
+        />
+      )}
+
+      {/* ==================== TAB 6: LINKEDIN 12-STEP SELF-AUDIT & AI STUDIO ==================== */}
+      {activeTab === 'linkedin-audit' && (
+        <LinkedInAuditStudioPanel
+          details={draftDetails}
+          documents={hub.documents}
+          checklist={hub.linkedInChecklist || {}}
+          assets={hub.linkedInAssets || { posts: [] }}
+          onToggleStep={(stepId) => {
+            commitHubUpdate((prevHub) => ({
+              ...prevHub,
+              linkedInChecklist: {
+                ...(prevHub.linkedInChecklist || {}),
+                [stepId]: !prevHub.linkedInChecklist?.[stepId],
+              },
+            }));
+          }}
+          onUpdateAssets={(updater) => {
+            commitHubUpdate((prevHub) => ({
+              ...prevHub,
+              linkedInAssets: updater(prevHub.linkedInAssets || { posts: [] }),
+            }));
+          }}
+        />
+      )}
+
+      {/* ==================== TAB 7: GLOBAL CAREER & FUTURE SKILLS ADVISOR ==================== */}
+      {activeTab === 'future-skills' && (
+        <FutureSkillsAdvisorPanel
+          details={draftDetails}
+          savedReport={hub.futureSkillsReport || null}
+          onSaveReport={(report) => {
+            commitHubUpdate((prevHub) => ({
+              ...prevHub,
+              futureSkillsReport: report,
+            }));
+            if (report) {
+              onShowToast?.('Future Skills strategy saved to your workspace.', 'success');
+            }
+          }}
+        />
       )}
     </div>
   );
