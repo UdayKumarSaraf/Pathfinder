@@ -18,7 +18,7 @@ import {
 } from '../types';
 import { GeneratedWorkspacePayload } from '../utils/workspaceHelpers';
 
-async function postJson<T>(url: string, body: unknown, timeoutMs = 60000): Promise<T> {
+async function postJson<T>(url: string, body: unknown, timeoutMs = 75000): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {

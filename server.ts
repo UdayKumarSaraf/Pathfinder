@@ -90,6 +90,43 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 
 let primaryModelCooldownUntil = 0;
 
+function convertGenAiSchemaToJsonSchema(schema: unknown): unknown {
+  if (!schema || typeof schema !== 'object') return schema;
+  if (Array.isArray(schema)) return schema.map(convertGenAiSchemaToJsonSchema);
+  const src = schema as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(src)) {
+    if (key === 'type' && typeof val === 'string') {
+      out[key] = val.toLowerCase();
+    } else if (key === 'properties' && val && typeof val === 'object') {
+      const nextProps: Record<string, unknown> = {};
+      for (const [pk, pv] of Object.entries(val as Record<string, unknown>)) {
+        nextProps[pk] = convertGenAiSchemaToJsonSchema(pv);
+      }
+      out[key] = nextProps;
+    } else if (key === 'items') {
+      out[key] = convertGenAiSchemaToJsonSchema(val);
+    } else {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function resolveLanguageLabel(code: string, provided?: unknown): string {
+  if (typeof provided === 'string' && provided.trim()) return provided.trim();
+  const normalized = (code || '').trim();
+  if (!normalized) return 'English (US)';
+  try {
+    const display = new Intl.DisplayNames(['en'], { type: 'language' });
+    const name = display.of(normalized) || display.of(normalized.split('-')[0]);
+    if (name) return `${name} (${normalized})`;
+  } catch {
+    // fallback below
+  }
+  return normalized;
+}
+
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -100,6 +137,7 @@ function getAiClient(): GoogleGenAI {
   }
   const client = new GoogleGenAI({
     apiKey,
+    apiVersion: 'v1beta',
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
@@ -108,13 +146,19 @@ function getAiClient(): GoogleGenAI {
   });
 
   // Wrap generateContent with timeout protection, automatic fallback from primary Flash
-  // to Flash Lite on transient 429/500/503/504 spikes (with a 2-min circuit breaker),
-  // and safe JSON fence normalization.
+  // to Flash Lite (and Interactions API on 503 spikes), and safe JSON fence normalization.
   const rawGenerateContent = client.models.generateContent.bind(client.models);
   client.models.generateContent = (async (params: Parameters<typeof rawGenerateContent>[0]) => {
     const reqObj = params as {
       model?: string;
-      config?: { responseMimeType?: string; tools?: unknown[]; thinkingConfig?: unknown };
+      contents?: unknown;
+      config?: {
+        systemInstruction?: string;
+        responseMimeType?: string;
+        responseSchema?: unknown;
+        tools?: unknown[];
+        thinkingConfig?: unknown;
+      };
     };
     const isJsonRequested = reqObj?.config?.responseMimeType === 'application/json';
     const hasTools = Array.isArray(reqObj?.config?.tools) && reqObj.config.tools.length > 0;
@@ -133,6 +177,39 @@ function getAiClient(): GoogleGenAI {
       ) as R;
     };
 
+    const runInteractionsFallback = async () => {
+      if (hasTools || typeof reqObj.contents !== 'string') {
+        return null;
+      }
+      const interactionsAi = getInteractionsAiClient();
+      const responseFormat = isJsonRequested
+        ? {
+            type: 'text' as const,
+            mime_type: 'application/json' as const,
+            ...(reqObj.config?.responseSchema
+              ? { schema: convertGenAiSchemaToJsonSchema(reqObj.config.responseSchema) as Record<string, unknown> }
+              : {}),
+          }
+        : undefined;
+      const interaction = await withTimeout(
+        interactionsAi.interactions.create({
+          model: FREE_LITE_MODEL_NAME,
+          input: reqObj.contents,
+          ...(typeof reqObj.config?.systemInstruction === 'string'
+            ? { system_instruction: reqObj.config.systemInstruction }
+            : {}),
+          generation_config: { thinking_level: 'minimal' },
+          ...(responseFormat ? { response_format: responseFormat } : {}),
+          store: false,
+        }),
+        60000,
+        'Gemini interactions fallback request'
+      );
+      const rawText = interaction.output_text ?? (isJsonRequested ? '{}' : '');
+      const text = isJsonRequested ? normalizeAiJsonText(rawText) : rawText;
+      return { text } as Awaited<ReturnType<typeof rawGenerateContent>>;
+    };
+
     const runFallback = async () => {
       const fallbackConfig = reqObj.config ? { ...reqObj.config } : undefined;
       if (fallbackConfig && 'thinkingConfig' in fallbackConfig) {
@@ -144,15 +221,24 @@ function getAiClient(): GoogleGenAI {
         ...(fallbackConfig ? { config: fallbackConfig } : {}),
       } as Parameters<typeof rawGenerateContent>[0];
 
-      const fallbackResp = await withTimeout(
-        rawGenerateContent(fallbackParams),
-        28000,
-        'Gemini fallback request'
-      );
-      return normalizeResponse(fallbackResp);
+      try {
+        const fallbackResp = await withTimeout(
+          rawGenerateContent(fallbackParams),
+          60000,
+          'Gemini fallback request'
+        );
+        return normalizeResponse(fallbackResp);
+      } catch (fallbackErr: unknown) {
+        const fbStatus = getErrorStatusCode(fallbackErr);
+        if (fbStatus === 503 || fbStatus === 500 || fbStatus === 502 || fbStatus === 504) {
+          const interResp = await runInteractionsFallback();
+          if (interResp) return interResp;
+        }
+        throw fallbackErr;
+      }
     };
 
-    // If primary model recently returned 503/timeout, route straight to Flash Lite during cooldown
+    // If primary model recently returned 429/503/timeout, route straight to Flash Lite during cooldown
     if (isPrimaryModel && !hasTools && Date.now() < primaryModelCooldownUntil) {
       return runFallback();
     }
@@ -160,23 +246,26 @@ function getAiClient(): GoogleGenAI {
     try {
       const resp = await withTimeout(
         rawGenerateContent(params),
-        isPrimaryModel && !hasTools ? 12000 : 28000,
+        isPrimaryModel && !hasTools ? 12000 : 60000,
         'Gemini request'
       );
       return normalizeResponse(resp);
     } catch (err: unknown) {
       const status = getErrorStatusCode(err);
-      const shouldFallback =
-        isPrimaryModel &&
-        !hasTools &&
-        (status === 429 || status === 500 || status === 502 || status === 503 || status === 504);
+      const isTransient =
+        status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 
-      if (!shouldFallback) {
-        throw err;
+      if (isPrimaryModel && !hasTools && isTransient) {
+        primaryModelCooldownUntil = Date.now() + (status === 429 ? 30 : 2) * 60 * 1000;
+        return runFallback();
       }
 
-      primaryModelCooldownUntil = Date.now() + 2 * 60 * 1000;
-      return runFallback();
+      if (!isPrimaryModel && !hasTools && (status === 503 || status === 500 || status === 502 || status === 504)) {
+        const interResp = await runInteractionsFallback();
+        if (interResp) return interResp;
+      }
+
+      throw err;
     }
   }) as typeof client.models.generateContent;
 
@@ -198,6 +287,7 @@ const audioAiSingleton: GoogleGenAI | null = process.env.GEMINI_API_KEY
 const interactionsAiSingleton: GoogleGenAI | null = process.env.GEMINI_API_KEY
   ? new GoogleGenAI({
       apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: 'v1beta',
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
@@ -241,6 +331,7 @@ function getInteractionsAiClient(): GoogleGenAI {
   }
   dynamicInteractionsAi = new GoogleGenAI({
     apiKey,
+    apiVersion: 'v1beta',
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
@@ -274,7 +365,7 @@ function frameworkPrompt(framework: string): string {
   }
 }
 
-async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
@@ -282,12 +373,13 @@ async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promi
     } catch (err: unknown) {
       lastError = err;
       const status = getErrorStatusCode(err);
-      const retryable = status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+      const retryable = status === 429 || status === 500 || status === 502 || status === 503;
       if (!retryable || attempt === maxRetries) {
         throw err;
       }
       const jitter = Math.floor(Math.random() * 250);
-      await new Promise((r) => setTimeout(r, 700 * Math.pow(2, attempt) + jitter));
+      const delay = Math.min(2800, 700 * Math.pow(2, attempt)) + jitter;
+      await new Promise((r) => setTimeout(r, delay));
     }
   }
   throw lastError;
@@ -1342,57 +1434,82 @@ Return JSON with:
     const CD_SIG = 0x02014b50;
     const LFH_SIG = 0x04034b50;
 
+    const decodeWordXml = (xml: string) =>
+      xml
+        .replace(/<w:tab\b[^>]*\/>/g, '\t')
+        .replace(/<w:br\b[^>]*\/>/g, '\n')
+        .replace(/<\/w:p>/g, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&apos;/g, "'")
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
     let eocdOffset = -1;
     for (let i = Math.max(0, buf.length - 65557); i <= buf.length - 22; i++) {
       if (buf.readUInt32LE(i) === EOCD_SIG) {
         eocdOffset = i;
       }
     }
-    if (eocdOffset < 0) return '';
 
-    const cdSize = buf.readUInt32LE(eocdOffset + 12);
-    const cdOffset = buf.readUInt32LE(eocdOffset + 16);
-    let pos = cdOffset;
-    const cdEnd = Math.min(buf.length, cdOffset + cdSize);
+    if (eocdOffset >= 0) {
+      const cdSize = buf.readUInt32LE(eocdOffset + 12);
+      const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+      let pos = cdOffset;
+      const cdEnd = Math.min(buf.length, cdOffset + cdSize);
 
-    while (pos + 46 <= cdEnd && buf.readUInt32LE(pos) === CD_SIG) {
-      const compressionMethod = buf.readUInt16LE(pos + 10);
-      const compressedSize = buf.readUInt32LE(pos + 20);
-      const nameLen = buf.readUInt16LE(pos + 28);
-      const extraLen = buf.readUInt16LE(pos + 30);
-      const commentLen = buf.readUInt16LE(pos + 32);
-      const localHeaderOffset = buf.readUInt32LE(pos + 42);
-      const entryName = buf.toString('utf8', pos + 46, pos + 46 + nameLen);
+      while (pos + 46 <= cdEnd && buf.readUInt32LE(pos) === CD_SIG) {
+        const compressionMethod = buf.readUInt16LE(pos + 10);
+        const compressedSize = buf.readUInt32LE(pos + 20);
+        const nameLen = buf.readUInt16LE(pos + 28);
+        const extraLen = buf.readUInt16LE(pos + 30);
+        const commentLen = buf.readUInt16LE(pos + 32);
+        const localHeaderOffset = buf.readUInt32LE(pos + 42);
+        const entryName = buf.toString('utf8', pos + 46, pos + 46 + nameLen);
 
-      if (entryName === 'word/document.xml' && localHeaderOffset + 30 <= buf.length) {
-        if (buf.readUInt32LE(localHeaderOffset) === LFH_SIG) {
-          const lfhNameLen = buf.readUInt16LE(localHeaderOffset + 26);
-          const lfhExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
-          const dataStart = localHeaderOffset + 30 + lfhNameLen + lfhExtraLen;
-          const slice = buf.subarray(dataStart, dataStart + compressedSize);
-          let xml = '';
-          if (compressionMethod === 0) {
-            xml = slice.toString('utf8');
-          } else if (compressionMethod === 8) {
-            xml = zlib.inflateRawSync(slice).toString('utf8');
-          }
-          if (xml) {
-            return xml
-              .replace(/<w:tab\b[^>]*\/>/g, '\t')
-              .replace(/<w:br\b[^>]*\/>/g, '\n')
-              .replace(/<\/w:p>/g, '\n')
-              .replace(/<[^>]+>/g, '')
-              .replace(/&amp;/g, '&')
-              .replace(/&lt;/g, '<')
-              .replace(/&gt;/g, '>')
-              .replace(/&quot;/g, '"')
-              .replace(/&#39;|&apos;/g, "'")
-              .replace(/\n{3,}/g, '\n\n')
-              .trim();
+        if (entryName === 'word/document.xml' && localHeaderOffset + 30 <= buf.length) {
+          if (buf.readUInt32LE(localHeaderOffset) === LFH_SIG) {
+            const lfhNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+            const lfhExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+            const dataStart = localHeaderOffset + 30 + lfhNameLen + lfhExtraLen;
+            const slice = buf.subarray(dataStart, dataStart + compressedSize);
+            let xml = '';
+            if (compressionMethod === 0) {
+              xml = slice.toString('utf8');
+            } else if (compressionMethod === 8) {
+              xml = zlib.inflateRawSync(slice).toString('utf8');
+            }
+            if (xml) return decodeWordXml(xml);
           }
         }
+        pos += 46 + nameLen + extraLen + commentLen;
       }
-      pos += 46 + nameLen + extraLen + commentLen;
+    }
+
+    // Fallback: scan local file headers if central directory is absent
+    let scanPos = 0;
+    while (scanPos + 30 <= buf.length && buf.readUInt32LE(scanPos) === LFH_SIG) {
+      const compressionMethod = buf.readUInt16LE(scanPos + 8);
+      const compressedSize = buf.readUInt32LE(scanPos + 18);
+      const nameLen = buf.readUInt16LE(scanPos + 26);
+      const extraLen = buf.readUInt16LE(scanPos + 28);
+      const entryName = buf.toString('utf8', scanPos + 30, scanPos + 30 + nameLen);
+      const dataStart = scanPos + 30 + nameLen + extraLen;
+      if (entryName === 'word/document.xml' && compressedSize > 0 && dataStart + compressedSize <= buf.length) {
+        const slice = buf.subarray(dataStart, dataStart + compressedSize);
+        const xml =
+          compressionMethod === 0
+            ? slice.toString('utf8')
+            : compressionMethod === 8
+              ? zlib.inflateRawSync(slice).toString('utf8')
+              : '';
+        if (xml) return decodeWordXml(xml);
+      }
+      if (compressedSize === 0) break;
+      scanPos = dataStart + compressedSize;
     }
     return '';
   }
@@ -3191,11 +3308,8 @@ Deliver:
       const { milestoneFocus, profileContext, languageCode, languageLabel } = req.body ?? {};
       const targetLangCode =
         typeof languageCode === 'string' && languageCode.trim() ? languageCode.trim() : 'en-US';
-      const targetLangLabel =
-        typeof languageLabel === 'string' && languageLabel.trim()
-          ? languageLabel.trim()
-          : 'English (US)';
-      const ai = getAiClient();
+      const targetLangLabel = resolveLanguageLabel(targetLangCode, languageLabel);
+      const interactionsAi = getInteractionsAiClient();
 
       const languageDirective = `STRICT LANGUAGE REQUIREMENT:
 Write 100% of EVERY output field (every affirmation text, category, visualizationTitle, visualizationScript, and calmResetScript) strictly in ${targetLangLabel} (locale: ${targetLangCode}) using its natural native script and idiomatic calm phrasing. Do NOT mix in English sentences or fall back to English unless ${targetLangLabel} is English.`;
@@ -3215,48 +3329,57 @@ User Profile:
 - Specific Next Milestone Focus: ${milestoneFocus || 'Walking into the next high-stakes interview or milestone review with calm clarity'}
 
 Generate (ALL strictly in ${targetLangLabel}):
-1. affirmations: Exactly 5 grounded, first-person confidence affirmations ({ text, category }). Anchor them in their real years of experience, resilience through gaps or pivots, and steady clarity under pressure. Keep each 1-2 calm sentences—realistic, respectful, and believable (never cheesy or overhyped).
+1. affirmations: Exactly 5 grounded, first-person confidence affirmations ({ text, category }). Anchor them in their real years of experience, resilience through gaps or pivots, and steady clarity under pressure. Keep each 1 concise calm sentence—realistic, respectful, and believable.
 2. visualizationTitle: A calm, inspiring 4-7 word title for the guided visualization.
-3. visualizationScript: A 2-minute spoken-word Guided Visualization Script (220-270 words) written for calm voice narration. Use gentle pacing, breath anchors, sensory grounding, and vivid mental rehearsal of their specific milestone. Use clean paragraphs and natural sentence pauses so voice narration reads it smoothly.
-4. calmResetScript: A focused 60-second Pre-Interview Calm Reset spoken script (85-110 words) combining 3 slow breath cues with 2 concrete confidence anchors tailored to their experience.`;
+3. visualizationScript: A calm spoken-word Guided Visualization Script (140-180 words) written for soothing voice narration. Use gentle pacing, breath anchors, sensory grounding, and vivid mental rehearsal of their specific milestone with natural sentence pauses.
+4. calmResetScript: A focused 60-second Pre-Interview Calm Reset spoken script (65-85 words) combining 3 slow breath cues with 2 concrete confidence anchors tailored to their experience.`;
 
-      const response = await generateWithRetry(() =>
-        ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: prompt,
-          config: {
-            systemInstruction: `You are a grounded executive performance psychologist and mindfulness coach fluent in ${targetLangLabel}. Your language is warm, serene, evidence-based, and realistic—honoring real experience and calming performance anxiety without empty hype. Always output 100% in ${targetLangLabel} using its native script.`,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                affirmations: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      text: { type: Type.STRING },
-                      category: { type: Type.STRING },
+      const interaction = await generateWithRetry(
+        () =>
+          withTimeout(
+            interactionsAi.interactions.create({
+              model: FREE_LITE_MODEL_NAME,
+              input: prompt,
+              system_instruction: `You are a grounded executive performance psychologist and mindfulness coach fluent in ${targetLangLabel}. Your language is warm, serene, evidence-based, and realistic—honoring real experience and calming performance anxiety without empty hype. Always output 100% in ${targetLangLabel} using its native script.`,
+              generation_config: { thinking_level: 'minimal' },
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: {
+                  type: 'object',
+                  properties: {
+                    affirmations: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          text: { type: 'string' },
+                          category: { type: 'string' },
+                        },
+                        required: ['text', 'category'],
+                      },
                     },
-                    required: ['text', 'category'],
+                    visualizationTitle: { type: 'string' },
+                    visualizationScript: { type: 'string' },
+                    calmResetScript: { type: 'string' },
                   },
+                  required: [
+                    'affirmations',
+                    'visualizationTitle',
+                    'visualizationScript',
+                    'calmResetScript',
+                  ],
                 },
-                visualizationTitle: { type: Type.STRING },
-                visualizationScript: { type: Type.STRING },
-                calmResetScript: { type: Type.STRING },
               },
-              required: [
-                'affirmations',
-                'visualizationTitle',
-                'visualizationScript',
-                'calmResetScript',
-              ],
-            },
-          },
-        })
+              store: false,
+            }),
+            60000,
+            'Mindset session generation'
+          ),
+        1
       );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = JSON.parse(normalizeAiJsonText(interaction.output_text ?? '{}'));
       return res.json({ ...parsed, languageCode: targetLangCode });
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
@@ -3280,10 +3403,7 @@ Generate (ALL strictly in ${targetLangLabel}):
         typeof targetLanguageCode === 'string' && targetLanguageCode.trim()
           ? targetLanguageCode.trim()
           : 'en-US';
-      const langLabel =
-        typeof targetLanguageLabel === 'string' && targetLanguageLabel.trim()
-          ? targetLanguageLabel.trim()
-          : 'English (US)';
+      const langLabel = resolveLanguageLabel(langCode, targetLanguageLabel);
 
       const safeAffs = Array.isArray(affirmations)
         ? affirmations
@@ -3299,7 +3419,7 @@ Generate (ALL strictly in ${targetLangLabel}):
       const interaction = await generateWithRetry(() =>
         withTimeout(
           interactionsAi.interactions.create({
-            model: MODEL_NAME,
+            model: FREE_LITE_MODEL_NAME,
             input: `Translate and naturally adapt every single field of this mindfulness & visualization session into ${langLabel} (${langCode}) using its native script.
 
 Rules:
@@ -3316,9 +3436,7 @@ ${JSON.stringify({
   calmResetScript: String(calmResetScript || ''),
 })}`,
             system_instruction: `You are a native-level mindfulness translator and voice-script adapter for ${langLabel}. Output strictly valid JSON matching the requested schema, with 100% of text written naturally in ${langLabel} using its native script.`,
-            generation_config: {
-              thinking_level: 'low',
-            },
+            generation_config: { thinking_level: 'minimal' },
             response_format: {
               type: 'text',
               mime_type: 'application/json',
@@ -3351,7 +3469,7 @@ ${JSON.stringify({
             },
             store: false,
           }),
-          35000,
+          45000,
           'Mindset translation'
         )
       );
@@ -3379,10 +3497,7 @@ ${JSON.stringify({
 
       const langCode =
         typeof languageCode === 'string' && languageCode.trim() ? languageCode.trim() : 'en-US';
-      const langLabel =
-        typeof languageLabel === 'string' && languageLabel.trim()
-          ? languageLabel.trim()
-          : 'English (US)';
+      const langLabel = resolveLanguageLabel(langCode, languageLabel);
       const allowedVoices = new Set(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']);
       const chosenVoice =
         typeof voice === 'string' && allowedVoices.has(voice) ? voice : 'Kore';
@@ -3395,7 +3510,7 @@ ${JSON.stringify({
         const translationTurn = await generateWithRetry(() =>
           withTimeout(
             interactionsAi.interactions.create({
-              model: MODEL_NAME,
+              model: FREE_LITE_MODEL_NAME,
               input: `Target language: ${langLabel} (${langCode}).
 If the text below is ALREADY written 100% in ${langLabel} (using its native script), return it verbatim with no changes.
 Otherwise, translate and naturally adapt the entire text into warm, calm, spoken ${langLabel} (using its native script, with zero English words remaining unless the target language is English).
@@ -3404,12 +3519,10 @@ Return ONLY the final spoken text — no quotes, no commentary, no labels.
 Text:
 ${spokenText}`,
               system_instruction: `You ensure spoken meditation scripts are strictly 100% in ${langLabel}. Output only the clean spoken text.`,
-              generation_config: {
-                thinking_level: 'low',
-              },
+              generation_config: { thinking_level: 'minimal' },
               store: false,
             }),
-            25000,
+            35000,
             'Language verification'
           )
         );
@@ -3446,7 +3559,7 @@ ${spokenText}`,
             },
             store: false,
           }),
-          45000,
+          40000,
           'Mindset TTS audio generation'
         );
       };
@@ -3676,7 +3789,7 @@ Return:
           ? connectedCourseHint.slice(0, 600)
           : 'None matched yet.';
 
-      const ai = getAiClient();
+      const interactionsAi = getInteractionsAiClient();
       const prompt = `Create a deeply detailed, NotebookLM-style study briefing and continuation guide for this clicked Mind Map node.
 
 Topic Node: "${nodeLabel}"
@@ -3702,77 +3815,86 @@ Generate:
 9. resources: 3-4 high-signal free learning resources ({ title, url, type }) using real authoritative official documentation URLs (e.g. MDN Web Docs, Python docs, FastAPI docs, React docs, PostgreSQL docs, AWS/Kubernetes official docs).
 10. practiceChecklist: 4-5 hands-on verification tasks (array of strings) the learner can check off to prove mastery.`;
 
-      const response = await generateWithRetry(() =>
-        ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: prompt,
-          config: {
-            systemInstruction:
-              'You are a Principal Engineer and technical educator writing concise, high-density, NotebookLM-style source-grounded study guides for interactive mind maps.',
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                overview: { type: Type.STRING },
-                courseBridgeExcerpt: { type: Type.STRING },
-                sourceCitations: { type: Type.ARRAY, items: { type: Type.STRING } },
-                keyConcepts: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      title: { type: Type.STRING },
-                      explanation: { type: Type.STRING },
+      const interaction = await generateWithRetry(
+        () =>
+          withTimeout(
+            interactionsAi.interactions.create({
+              model: FREE_LITE_MODEL_NAME,
+              input: prompt,
+              system_instruction:
+                'You are a Principal Engineer and technical educator writing concise, high-density, NotebookLM-style source-grounded study guides for interactive mind maps.',
+              generation_config: { thinking_level: 'minimal' },
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: {
+                  type: 'object',
+                  properties: {
+                    overview: { type: 'string' },
+                    courseBridgeExcerpt: { type: 'string' },
+                    sourceCitations: { type: 'array', items: { type: 'string' } },
+                    keyConcepts: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          title: { type: 'string' },
+                          explanation: { type: 'string' },
+                        },
+                        required: ['title', 'explanation'],
+                      },
                     },
-                    required: ['title', 'explanation'],
-                  },
-                },
-                prerequisites: { type: Type.ARRAY, items: { type: Type.STRING } },
-                pitfalls: { type: Type.ARRAY, items: { type: Type.STRING } },
-                codeOrExample: { type: Type.STRING },
-                interviewQuestions: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      question: { type: Type.STRING },
-                      strongAnswer: { type: Type.STRING },
+                    prerequisites: { type: 'array', items: { type: 'string' } },
+                    pitfalls: { type: 'array', items: { type: 'string' } },
+                    codeOrExample: { type: 'string' },
+                    interviewQuestions: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          question: { type: 'string' },
+                          strongAnswer: { type: 'string' },
+                        },
+                        required: ['question', 'strongAnswer'],
+                      },
                     },
-                    required: ['question', 'strongAnswer'],
-                  },
-                },
-                resources: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      title: { type: Type.STRING },
-                      url: { type: Type.STRING },
-                      type: { type: Type.STRING },
+                    resources: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          title: { type: 'string' },
+                          url: { type: 'string' },
+                          type: { type: 'string' },
+                        },
+                        required: ['title', 'url', 'type'],
+                      },
                     },
-                    required: ['title', 'url', 'type'],
+                    practiceChecklist: { type: 'array', items: { type: 'string' } },
                   },
+                  required: [
+                    'overview',
+                    'courseBridgeExcerpt',
+                    'sourceCitations',
+                    'keyConcepts',
+                    'prerequisites',
+                    'pitfalls',
+                    'codeOrExample',
+                    'interviewQuestions',
+                    'resources',
+                    'practiceChecklist',
+                  ],
                 },
-                practiceChecklist: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
-              required: [
-                'overview',
-                'courseBridgeExcerpt',
-                'sourceCitations',
-                'keyConcepts',
-                'prerequisites',
-                'pitfalls',
-                'codeOrExample',
-                'interviewQuestions',
-                'resources',
-                'practiceChecklist',
-              ],
-            },
-          },
-        })
+              store: false,
+            }),
+            60000,
+            'Mind map node briefing'
+          ),
+        2
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(JSON.parse(normalizeAiJsonText(interaction.output_text ?? '{}')));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
