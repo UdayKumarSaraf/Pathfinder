@@ -144,6 +144,17 @@ function createDefaultPlatformConfig(): PlatformConfig {
         enabled: true,
         tier: 'free',
       },
+      'well-kept-secrets': {
+        key: 'well-kept-secrets',
+        label: 'Well-Kept Secrets · Visual Security Lab',
+        category: 'Learn & Build',
+        description:
+          'Interactive 14-chapter, 80-lesson visual cryptography & cybersecurity academy with animated step-through diagrams and live sandboxes (Paid & Admin).',
+        enabledFree: false,
+        enabledPaid: true,
+        enabled: true,
+        tier: 'paid',
+      },
       projects: {
         key: 'projects',
         label: 'Projects Studio & Git Deploy',

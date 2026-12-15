@@ -28,6 +28,11 @@ import {
   writeSheetValues,
 } from '../services/googleWorkspace';
 import { WorkspaceConfirmModal, WorkspaceConfirmSpec } from './WorkspaceConfirmModal';
+import {
+  applyTrackerRowSuggestionToProfile,
+  buildResumeInterlinkBundle,
+} from '../utils/resumeInterlink';
+import { ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface DailyFocusTrackerViewProps {
   profile: WorkspaceProfile;
@@ -384,6 +389,8 @@ export function DailyFocusTrackerView({
     URL.revokeObjectURL(url);
   };
 
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
+
   return (
     <div className="space-y-8">
       {/* Section 1: Today's Top 3 Priorities */}
@@ -399,6 +406,40 @@ export function DailyFocusTrackerView({
             </p>
           </div>
         </div>
+
+        {/* Resume-Linked Tracker Suggestions (User Controlled) */}
+        <ResumeInterlinkStrip
+          profile={profile}
+          bundle={interlinkBundle}
+          onUpdateProfile={onUpdateProfile}
+          featureLabel="Daily Focus Tracker"
+          subtitle="Add resume-aligned pipeline rows into your tracker or keep your custom rows."
+          items={interlinkBundle.suggestedTrackerRows.map((row) => ({
+            id: row.id,
+            title: row.title,
+            detail: row.notes,
+            meta: `${row.category} · Status: ${row.status} · Target: ${row.metric}`,
+            applied: row.alreadyAdded,
+            actionLabel: 'Add to Tracker',
+            onApply: () => {
+              onUpdateProfile((prev) => applyTrackerRowSuggestionToProfile(prev, row));
+              onShowToast?.('Added resume-linked item to tracker');
+            },
+          }))}
+          onApplyAll={() => {
+            onUpdateProfile((prev) => {
+              let next = prev;
+              for (const row of interlinkBundle.suggestedTrackerRows) {
+                if (!row.alreadyAdded) {
+                  next = applyTrackerRowSuggestionToProfile(next, row);
+                }
+              }
+              return next;
+            });
+            onShowToast?.('Added resume-linked items to tracker');
+          }}
+          applyAllLabel="Add All to Tracker"
+        />
 
         <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">

@@ -21,6 +21,12 @@ import {
   CustomRoadmapGeneratorModal,
   RoadmapApplyMode,
 } from './CustomRoadmapGeneratorModal';
+import {
+  applyAllMilestonesToProfile,
+  applyMilestoneSuggestionToProfile,
+  buildResumeInterlinkBundle,
+} from '../utils/resumeInterlink';
+import { ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface RoadmapViewProps {
   profile: WorkspaceProfile;
@@ -266,6 +272,8 @@ export function RoadmapView({ profile, onUpdateProfile }: RoadmapViewProps) {
     setBlueprintNotice(result.blueprintSummary);
   };
 
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
+
   return (
     <div className="space-y-6">
       {/* Header & Overall Progress */}
@@ -308,6 +316,29 @@ export function RoadmapView({ profile, onUpdateProfile }: RoadmapViewProps) {
             </button>
           </div>
         </div>
+
+        {/* Resume-Linked Roadmap Milestones (User Controlled) */}
+        <ResumeInterlinkStrip
+          profile={profile}
+          bundle={interlinkBundle}
+          onUpdateProfile={onUpdateProfile}
+          featureLabel="Execution Roadmap"
+          subtitle="Add resume-aligned milestones into your phases or build a full custom role roadmap."
+          items={interlinkBundle.suggestedMilestones.map((m) => ({
+            id: m.id,
+            title: m.text,
+            meta: `${m.sourceLabel} · ${IMPORTANCE_LABEL[m.importance]} · ${m.estimatedTime}`,
+            applied: m.alreadyAdded,
+            actionLabel: 'Add Milestone',
+            onApply: () => onUpdateProfile((prev) => applyMilestoneSuggestionToProfile(prev, m)),
+          }))}
+          onApplyAll={() =>
+            onUpdateProfile((prev) =>
+              applyAllMilestonesToProfile(prev, interlinkBundle.suggestedMilestones)
+            )
+          }
+          applyAllLabel="Add All Milestones"
+        />
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs">

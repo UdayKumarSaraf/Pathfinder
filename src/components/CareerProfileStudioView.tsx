@@ -49,6 +49,16 @@ import {
 } from '../services/aiClient';
 import { createEmptyCareerProfileHub } from '../store/storage';
 import { downloadTextFile, uid } from '../utils/workspaceHelpers';
+import {
+  applyAllMindMapBranchesToProfile,
+  applyAllMilestonesToProfile,
+  applyAllTaskSuggestionsToProfile,
+  applyTrackerRowSuggestionToProfile,
+  buildResumeInterlinkBundle,
+  buildWorkspaceFieldsPatchFromResume,
+  extractLocalSignalsFromResume,
+  updateInterlinkSettings,
+} from '../utils/resumeInterlink';
 import { CareerAtsPlaybookPanel } from './CareerAtsPlaybookPanel';
 import { LinkedInAuditStudioPanel } from './LinkedInAuditStudioPanel';
 import { FutureSkillsAdvisorPanel } from './FutureSkillsAdvisorPanel';
@@ -345,6 +355,53 @@ export function CareerProfileStudioView({
   const [syncToWorkspace, setSyncToWorkspace] = useState(true);
   const [profileSavedFlash, setProfileSavedFlash] = useState(false);
   const [confirmClearProfile, setConfirmClearProfile] = useState(false);
+  const [interlinkPanelOpen, setInterlinkPanelOpen] = useState(false);
+  const [syncTargets, setSyncTargets] = useState({
+    matrix: true,
+    roadmap: true,
+    tracker: true,
+    mindMap: true,
+  });
+
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
+
+  const handlePushSelectedSuggestions = () => {
+    let addedCount = 0;
+    onUpdateProfile((prev) => {
+      let next = prev;
+      if (syncTargets.matrix) {
+        const before = next.tasks.length;
+        next = applyAllTaskSuggestionsToProfile(next, interlinkBundle.suggestedTasks);
+        addedCount += next.tasks.length - before;
+      }
+      if (syncTargets.roadmap) {
+        const before = next.roadmapPhases.reduce((s, p) => s + p.milestones.length, 0);
+        next = applyAllMilestonesToProfile(next, interlinkBundle.suggestedMilestones);
+        addedCount += next.roadmapPhases.reduce((s, p) => s + p.milestones.length, 0) - before;
+      }
+      if (syncTargets.tracker) {
+        const before = next.tracker.rows.length;
+        for (const row of interlinkBundle.suggestedTrackerRows) {
+          if (!row.alreadyAdded) {
+            next = applyTrackerRowSuggestionToProfile(next, row);
+          }
+        }
+        addedCount += next.tracker.rows.length - before;
+      }
+      if (syncTargets.mindMap) {
+        const before = next.mindMapNodes.length;
+        next = applyAllMindMapBranchesToProfile(next, interlinkBundle.suggestedMindMapBranches);
+        if (next.mindMapNodes.length > before) addedCount += 1;
+      }
+      return updateInterlinkSettings(next, { lastSyncedAt: new Date().toISOString() });
+    });
+
+    onShowToast?.(
+      addedCount > 0
+        ? `Synced ${addedCount} resume-linked suggestion(s) without overwriting your custom items`
+        : 'Selected features are already up to date with your resume suggestions'
+    );
+  };
 
   // Sync draft when switching workspaces
   useEffect(() => {
@@ -731,27 +788,105 @@ export function CareerProfileStudioView({
         });
 
         if (mode === 'profile-import') {
-          mergeParsedProfileIntoDraft(extracted.parsedProfile);
-          if (extracted.extractedText?.trim()) {
-            const now = new Date().toISOString();
-            const newDoc: CareerDocumentItem = {
-              id: uid('doc'),
-              kind: 'resume',
-              title: extracted.suggestedTitle || file.name.replace(/\.[^.]+$/, ''),
-              targetRole: draftDetails.desiredRole || profile.targetRole || '',
-              content: extracted.extractedText.trim(),
-              fileName: file.name,
-              isPrimary: resumes.length === 0,
-              source: 'uploaded',
-              createdAt: now,
-              updatedAt: now,
-            };
-            commitHubUpdate(
-              (prev) => ({ ...prev, documents: [newDoc, ...prev.documents] }),
-              resumes.length === 0 ? { savedResumeText: newDoc.content } : undefined
-            );
-          }
-          onShowToast?.('Profile imported & resume saved to your vault');
+          const parsed = extracted.parsedProfile;
+          const cleanText = extracted.extractedText?.trim() || '';
+          const localSignals = extractLocalSignalsFromResume(cleanText);
+          const mergedSkills = Array.from(
+            new Set(
+              [
+                ...(draftDetails.skills || []),
+                ...(parsed?.skills || []),
+                ...localSignals.skills,
+              ].filter(Boolean)
+            )
+          );
+          const mergedCerts = Array.from(
+            new Set([...(draftDetails.certifications || []), ...(parsed?.certifications || [])].filter(Boolean))
+          );
+          const mergedExperiences: CareerExperienceItem[] =
+            parsed?.experiences && parsed.experiences.length > 0 && draftDetails.experiences.length === 0
+              ? parsed.experiences.map((e) => ({ ...e, id: e.id || uid('exp') }))
+              : draftDetails.experiences;
+          const mergedEducation: CareerEducationItem[] =
+            parsed?.education && parsed.education.length > 0 && draftDetails.education.length === 0
+              ? parsed.education.map((e) => ({ ...e, id: e.id || uid('edu') }))
+              : draftDetails.education;
+
+          const nextDetails: CareerProfileDetails = {
+            ...draftDetails,
+            fullName: draftDetails.fullName || parsed?.fullName || '',
+            headline: draftDetails.headline || parsed?.headline || localSignals.headlineHint || '',
+            email: draftDetails.email || parsed?.email || localSignals.email || '',
+            phone: draftDetails.phone || parsed?.phone || localSignals.phone || '',
+            location: draftDetails.location || parsed?.location || '',
+            linkedinUrl: draftDetails.linkedinUrl || parsed?.linkedinUrl || localSignals.linkedinUrl || '',
+            githubUrl: draftDetails.githubUrl || parsed?.githubUrl || localSignals.githubUrl || '',
+            portfolioUrl: draftDetails.portfolioUrl || parsed?.portfolioUrl || '',
+            currentRole: draftDetails.currentRole || parsed?.currentRole || localSignals.headlineHint || '',
+            yearsExperience:
+              draftDetails.yearsExperience || parsed?.yearsExperience || localSignals.yearsExperience || '',
+            summary: draftDetails.summary || parsed?.summary || '',
+            skills: mergedSkills,
+            certifications: mergedCerts,
+            experiences: mergedExperiences,
+            education: mergedEducation,
+          };
+
+          setDraftDetails(nextDetails);
+          setSkillsInput(mergedSkills.join(', '));
+          setCertsInput(mergedCerts.join(', '));
+
+          const now = new Date().toISOString();
+          const makePrimary = resumes.length === 0;
+          const newDoc: CareerDocumentItem | null = cleanText
+            ? {
+                id: uid('doc'),
+                kind: 'resume',
+                title: extracted.suggestedTitle || file.name.replace(/\.[^.]+$/, ''),
+                targetRole: nextDetails.desiredRole || profile.targetRole || '',
+                content: cleanText,
+                fileName: file.name,
+                isPrimary: makePrimary,
+                source: 'uploaded',
+                createdAt: now,
+                updatedAt: now,
+              }
+            : null;
+
+          const extraPatch = cleanText
+            ? buildWorkspaceFieldsPatchFromResume(
+                {
+                  ...profile,
+                  careerProfileHub: { ...hub, details: nextDetails },
+                },
+                cleanText,
+                nextDetails.desiredRole
+              )
+            : {
+                currentRole: nextDetails.currentRole || profile.currentRole,
+                yearsExperience: nextDetails.yearsExperience || profile.yearsExperience,
+                skills: mergedSkills.length > 0 ? mergedSkills : profile.skills,
+              };
+
+          commitHubUpdate(
+            (prev) => ({
+              ...prev,
+              details: nextDetails,
+              documents: newDoc ? [newDoc, ...prev.documents] : prev.documents,
+              interlinkSettings: {
+                autoSyncEnabled: prev.interlinkSettings?.autoSyncEnabled ?? true,
+                syncProfileFields: prev.interlinkSettings?.syncProfileFields ?? true,
+                dismissedSuggestionIds: prev.interlinkSettings?.dismissedSuggestionIds ?? [],
+                lastSyncedAt: now,
+              },
+            }),
+            makePrimary || !profile.savedResumeText ? extraPatch : {
+              currentRole: extraPatch.currentRole ?? profile.currentRole,
+              yearsExperience: extraPatch.yearsExperience ?? profile.yearsExperience,
+              skills: extraPatch.skills ?? profile.skills,
+            }
+          );
+          onShowToast?.('Profile imported, resume saved & suggestions interlinked across all features');
         } else {
           setDocContent(extracted.extractedText || '');
           setDocFileName(file.name);
@@ -784,6 +919,39 @@ export function CareerProfileStudioView({
 
     const now = new Date().toISOString();
     const shouldBePrimary = docKind === 'resume' && (docMakePrimary || resumes.length === 0);
+    const localSignals = docKind === 'resume' ? extractLocalSignalsFromResume(cleanContent) : null;
+
+    // Non-destructively enrich empty Career Profile fields from resume content
+    let enrichedDetails = draftDetails;
+    if (shouldBePrimary && localSignals) {
+      const mergedSkills = Array.from(
+        new Set([...(draftDetails.skills || []), ...localSignals.skills].filter(Boolean))
+      );
+      enrichedDetails = {
+        ...draftDetails,
+        email: draftDetails.email || localSignals.email || '',
+        phone: draftDetails.phone || localSignals.phone || '',
+        linkedinUrl: draftDetails.linkedinUrl || localSignals.linkedinUrl || '',
+        githubUrl: draftDetails.githubUrl || localSignals.githubUrl || '',
+        desiredRole: draftDetails.desiredRole || docTargetRole.trim() || '',
+        currentRole: draftDetails.currentRole || localSignals.headlineHint || '',
+        yearsExperience: draftDetails.yearsExperience || localSignals.yearsExperience || '',
+        skills: mergedSkills,
+      };
+      setDraftDetails(enrichedDetails);
+      setSkillsInput(mergedSkills.join(', '));
+    }
+
+    const workspacePatch = shouldBePrimary
+      ? buildWorkspaceFieldsPatchFromResume(
+          {
+            ...profile,
+            careerProfileHub: { ...hub, details: enrichedDetails },
+          },
+          cleanContent,
+          docTargetRole.trim() || enrichedDetails.desiredRole
+        )
+      : undefined;
 
     commitHubUpdate(
       (prev) => {
@@ -825,35 +993,80 @@ export function CareerProfileStudioView({
           nextDocs = [newDoc, ...nextDocs];
         }
 
-        return { ...prev, documents: nextDocs };
+        return {
+          ...prev,
+          details: shouldBePrimary ? enrichedDetails : prev.details,
+          documents: nextDocs,
+          interlinkSettings: {
+            autoSyncEnabled: prev.interlinkSettings?.autoSyncEnabled ?? true,
+            syncProfileFields: prev.interlinkSettings?.syncProfileFields ?? true,
+            dismissedSuggestionIds: prev.interlinkSettings?.dismissedSuggestionIds ?? [],
+            lastSyncedAt: shouldBePrimary ? now : prev.interlinkSettings?.lastSyncedAt,
+          },
+        };
       },
-      shouldBePrimary ? { savedResumeText: cleanContent } : undefined
+      workspacePatch
     );
 
     setDocFormOpen(false);
     setEditingDocId(null);
     setUploadError(null);
     onShowToast?.(
-      editingDocId
-        ? `${docKind === 'resume' ? 'Resume' : 'Cover letter'} updated`
-        : `${docKind === 'resume' ? 'Resume' : 'Cover letter'} added to vault`
+      docKind === 'resume' && shouldBePrimary
+        ? editingDocId
+          ? 'Primary resume updated & interlinked across all workspace features'
+          : 'Resume saved & auto-suggestions populated across your workspace'
+        : editingDocId
+          ? `${docKind === 'resume' ? 'Resume' : 'Cover letter'} updated`
+          : `${docKind === 'resume' ? 'Resume' : 'Cover letter'} added to vault`
     );
   };
 
   const handleSetPrimaryResume = (docItem: CareerDocumentItem) => {
     if (docItem.kind !== 'resume') return;
+    const now = new Date().toISOString();
+    const localSignals = extractLocalSignalsFromResume(docItem.content);
+    const mergedSkills = Array.from(
+      new Set([...(draftDetails.skills || []), ...localSignals.skills].filter(Boolean))
+    );
+    const enrichedDetails: CareerProfileDetails = {
+      ...draftDetails,
+      desiredRole: draftDetails.desiredRole || docItem.targetRole || '',
+      currentRole: draftDetails.currentRole || localSignals.headlineHint || '',
+      yearsExperience: draftDetails.yearsExperience || localSignals.yearsExperience || '',
+      skills: mergedSkills,
+    };
+    setDraftDetails(enrichedDetails);
+    setSkillsInput(mergedSkills.join(', '));
+
+    const workspacePatch = buildWorkspaceFieldsPatchFromResume(
+      {
+        ...profile,
+        careerProfileHub: { ...hub, details: enrichedDetails },
+      },
+      docItem.content,
+      docItem.targetRole || enrichedDetails.desiredRole
+    );
+
     commitHubUpdate(
       (prev) => ({
         ...prev,
+        details: enrichedDetails,
         documents: prev.documents.map((d) =>
           d.kind === 'resume' ? { ...d, isPrimary: d.id === docItem.id } : d
         ),
+        interlinkSettings: {
+          autoSyncEnabled: prev.interlinkSettings?.autoSyncEnabled ?? true,
+          syncProfileFields: prev.interlinkSettings?.syncProfileFields ?? true,
+          dismissedSuggestionIds: prev.interlinkSettings?.dismissedSuggestionIds ?? [],
+          lastSyncedAt: now,
+        },
       }),
-      { savedResumeText: docItem.content }
+      workspacePatch
     );
     setOptResumeId(docItem.id);
     setBuilderBaseResumeId(docItem.id);
-    onShowToast?.(`"${docItem.title}" set as primary resume (synced with ATS Studio)`);
+    onShowToast?.(`"${docItem.title}" set as primary resume & interlinked across all features`);
   };
 
   const handleDeleteDocument = (id: string) => {
@@ -1176,6 +1389,182 @@ export function CareerProfileStudioView({
           ))}
         </div>
       </section>
+
+      {/* ==================== WORKSPACE INTERLINK & USER CHOICE BAR ==================== */}
+      {interlinkBundle.hasContext && (
+        <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                <span className="font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 accent-text shrink-0" />
+                  Workspace Interlink Hub
+                </span>
+                <span className="text-slate-400" aria-hidden="true">·</span>
+                <span className="font-mono-num text-slate-600 dark:text-slate-300">
+                  {interlinkBundle.primaryResume
+                    ? `Active Resume: ${interlinkBundle.primaryResume.title}`
+                    : 'Career Profile Linked'}
+                </span>
+                <span className="text-slate-400" aria-hidden="true">·</span>
+                <span className="font-mono-num text-emerald-600 dark:text-emerald-400 font-medium">
+                  {interlinkBundle.effectiveSkills.length} skills · {interlinkBundle.gapSkills.length} gaps detected
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Auto-suggestions populate across Priority Matrix, Execution Roadmap, Daily Focus Tracker,
+                Mind Map, Courses, Projects, Portfolio, ATS Scanner, Mock Interviews &amp; Brain Dump —
+                while always keeping room for your own custom choices.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={interlinkBundle.settings.autoSyncEnabled}
+                onClick={() =>
+                  onUpdateProfile((prev) =>
+                    updateInterlinkSettings(prev, {
+                      autoSyncEnabled: !interlinkBundle.settings.autoSyncEnabled,
+                    })
+                  )
+                }
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                  interlinkBundle.settings.autoSyncEnabled
+                    ? 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                <span>
+                  Auto-Suggestions: {interlinkBundle.settings.autoSyncEnabled ? 'On' : 'Paused'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setInterlinkPanelOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg accent-bg text-white text-xs font-semibold whitespace-nowrap hover:opacity-95"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {interlinkBundle.pendingCounts.total > 0
+                  ? `Sync Suggestions (${interlinkBundle.pendingCounts.total})`
+                  : 'Sync Options'}
+              </button>
+            </div>
+          </div>
+
+          {interlinkPanelOpen && (
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  Choose which features to populate right now (existing custom items are never overwritten):
+                </span>
+                <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={interlinkBundle.settings.syncProfileFields}
+                    onChange={(e) =>
+                      onUpdateProfile((prev) =>
+                        updateInterlinkSettings(prev, { syncProfileFields: e.target.checked })
+                      )
+                    }
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>Keep workspace role &amp; skills synced with primary resume</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {(
+                  [
+                    {
+                      key: 'matrix' as const,
+                      label: 'Priority Matrix',
+                      pending: interlinkBundle.pendingCounts.matrix,
+                      total: interlinkBundle.suggestedTasks.length,
+                      detail: 'Scored gap & ATS tasks',
+                    },
+                    {
+                      key: 'roadmap' as const,
+                      label: 'Execution Roadmap',
+                      pending: interlinkBundle.pendingCounts.roadmap,
+                      total: interlinkBundle.suggestedMilestones.length,
+                      detail: 'Phased role milestones',
+                    },
+                    {
+                      key: 'tracker' as const,
+                      label: 'Daily Focus Tracker',
+                      pending: interlinkBundle.pendingCounts.tracker,
+                      total: interlinkBundle.suggestedTrackerRows.length,
+                      detail: 'Pipeline tracker rows',
+                    },
+                    {
+                      key: 'mindMap' as const,
+                      label: 'Mind Map',
+                      pending: interlinkBundle.pendingCounts.mindMap,
+                      total: interlinkBundle.suggestedMindMapBranches.length,
+                      detail: 'Strengths & gap branches',
+                    },
+                  ] as const
+                ).map((target) => (
+                  <label
+                    key={target.key}
+                    className={`p-3 rounded-lg border cursor-pointer transition-colors flex items-start gap-2.5 ${
+                      syncTargets[target.key]
+                        ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50/40 dark:bg-indigo-950/20'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={syncTargets[target.key]}
+                      onChange={(e) =>
+                        setSyncTargets((prev) => ({ ...prev, [target.key]: e.target.checked }))
+                      }
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        {target.label}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {target.detail} ·{' '}
+                        <span className="font-mono-num">
+                          {target.pending > 0 ? `${target.pending} new` : 'Synced'}
+                        </span>
+                      </div>
+                    </div>
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Courses, Projects, Portfolio, ATS Scanner, Mock Interviews, Brain Dump &amp; Mindset Studio also read your primary resume automatically with custom override controls.
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setInterlinkPanelOpen(false)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePushSelectedSuggestions}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg accent-bg text-white text-xs font-semibold"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Push Selected to Workspace
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* ==================== TAB 1: FULL USER PROFILE ==================== */}
       {activeTab === 'profile' && (

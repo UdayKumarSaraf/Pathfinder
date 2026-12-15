@@ -44,6 +44,8 @@ import {
   suggestDeadlineWithAI,
 } from '../services/aiClient';
 import { downloadTextFile, uid } from '../utils/workspaceHelpers';
+import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
+import { ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface BrainDumpViewProps {
   profile: WorkspaceProfile;
@@ -821,9 +823,30 @@ export function BrainDumpView({
   }, [profile.brainDumpHistory, logSearch]);
 
   const selectedUncommittedCount = stagedTasks.filter((t) => t.selected && !t.committed).length;
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
 
   return (
     <div className="space-y-8">
+      {/* Resume-Linked Career Reframing Prompts (User Controlled) */}
+      <ResumeInterlinkStrip
+        profile={profile}
+        bundle={interlinkBundle}
+        onUpdateProfile={onUpdateProfile}
+        featureLabel="Brain Dump"
+        subtitle="Load a resume-personalized thought starter or type anything custom below."
+        items={interlinkBundle.suggestedBrainDumpPrompts.map((item) => ({
+          id: item.id,
+          title: item.label,
+          detail: item.prompt,
+          actionLabel: 'Use Starter Prompt',
+          dismissible: false,
+          onApply: () => {
+            setThoughtMode(item.mode);
+            setRawInput(item.prompt);
+          },
+        }))}
+      />
+
       {/* ==================== 1. NORTH STAR COMMAND HEADER ==================== */}
       <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

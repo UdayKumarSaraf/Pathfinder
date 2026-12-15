@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ModalPortal } from './ModalPortal';
 import {
   Sparkles,
@@ -31,6 +31,8 @@ import {
 } from '../services/googleWorkspace';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { WorkspaceConfirmModal, WorkspaceConfirmSpec } from './WorkspaceConfirmModal';
+import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
+import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface AtsOutreachViewProps {
   profile: WorkspaceProfile;
@@ -253,6 +255,22 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
   const [outreachResult, setOutreachResult] = useState<OutreachKitResponse | null>(null);
 
   const atsVault = profile.atsVault || null;
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
+
+  // Gently prefill empty draft/role from primary resume when auto-suggestions are active (never overwrites custom edits)
+  useEffect(() => {
+    if (!interlinkBundle.settings.autoSyncEnabled) return;
+    if (!resumeDraft.trim() && interlinkBundle.primaryResume?.content) {
+      setResumeDraft(interlinkBundle.primaryResume.content);
+    }
+    if (!atsRole.trim() && interlinkBundle.effectiveTargetRole) {
+      setAtsRole(interlinkBundle.effectiveTargetRole);
+    }
+  }, [
+    interlinkBundle.settings.autoSyncEnabled,
+    interlinkBundle.primaryResume?.content,
+    interlinkBundle.effectiveTargetRole,
+  ]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const allKeywords = useMemo(() => {
     if (!atsVault) return [] as (AtsKeywordItem & { group: string })[];
@@ -482,6 +500,98 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
           </button>
         </div>
       </div>
+
+      {/* Resume-Linked ATS & Outreach Interlink */}
+      {(() => {
+        const dismissed = new Set(interlinkBundle.settings.dismissedSuggestionIds);
+        const atsItems: InterlinkStripItem[] = [];
+
+        if (interlinkBundle.primaryResume?.content && !dismissed.has('ats-primary-resume')) {
+          const isSame =
+            resumeDraft.trim() === interlinkBundle.primaryResume.content.trim();
+          atsItems.push({
+            id: 'ats-primary-resume',
+            title: `Use Primary Vault Resume: ${interlinkBundle.primaryResume.title}`,
+            detail:
+              'Loads your active resume from Profile Studio directly into the ATS Scanner. You can still edit or paste any custom version below.',
+            meta: `${interlinkBundle.detectedSignals.wordCount} words · ${interlinkBundle.effectiveSkills.length} detected skills`,
+            applied: isSame,
+            actionLabel: 'Load into Scanner',
+            onApply: () => {
+              handleSaveResumeDraft(interlinkBundle.primaryResume!.content);
+              setSubTab('ats');
+              onShowToast?.(
+                `Loaded "${interlinkBundle.primaryResume!.title}" into ATS Scanner.`,
+                'success'
+              );
+            },
+          });
+        }
+
+        if (interlinkBundle.effectiveTargetRole && !dismissed.has('ats-target-role')) {
+          const roleMatches =
+            atsRole.trim().toLowerCase() ===
+            interlinkBundle.effectiveTargetRole.trim().toLowerCase();
+          atsItems.push({
+            id: 'ats-target-role',
+            title: `Sync Target Role: ${interlinkBundle.effectiveTargetRole}`,
+            detail:
+              'Aligns the ATS Keyword Matrix generator with the desired role from your Career Profile.',
+            meta: `Current scanner role: ${atsRole.trim() || 'Not set'}`,
+            applied: roleMatches,
+            actionLabel: 'Apply Role',
+            onApply: () => {
+              setAtsRole(interlinkBundle.effectiveTargetRole);
+              onShowToast?.(
+                `Target role updated to "${interlinkBundle.effectiveTargetRole}".`,
+                'success'
+              );
+            },
+          });
+        }
+
+        if (interlinkBundle.primaryCoverLetter?.content && !dismissed.has('ats-cover-letter')) {
+          atsItems.push({
+            id: 'ats-cover-letter',
+            title: `Copy Primary Cover Letter: ${interlinkBundle.primaryCoverLetter.title}`,
+            detail:
+              'Copies your active cover letter from Profile Studio so you can reuse or adapt it alongside your Outreach Kit.',
+            meta: 'Linked from Career Profile & Resume Vault',
+            actionLabel: 'Copy & Open Outreach',
+            onApply: () => {
+              copyText('interlink-cover', interlinkBundle.primaryCoverLetter!.content);
+              setSubTab('outreach');
+              onShowToast?.(
+                `Copied "${interlinkBundle.primaryCoverLetter!.title}" to clipboard.`,
+                'success'
+              );
+            },
+          });
+        }
+
+        const applyAllAts = () => {
+          if (interlinkBundle.primaryResume?.content) {
+            handleSaveResumeDraft(interlinkBundle.primaryResume.content);
+          }
+          if (interlinkBundle.effectiveTargetRole) {
+            setAtsRole(interlinkBundle.effectiveTargetRole);
+          }
+          onShowToast?.('Synced primary resume and target role into ATS Scanner.', 'success');
+        };
+
+        return (
+          <ResumeInterlinkStrip
+            profile={profile}
+            bundle={interlinkBundle}
+            onUpdateProfile={onUpdateProfile}
+            featureLabel="ATS & Outreach"
+            subtitle="Sync your active vault resume and desired role without overwriting custom drafts"
+            items={atsItems}
+            onApplyAll={applyAllAts}
+            applyAllLabel="Sync Resume & Role"
+          />
+        );
+      })()}
 
       {subTab === 'ats' ? (
         <div className="space-y-6">

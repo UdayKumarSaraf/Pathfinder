@@ -37,6 +37,11 @@ export function createEmptyCareerProfileHub(ownerName?: string): CareerProfileHu
     linkedInChecklist: {},
     linkedInAssets: { posts: [] },
     futureSkillsReport: null,
+    interlinkSettings: {
+      autoSyncEnabled: true,
+      syncProfileFields: true,
+      dismissedSuggestionIds: [],
+    },
   };
 }
 
@@ -128,6 +133,7 @@ function normalizeDefaultView(view: unknown): WorkspaceProfile['preferences']['d
     'roadmap',
     'daily-focus',
     'courses',
+    'well-kept-secrets',
     'projects',
     'portfolio',
     'ats',
@@ -355,6 +361,22 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
               }
             : { posts: [] },
         futureSkillsReport: raw.careerProfileHub.futureSkillsReport ?? null,
+        interlinkSettings: {
+          autoSyncEnabled:
+            typeof raw.careerProfileHub.interlinkSettings?.autoSyncEnabled === 'boolean'
+              ? raw.careerProfileHub.interlinkSettings.autoSyncEnabled
+              : true,
+          syncProfileFields:
+            typeof raw.careerProfileHub.interlinkSettings?.syncProfileFields === 'boolean'
+              ? raw.careerProfileHub.interlinkSettings.syncProfileFields
+              : true,
+          dismissedSuggestionIds: Array.isArray(
+            raw.careerProfileHub.interlinkSettings?.dismissedSuggestionIds
+          )
+            ? raw.careerProfileHub.interlinkSettings.dismissedSuggestionIds
+            : [],
+          lastSyncedAt: raw.careerProfileHub.interlinkSettings?.lastSyncedAt,
+        },
       }
     : emptyHub;
 
@@ -368,6 +390,8 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
     skills: Array.isArray(raw.skills) ? raw.skills : [],
     constraints: raw.constraints || raw.background || '',
     mindMapNodes: cleanedMindMapNodes,
+    mindMapSources: Array.isArray(raw.mindMapSources) ? raw.mindMapSources : [],
+    mindMapLastReport: raw.mindMapLastReport ?? null,
     roadmapPhases: cleanedRoadmapPhases,
     customRoadmapMeta: raw.customRoadmapMeta ?? (isSample ? sample.customRoadmapMeta ?? null : null),
     preferences: {
@@ -388,6 +412,9 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
     projects: Array.isArray(raw.projects) ? raw.projects : [],
     customCourses: Array.isArray(raw.customCourses) ? raw.customCourses : [],
     completedLessonIds: Array.isArray(raw.completedLessonIds) ? raw.completedLessonIds : [],
+    completedSecretLessonIds: Array.isArray(raw.completedSecretLessonIds)
+      ? raw.completedSecretLessonIds
+      : [],
     lessonNotes: raw.lessonNotes && typeof raw.lessonNotes === 'object' ? raw.lessonNotes : {},
     assistantHistory: Array.isArray(raw.assistantHistory) ? raw.assistantHistory : [],
     careerProfileHub: normalizedCareerHub,

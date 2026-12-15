@@ -27,22 +27,79 @@ export function uid(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/**
- * Computes a clean, non-overlapping hierarchical horizontal tree layout for the mind map.
- */
-export function autoLayoutMindMap(nodes: MindMapNode[]): MindMapNode[] {
-  if (nodes.length === 0) return [];
+export type MindMapLayoutMode = 'notebook-lr' | 'balanced-split';
 
-  const byId = new Map<string, MindMapNode>();
+export interface ComputedMindMapNode extends MindMapNode {
+  renderX: number;
+  renderY: number;
+  width: number;
+  height: number;
+  side: 1 | -1;
+  directChildCount: number;
+  totalDescendantCount: number;
+  isCollapsed: boolean;
+}
+
+export interface ComputedMindMapLayout {
+  visibleNodes: ComputedMindMapNode[];
+  edges: {
+    parent: ComputedMindMapNode;
+    child: ComputedMindMapNode;
+  }[];
+  nodeMap: Map<string, ComputedMindMapNode>;
+  rootId: string | null;
+}
+
+/**
+ * Estimates crisp horizontal node dimensions based on depth & title length
+ * so labels breathe naturally without boxy overflow or overlapping edges.
+ */
+export function estimateMindMapNodeSize(node: MindMapNode, depth: number): { width: number; height: number } {
+  const len = (node.label || '').trim().length;
+  if (depth === 0) {
+    const width = Math.max(210, Math.min(285, 130 + len * 5.2));
+    const lines = len > 28 ? 2 : 1;
+    return { width: Math.round(width), height: lines === 2 ? 66 : 54 };
+  }
+  const maxW = depth === 1 ? 268 : 252;
+  const minW = depth === 1 ? 186 : 172;
+  const width = Math.max(minW, Math.min(maxW, 114 + len * 4.9));
+  const needsTwoLines = len > 28;
+  const hasNotesPreview = Boolean(node.notes?.trim()) && depth <= 2 && len <= 44;
+  const height = needsTwoLines ? (hasNotesPreview ? 68 : 56) : hasNotesPreview ? 56 : 46;
+  return { width: Math.round(width), height };
+}
+
+/**
+ * Computes a live, zero-overlap NotebookLM-style left-to-right tree layout (or balanced split),
+ * respecting collapsed subtrees and optional manual drag offsets.
+ */
+export function computeMindMapTreeLayout(
+  nodes: MindMapNode[],
+  options?: {
+    mode?: MindMapLayoutMode;
+    collapsedIds?: Set<string>;
+    useManualPositions?: boolean;
+  }
+): ComputedMindMapLayout {
+  const mode = options?.mode ?? 'notebook-lr';
+  const collapsedIds = options?.collapsedIds ?? new Set<string>();
+  const useManualPositions = options?.useManualPositions ?? false;
+
+  if (nodes.length === 0) {
+    return { visibleNodes: [], edges: [], nodeMap: new Map(), rootId: null };
+  }
+
+  const rawById = new Map<string, MindMapNode>();
   const childrenMap = new Map<string, MindMapNode[]>();
   for (const n of nodes) {
-    byId.set(n.id, { ...n });
+    rawById.set(n.id, n);
     childrenMap.set(n.id, []);
   }
 
   let root: MindMapNode | undefined;
-  for (const n of byId.values()) {
-    if (!n.parentId || !byId.has(n.parentId)) {
+  for (const n of nodes) {
+    if (!n.parentId || !rawById.has(n.parentId)) {
       if (!root) root = n;
     } else {
       childrenMap.get(n.parentId)!.push(n);
@@ -50,61 +107,209 @@ export function autoLayoutMindMap(nodes: MindMapNode[]): MindMapNode[] {
   }
   if (!root) root = nodes[0];
 
-  const assignDepth = (node: MindMapNode, depth: number) => {
-    node.depth = depth;
-    for (const child of childrenMap.get(node.id) ?? []) {
-      assignDepth(child, depth + 1);
+  // Attach any orphaned roots as children of primary root so nothing disappears
+  for (const n of nodes) {
+    if (n.id !== root.id && (!n.parentId || !rawById.has(n.parentId))) {
+      childrenMap.get(root.id)!.push(n);
     }
+  }
+
+  const depthMap = new Map<string, number>();
+  const descendantCountMap = new Map<string, number>();
+
+  const measureMeta = (nodeId: string, depth: number, visited = new Set<string>()): number => {
+    if (visited.has(nodeId)) return 0;
+    visited.add(nodeId);
+    depthMap.set(nodeId, depth);
+    const kids = childrenMap.get(nodeId) ?? [];
+    let total = 0;
+    for (const k of kids) {
+      total += 1 + measureMeta(k.id, depth + 1, visited);
+    }
+    descendantCountMap.set(nodeId, total);
+    return total;
   };
-  assignDepth(root, 0);
+  measureMeta(root.id, 0);
 
-  const topBranches = childrenMap.get(root.id) ?? [];
-  const rightBranches: MindMapNode[] = [];
-  const leftBranches: MindMapNode[] = [];
-  topBranches.forEach((b, i) => {
-    if (i % 2 === 0) rightBranches.push(b);
-    else leftBranches.push(b);
-  });
+  const COLUMN_GAP = 84; // Horizontal gap between parent right edge and child left edge
+  const ROW_GAP = 18; // Vertical breathing room between sibling cards
+  const BRANCH_GROUP_GAP = 14; // Extra spacing between major sibling subtrees
 
-  const X_GAP = 270;
-  const Y_GAP = 104;
+  // Compute max column width per depth so columns align with NotebookLM crispness
+  const maxWidthByDepth = new Map<number, number>();
+  const sizeMap = new Map<string, { width: number; height: number }>();
+  for (const n of nodes) {
+    const d = depthMap.get(n.id) ?? 0;
+    const sz = estimateMindMapNodeSize(n, d);
+    sizeMap.set(n.id, sz);
+    maxWidthByDepth.set(d, Math.max(maxWidthByDepth.get(d) ?? 0, sz.width));
+  }
 
-  const subtreeLeafCount = (node: MindMapNode): number => {
-    const kids = childrenMap.get(node.id) ?? [];
-    if (kids.length === 0) return 1;
-    return kids.reduce((acc, k) => acc + subtreeLeafCount(k), 0);
-  };
-
-  const layoutSide = (branches: MindMapNode[], dir: 1 | -1) => {
-    const totalLeaves = branches.reduce((acc, b) => acc + subtreeLeafCount(b), 0);
-    let cursorY = -((totalLeaves - 1) * Y_GAP) / 2;
-
-    const place = (node: MindMapNode, depth: number): number => {
-      const kids = childrenMap.get(node.id) ?? [];
-      node.x = dir * depth * X_GAP;
-      if (kids.length === 0) {
-        const y = cursorY;
-        cursorY += Y_GAP;
-        node.y = y;
-        return y;
+  // Compute column center X offset for each depth (direction 1 or -1)
+  const depthCenterX = (depth: number, dir: 1 | -1): number => {
+    if (depth === 0) return 0;
+    let offset = (maxWidthByDepth.get(0) ?? 220) / 2;
+    for (let d = 1; d <= depth; d++) {
+      const colW = maxWidthByDepth.get(d) ?? 210;
+      if (d < depth) {
+        offset += COLUMN_GAP + colW;
+      } else {
+        offset += COLUMN_GAP + colW / 2;
       }
-      const ys = kids.map((k) => place(k, depth + 1));
-      const midY = (ys[0] + ys[ys.length - 1]) / 2;
-      node.y = midY;
-      return midY;
+    }
+    return dir * offset;
+  };
+
+  const visibleKidsOf = (nodeId: string): MindMapNode[] => {
+    if (collapsedIds.has(nodeId)) return [];
+    return childrenMap.get(nodeId) ?? [];
+  };
+
+  const subtreeHeight = (nodeId: string): number => {
+    const ownH = sizeMap.get(nodeId)?.height ?? 50;
+    const kids = visibleKidsOf(nodeId);
+    if (kids.length === 0) return ownH;
+    let total = 0;
+    kids.forEach((k, idx) => {
+      total += subtreeHeight(k.id);
+      if (idx < kids.length - 1) {
+        total += ROW_GAP + (depthMap.get(k.id) === 1 ? BRANCH_GROUP_GAP : 0);
+      }
+    });
+    return Math.max(ownH, total);
+  };
+
+  const computedMap = new Map<string, ComputedMindMapNode>();
+  const orderedVisible: ComputedMindMapNode[] = [];
+
+  const registerNode = (node: MindMapNode, x: number, y: number, side: 1 | -1) => {
+    const depth = depthMap.get(node.id) ?? 0;
+    const sz = sizeMap.get(node.id) ?? { width: 210, height: 50 };
+    const kids = childrenMap.get(node.id) ?? [];
+    const computed: ComputedMindMapNode = {
+      ...node,
+      depth,
+      renderX: useManualPositions ? node.x : Math.round(x),
+      renderY: useManualPositions ? node.y : Math.round(y),
+      width: sz.width,
+      height: sz.height,
+      side,
+      directChildCount: kids.length,
+      totalDescendantCount: descendantCountMap.get(node.id) ?? 0,
+      isCollapsed: collapsedIds.has(node.id) && kids.length > 0,
+    };
+    computedMap.set(node.id, computed);
+    orderedVisible.push(computed);
+  };
+
+  const placeSubtree = (node: MindMapNode, centerY: number, dir: 1 | -1) => {
+    const depth = depthMap.get(node.id) ?? 0;
+    const x = depthCenterX(depth, dir);
+    const kids = visibleKidsOf(node.id);
+    if (kids.length === 0) {
+      registerNode(node, x, centerY, dir);
+      return;
+    }
+
+    const kidHeights = kids.map((k) => subtreeHeight(k.id));
+    const gaps = kids.map((k, i) =>
+      i < kids.length - 1 ? ROW_GAP + (depthMap.get(k.id) === 1 ? BRANCH_GROUP_GAP : 0) : 0
+    );
+    const totalKidsH =
+      kidHeights.reduce((a, b) => a + b, 0) + gaps.reduce((a, b) => a + b, 0);
+
+    let cursorY = centerY - totalKidsH / 2;
+    const childCenters: number[] = [];
+    kids.forEach((k, idx) => {
+      const h = kidHeights[idx];
+      const childCenterY = cursorY + h / 2;
+      childCenters.push(childCenterY);
+      placeSubtree(k, childCenterY, dir);
+      cursorY += h + gaps[idx];
+    });
+
+    const parentY =
+      childCenters.length > 0
+        ? (childCenters[0] + childCenters[childCenters.length - 1]) / 2
+        : centerY;
+    registerNode(node, x, parentY, dir);
+  };
+
+  const topBranches = visibleKidsOf(root.id);
+
+  if (mode === 'notebook-lr' || topBranches.length <= 1) {
+    placeSubtree(root, 0, 1);
+  } else {
+    // Balanced bilateral split
+    const rightBranches: MindMapNode[] = [];
+    const leftBranches: MindMapNode[] = [];
+    topBranches.forEach((b, i) => {
+      if (i % 2 === 0) rightBranches.push(b);
+      else leftBranches.push(b);
+    });
+
+    const placeSide = (branches: MindMapNode[], dir: 1 | -1) => {
+      if (branches.length === 0) return;
+      const heights = branches.map((b) => subtreeHeight(b.id));
+      const totalH =
+        heights.reduce((a, b) => a + b, 0) +
+        Math.max(0, branches.length - 1) * (ROW_GAP + BRANCH_GROUP_GAP);
+      let cursorY = -totalH / 2;
+      branches.forEach((b, idx) => {
+        const h = heights[idx];
+        placeSubtree(b, cursorY + h / 2, dir);
+        cursorY += h + ROW_GAP + BRANCH_GROUP_GAP;
+      });
     };
 
-    for (const b of branches) {
-      place(b, 1);
+    registerNode(root, 0, 0, 1);
+    placeSide(rightBranches, 1);
+    placeSide(leftBranches, -1);
+  }
+
+  // Build visible edges
+  const edges: { parent: ComputedMindMapNode; child: ComputedMindMapNode }[] = [];
+  for (const node of orderedVisible) {
+    if (node.id === root.id) continue;
+    const parentId =
+      node.parentId && computedMap.has(node.parentId) ? node.parentId : root.id;
+    const parent = computedMap.get(parentId);
+    if (parent && parent.id !== node.id) {
+      edges.push({ parent, child: node });
     }
+  }
+
+  // Put root first for clean render/tab order
+  orderedVisible.sort((a, b) => a.depth - b.depth);
+
+  return {
+    visibleNodes: orderedVisible,
+    edges,
+    nodeMap: computedMap,
+    rootId: root.id,
   };
+}
 
-  root.x = 0;
-  root.y = 0;
-  layoutSide(rightBranches, 1);
-  layoutSide(leftBranches, -1);
-
-  return Array.from(byId.values());
+/**
+ * Computes a clean, non-overlapping NotebookLM-style horizontal left-to-right tree layout
+ * and writes coordinates directly onto MindMapNode items.
+ */
+export function autoLayoutMindMap(
+  nodes: MindMapNode[],
+  mode: MindMapLayoutMode = 'notebook-lr'
+): MindMapNode[] {
+  if (nodes.length === 0) return [];
+  const layout = computeMindMapTreeLayout(nodes, { mode, useManualPositions: false });
+  return nodes.map((n) => {
+    const placed = layout.nodeMap.get(n.id);
+    if (!placed) return n;
+    return {
+      ...n,
+      depth: placed.depth,
+      x: placed.renderX,
+      y: placed.renderY,
+    };
+  });
 }
 
 export interface GeneratedWorkspacePayload {

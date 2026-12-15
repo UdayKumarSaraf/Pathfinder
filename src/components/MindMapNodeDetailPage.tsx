@@ -18,10 +18,19 @@ import {
   Rocket,
   CheckSquare,
   ListChecks,
+  GraduationCap,
+  Shield,
+  ArrowRight,
+  FileText,
 } from 'lucide-react';
 import { MindMapNode, MindMapNodeDetail, TopicImportance, WorkspaceProfile } from '../types';
 import { generateMindMapNodeDetailWithAI } from '../services/aiClient';
 import { toSafeExternalUrl, uid } from '../utils/workspaceHelpers';
+import { CURATED_COURSES } from '../data/coursesCatalog';
+import {
+  findConnectedCourseMatches,
+  findMatchingSecurityLabTopic,
+} from '../utils/mindMapHelpers';
 
 interface MindMapNodeDetailPageProps {
   profile: WorkspaceProfile;
@@ -30,6 +39,9 @@ interface MindMapNodeDetailPageProps {
   onBackToMap: () => void;
   onSelectNode: (id: string) => void;
   onBuildProjectForTopic?: (topicTitle: string, topicNotes: string) => void;
+  onOpenCourseLesson?: (courseId: string, lessonId?: string) => void;
+  onCreateCourseForTopic?: (topicTitle: string, goalNote?: string) => void;
+  onOpenSecurityLab?: (chapterId?: string) => void;
 }
 
 export function MindMapNodeDetailPage({
@@ -39,6 +51,9 @@ export function MindMapNodeDetailPage({
   onBackToMap,
   onSelectNode,
   onBuildProjectForTopic,
+  onOpenCourseLesson,
+  onCreateCourseForTopic,
+  onOpenSecurityLab,
 }: MindMapNodeDetailPageProps) {
   const nodes = profile.mindMapNodes;
   const nodeMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
@@ -74,6 +89,34 @@ export function MindMapNodeDetailPage({
     [nodes, node]
   );
 
+  const allCourses = useMemo(
+    () => [...(profile.customCourses || []), ...CURATED_COURSES],
+    [profile.customCourses]
+  );
+
+  const connectedCourses = useMemo(() => {
+    if (!node) return [];
+    return findConnectedCourseMatches(
+      node,
+      ancestorPath.map((a) => a.label),
+      allCourses,
+      3
+    );
+  }, [node, ancestorPath, allCourses]);
+
+  const securityLabMatch = useMemo(
+    () => (node ? findMatchingSecurityLabTopic(node.label, node.notes) : null),
+    [node]
+  );
+
+  const activeSources = useMemo(
+    () =>
+      (profile.mindMapSources || [])
+        .filter((s) => s.enabled && s.content.trim().length > 0)
+        .map((s) => ({ title: s.title, kind: s.kind, content: s.content })),
+    [profile.mindMapSources]
+  );
+
   if (!node) {
     return (
       <div className="p-8 text-center bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
@@ -101,6 +144,7 @@ export function MindMapNodeDetailPage({
     setError(null);
     setLoadingDetail(true);
     try {
+      const topCourse = connectedCourses[0];
       const res = await generateMindMapNodeDetailWithAI({
         nodeLabel: node.label,
         nodeNotes: node.notes,
@@ -109,10 +153,16 @@ export function MindMapNodeDetailPage({
         ancestorPath: ancestorPath.map((a) => a.label),
         sourceUrl: node.sourceUrl,
         profile,
+        sources: activeSources,
+        connectedCourseHint: topCourse
+          ? `${topCourse.course.title} → ${topCourse.module.title} → ${topCourse.lesson.title}`
+          : undefined,
       });
 
       const detail: MindMapNodeDetail = {
         overview: res.overview,
+        courseBridgeExcerpt: res.courseBridgeExcerpt || '',
+        sourceCitations: res.sourceCitations || [],
         keyConcepts: res.keyConcepts || [],
         prerequisites: res.prerequisites || [],
         pitfalls: res.pitfalls || [],
@@ -308,6 +358,108 @@ export function MindMapNodeDetailPage({
         )}
       </section>
 
+      {/* Connected Course Continuation & Interactive Lab Rerouting */}
+      {(connectedCourses.length > 0 || securityLabMatch || onCreateCourseForTopic) && (
+        <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <GraduationCap className="w-4 h-4 accent-text" />
+              Connected Course Material &amp; Continuation
+            </h2>
+            {onCreateCourseForTopic && (
+              <button
+                type="button"
+                onClick={() =>
+                  onCreateCourseForTopic(
+                    node.label,
+                    node.detail?.overview || node.whyImportant || node.notes
+                  )
+                }
+                className="text-xs font-medium accent-text hover:underline"
+              >
+                + Build Dedicated Course for &ldquo;{node.label}&rdquo;
+              </button>
+            )}
+          </div>
+
+          {node.detail?.courseBridgeExcerpt && (
+            <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                Course Study Excerpt:{' '}
+              </span>
+              {node.detail.courseBridgeExcerpt}
+            </div>
+          )}
+
+          {connectedCourses.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {connectedCourses.map((match) => (
+                <div
+                  key={`${match.course.id}-${match.lesson.id}`}
+                  className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      {match.course.title} · {match.module.title}
+                    </div>
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {match.lesson.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-3 leading-relaxed">
+                      {match.previewExcerpt}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {match.matchReason} · {match.lesson.duration}
+                    </span>
+                    {onOpenCourseLesson && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCourseLesson(match.course.id, match.lesson.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white accent-bg rounded-lg whitespace-nowrap"
+                      >
+                        Continue Lesson
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              No existing course lesson matches &ldquo;{node.label}&rdquo; directly yet — use the
+              button above to generate a dedicated multi-module course in Courses Hub.
+            </p>
+          )}
+
+          {securityLabMatch && onOpenSecurityLab && (
+            <div className="p-4 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Well-Kept Secrets Visual Lab: {securityLabMatch.chapterTitle}
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                    {securityLabMatch.reason}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenSecurityLab(securityLabMatch.chapterId)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white whitespace-nowrap"
+              >
+                Open Visual Security Lab
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Empty prompt if detailed guide not yet generated */}
       {!node.detail ? (
         <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-4">
@@ -352,6 +504,19 @@ export function MindMapNodeDetailPage({
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
               {node.detail.overview}
             </p>
+            {node.detail.sourceCitations && node.detail.sourceCitations.length > 0 && (
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5" />
+                  Grounded From Workspace Sources
+                </div>
+                <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
+                  {node.detail.sourceCitations.map((cite, idx) => (
+                    <li key={idx}>• {cite}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           {/* 2. Key Concepts */}

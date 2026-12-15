@@ -41,6 +41,8 @@ import {
 } from '../data/projectTemplates';
 import { generateProjectScaffoldWithAI } from '../services/aiClient';
 import { downloadTextFile } from '../utils/workspaceHelpers';
+import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
+import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface ProjectsStudioViewProps {
   profile: WorkspaceProfile;
@@ -193,6 +195,7 @@ export function ProjectsStudioView({
   initialProjectId,
 }: ProjectsStudioViewProps) {
   const projects = profile.projects || [];
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
   const [section, setSection] = useState<StudioSection>(
     projects.length > 0 ? 'my-projects' : 'templates'
   );
@@ -1555,6 +1558,42 @@ export function ProjectsStudioView({
           ))}
         </div>
       </div>
+
+      {/* Resume-Linked Project Suggestions (Optional & User-Controlled) */}
+      {(() => {
+        const dismissed = new Set(interlinkBundle.settings.dismissedSuggestionIds);
+        const existingTitles = new Set(projects.map((p) => p.title.trim().toLowerCase()));
+        const projectItems: InterlinkStripItem[] = interlinkBundle.suggestedProjectIdeas
+          .filter((idea) => !dismissed.has(idea.id))
+          .map((idea) => ({
+            id: idea.id,
+            title: idea.title,
+            detail: idea.summary,
+            meta: `${idea.gapAddressed} · Stack: ${idea.techStack.slice(0, 4).join(', ')}`,
+            applied: existingTitles.has(idea.title.trim().toLowerCase()),
+            actionLabel: 'Use in Custom Builder',
+            onApply: () => {
+              setCustomTitle(idea.title);
+              setCustomIdea(idea.summary);
+              setCustomStackText(idea.techStack.join(', '));
+              setSection('create-custom');
+              flashStatus(
+                `Loaded "${idea.title}" into Custom Project Builder — edit freely before generating.`
+              );
+            },
+          }));
+
+        return (
+          <ResumeInterlinkStrip
+            profile={profile}
+            bundle={interlinkBundle}
+            onUpdateProfile={onUpdateProfile}
+            featureLabel="Projects"
+            subtitle="Portfolio-ready capstones targeting your resume gaps — customize any field before building"
+            items={projectItems}
+          />
+        );
+      })()}
 
       {statusNotice && (
         <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">

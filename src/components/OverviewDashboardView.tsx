@@ -26,6 +26,8 @@ import {
   BookOpen,
   UserCircle2,
   Mail,
+  Link2,
+  Shield,
 } from 'lucide-react';
 import {
   COACH_TONE_META,
@@ -35,7 +37,17 @@ import {
   WorkspaceView,
 } from '../types';
 import { CURATED_COURSES } from '../data/coursesCatalog';
+import { TOTAL_SECURITY_LESSONS } from '../data/wellKeptSecretsData';
 import { downloadTextFile } from '../utils/workspaceHelpers';
+import {
+  applyAllMilestonesToProfile,
+  applyAllMindMapBranchesToProfile,
+  applyAllTaskSuggestionsToProfile,
+  applyTrackerRowSuggestionToProfile,
+  buildResumeInterlinkBundle,
+  buildWorkspaceFieldsPatchFromResume,
+  updateInterlinkSettings,
+} from '../utils/resumeInterlink';
 
 interface OverviewDashboardViewProps {
   profile: WorkspaceProfile;
@@ -485,6 +497,16 @@ export function OverviewDashboardView({
           icon: <GraduationCap className="w-4 h-4" />,
         },
         {
+          view: 'well-kept-secrets',
+          title: 'Well-Kept Secrets Lab (Paid & Admin)',
+          description: 'Interactive visual cryptography & cybersecurity course: 14 chapters, 80 animated lessons & 7 live sandboxes.',
+          metric: `${(profile.completedSecretLessonIds || []).length}/${TOTAL_SECURITY_LESSONS} lessons mastered`,
+          progressPct: Math.round(
+            (((profile.completedSecretLessonIds || []).length || 0) / TOTAL_SECURITY_LESSONS) * 100
+          ),
+          icon: <Shield className="w-4 h-4" />,
+        },
+        {
           view: 'projects',
           title: 'Project Studio & Git Deploy',
           description: 'Customize templates or create projects, edit files, and deploy to GitHub/GitLab/Bitbucket.',
@@ -608,6 +630,39 @@ export function OverviewDashboardView({
     },
   ];
 
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
+  const [interlinkFeedback, setInterlinkFeedback] = useState<string | null>(null);
+
+  const handleSyncAllFromDashboard = () => {
+    const pendingTotal = interlinkBundle.pendingCounts.total;
+    onUpdateProfile((prev) => {
+      let next = prev;
+      if (interlinkBundle.settings.syncProfileFields && interlinkBundle.primaryResume?.content) {
+        const patch = buildWorkspaceFieldsPatchFromResume(
+          next,
+          interlinkBundle.primaryResume.content,
+          interlinkBundle.effectiveTargetRole
+        );
+        next = { ...next, ...patch };
+      }
+      next = applyAllTaskSuggestionsToProfile(next, interlinkBundle.suggestedTasks);
+      next = applyAllMilestonesToProfile(next, interlinkBundle.suggestedMilestones);
+      for (const row of interlinkBundle.suggestedTrackerRows) {
+        if (!row.alreadyAdded) {
+          next = applyTrackerRowSuggestionToProfile(next, row);
+        }
+      }
+      next = applyAllMindMapBranchesToProfile(next, interlinkBundle.suggestedMindMapBranches);
+      return updateInterlinkSettings(next, { lastSyncedAt: new Date().toISOString() });
+    });
+    setInterlinkFeedback(
+      pendingTotal > 0
+        ? `Synced ${pendingTotal} resume-linked suggestion(s) across Matrix, Roadmap, Tracker & Mind Map without overwriting custom entries.`
+        : 'All resume-linked suggestions are already synced across your workspace.'
+    );
+    window.setTimeout(() => setInterlinkFeedback(null), 3500);
+  };
+
   return (
     <div className="space-y-6">
       {/* ==================== TOP HEADER & VIEW SWITCHER ==================== */}
@@ -720,6 +775,134 @@ export function OverviewDashboardView({
           </span>
         </div>
       </section>
+
+      {/* ==================== RESUME-TO-WORKSPACE INTERLINK STATUS ==================== */}
+      {scopeMode === 'active' && interlinkBundle.hasContext && (
+        <section
+          aria-label="Resume to Workspace Interlink"
+          className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  <Link2 className="w-3.5 h-3.5 accent-text shrink-0" />
+                  Resume-to-Workspace Interlink
+                </span>
+                <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                  {interlinkBundle.settings.autoSyncEnabled
+                    ? 'Auto-suggestions active'
+                    : 'Manual mode (paused)'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                {interlinkBundle.primaryResume
+                  ? `Linked Resume: ${interlinkBundle.primaryResume.title}`
+                  : 'Linked Career Profile'}
+                {interlinkBundle.effectiveTargetRole
+                  ? ` · Target: ${interlinkBundle.effectiveTargetRole}`
+                  : ''}
+                {interlinkBundle.effectiveSkills.length > 0
+                  ? ` · ${interlinkBundle.effectiveSkills.length} skills`
+                  : ''}
+                {interlinkBundle.gapSkills.length > 0
+                  ? ` · ${interlinkBundle.gapSkills.length} gaps detected`
+                  : ''}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {interlinkBundle.settings.autoSyncEnabled &&
+                interlinkBundle.pendingCounts.total > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleSyncAllFromDashboard}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg accent-bg text-white text-xs font-semibold hover:opacity-95 transition-opacity whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Sync All Pending ({interlinkBundle.pendingCounts.total})
+                  </button>
+                )}
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateProfile((prev) =>
+                    updateInterlinkSettings(prev, {
+                      autoSyncEnabled: !interlinkBundle.settings.autoSyncEnabled,
+                    })
+                  )
+                }
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                {interlinkBundle.settings.autoSyncEnabled
+                  ? 'Pause Auto-Suggestions'
+                  : 'Enable Auto-Suggestions'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateView('profile')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                Profile Hub
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+
+          {interlinkFeedback && (
+            <div className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 rounded-lg px-3 py-2">
+              {interlinkFeedback}
+            </div>
+          )}
+
+          {interlinkBundle.settings.autoSyncEnabled && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {(
+                [
+                  {
+                    view: 'matrix' as WorkspaceView,
+                    label: 'Priority Matrix',
+                    pending: interlinkBundle.pendingCounts.matrix,
+                    total: interlinkBundle.suggestedTasks.length,
+                  },
+                  {
+                    view: 'roadmap' as WorkspaceView,
+                    label: 'Execution Roadmap',
+                    pending: interlinkBundle.pendingCounts.roadmap,
+                    total: interlinkBundle.suggestedMilestones.length,
+                  },
+                  {
+                    view: 'daily-focus' as WorkspaceView,
+                    label: 'Daily Focus Tracker',
+                    pending: interlinkBundle.pendingCounts.tracker,
+                    total: interlinkBundle.suggestedTrackerRows.length,
+                  },
+                  {
+                    view: 'mind-map' as WorkspaceView,
+                    label: 'Mind Map',
+                    pending: interlinkBundle.pendingCounts.mindMap,
+                    total: interlinkBundle.suggestedMindMapBranches.length,
+                  },
+                ]
+              ).map((slot) => (
+                <button
+                  key={slot.view}
+                  type="button"
+                  onClick={() => onNavigateView(slot.view)}
+                  className="text-left px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40 transition-colors"
+                >
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                    {slot.label}
+                  </div>
+                  <div className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400 mt-0.5">
+                    {slot.pending > 0 ? `${slot.pending} ready` : `Synced (${slot.total})`}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* ==================== TAB A: PERSONAL MONITORING ANALYTICS ==================== */}
       {dashboardTab === 'monitor' && (

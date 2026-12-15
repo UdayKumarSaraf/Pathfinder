@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ModalPortal } from './ModalPortal';
 import {
   Mic,
@@ -42,6 +42,8 @@ import {
 } from '../services/aiClient';
 import { downloadTextFile, uid } from '../utils/workspaceHelpers';
 import { MindsetAmbienceEngine, splitScriptForSpeech } from '../utils/mindsetAudioEngine';
+import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
+import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface MockInterviewerViewProps {
   profile: WorkspaceProfile;
@@ -295,6 +297,8 @@ export function MockInterviewerView({
   const [sessionLoading, setSessionLoading] = useState(false);
   const [scoringLoading, setScoringLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
 
   // Real-time Scenario Simulator state
   const [selectedPresetId, setSelectedPresetId] = useState<string>(SCENARIO_PRESETS[0].id);
@@ -787,6 +791,63 @@ export function MockInterviewerView({
           )}
         </div>
       </div>
+
+      {/* Resume-Linked Interview Prep Suggestions (Setup Mode Only, Optional & User-Controlled) */}
+      {mode === 'setup' &&
+        (() => {
+          const dismissed = new Set(interlinkBundle.settings.dismissedSuggestionIds);
+          const ia = interlinkBundle.interviewAutofill;
+          const interviewItems: InterlinkStripItem[] = [];
+
+          if (ia.scenarioTitle && !dismissed.has('interview-resume-scenario')) {
+            const loaded =
+              useCustomScenario &&
+              customScenarioTitle.trim() === ia.scenarioTitle.trim();
+            interviewItems.push({
+              id: 'interview-resume-scenario',
+              title: ia.scenarioTitle,
+              detail: ia.scenarioBrief,
+              meta: `Target Role: ${ia.targetRole || profile.targetRole || 'Career Role'} · Live Defense Drill`,
+              applied: loaded,
+              actionLabel: 'Load Custom Scenario',
+              onApply: () => {
+                setUseCustomScenario(true);
+                setCustomScenarioTitle(ia.scenarioTitle);
+                setCustomScenarioBrief(ia.scenarioBrief);
+              },
+            });
+          }
+
+          ia.focusQuestions.slice(0, 3).forEach((q, idx) => {
+            const qId = `interview-focus-q-${idx}`;
+            if (dismissed.has(qId)) return;
+            const title = `Resume Drill #${idx + 1}: ${ia.targetRole || 'Target Role'}`;
+            interviewItems.push({
+              id: qId,
+              title,
+              detail: q,
+              meta: 'Derived from your resume metrics & skill gaps',
+              applied: useCustomScenario && customScenarioBrief.trim() === q.trim(),
+              actionLabel: 'Practice This Drill',
+              onApply: () => {
+                setUseCustomScenario(true);
+                setCustomScenarioTitle(title);
+                setCustomScenarioBrief(q);
+              },
+            });
+          });
+
+          return (
+            <ResumeInterlinkStrip
+              profile={profile}
+              bundle={interlinkBundle}
+              onUpdateProfile={onUpdateProfile}
+              featureLabel="Interview"
+              subtitle="Practice live defense scenarios grounded in your resume claims and skill gaps, or pick any preset below"
+              items={interviewItems}
+            />
+          );
+        })()}
 
       {/* 60-Second Pre-Interview Calm Reset Modal */}
       {calmOpen && (

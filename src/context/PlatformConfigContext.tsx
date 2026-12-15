@@ -32,7 +32,7 @@ const CACHE_KEY = 'pathfinder_platform_config_cache_v1';
 const PlatformConfigContext = createContext<PlatformConfigContextValue | null>(null);
 
 export function PlatformConfigProvider({ children }: { children: React.ReactNode }) {
-  const { userEmail } = useAuth();
+  const { userEmail, isAppOwner } = useAuth();
   const [config, setConfig] = useState<PlatformConfig | null>(() => {
     try {
       const raw = localStorage.getItem(CACHE_KEY);
@@ -118,6 +118,12 @@ export function PlatformConfigProvider({ children }: { children: React.ReactNode
     (key: FeatureKey): FeatureAccessResult => {
       if (!config) return { allowed: true };
       const feature = config.features[key];
+
+      // Admin / App Owner has unconditional access to every feature across the entire app
+      if (isAppOwner) {
+        return { allowed: true, feature };
+      }
+
       if (!feature) return { allowed: true };
 
       if (entitlement?.status === 'suspended') {
@@ -143,6 +149,11 @@ export function PlatformConfigProvider({ children }: { children: React.ReactNode
         return { allowed: false, reason: 'disabled', feature };
       }
 
+      // Paid-exclusive Well-Kept Secrets academy stays gated for Free users unless Admin enables Free access
+      if (key === 'well-kept-secrets' && !freeEnabled) {
+        return { allowed: false, reason: 'paid-required', feature };
+      }
+
       // Free tier user
       if (config.launchMode === 'free-beta') {
         return { allowed: freeEnabled || paidEnabled, feature };
@@ -159,7 +170,7 @@ export function PlatformConfigProvider({ children }: { children: React.ReactNode
       // Freemium mode: disabled on Free but enabled on Paid => prompt Pro upgrade
       return { allowed: false, reason: 'paid-required', feature };
     },
-    [config, entitlement]
+    [config, entitlement, isAppOwner]
   );
 
   return (

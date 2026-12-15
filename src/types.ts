@@ -13,6 +13,7 @@ export type WorkspaceView =
   | 'roadmap'
   | 'daily-focus'
   | 'courses'
+  | 'well-kept-secrets'
   | 'projects'
   | 'portfolio'
   | 'ats'
@@ -90,7 +91,22 @@ export interface MindMapNodeDetail {
   interviewQuestions: { question: string; strongAnswer: string }[];
   resources: { title: string; url: string; type: string }[];
   practiceChecklist: { id: string; text: string; done: boolean }[];
+  courseBridgeExcerpt?: string;
+  sourceCitations?: string[];
   generatedAt?: string;
+}
+
+export type MindMapSourceKind = 'resume' | 'course' | 'notes' | 'url' | 'file';
+
+export interface MindMapSourceItem {
+  id: string;
+  kind: MindMapSourceKind;
+  title: string;
+  content: string;
+  url?: string;
+  courseId?: string;
+  enabled: boolean;
+  addedAt: string;
 }
 
 export interface MindMapNode {
@@ -605,6 +621,13 @@ export interface FutureSkillsAdvisorReport {
   markdownReport: string;
 }
 
+export interface WorkspaceInterlinkSettings {
+  autoSyncEnabled: boolean;
+  syncProfileFields: boolean;
+  dismissedSuggestionIds: string[];
+  lastSyncedAt?: string;
+}
+
 export interface CareerProfileHubState {
   details: CareerProfileDetails;
   documents: CareerDocumentItem[];
@@ -614,6 +637,7 @@ export interface CareerProfileHubState {
   linkedInChecklist?: Record<string, boolean>;
   linkedInAssets?: LinkedInAuditAssets;
   futureSkillsReport?: FutureSkillsAdvisorReport | null;
+  interlinkSettings?: WorkspaceInterlinkSettings;
 }
 
 export interface WorkspaceProfile {
@@ -635,6 +659,8 @@ export interface WorkspaceProfile {
   brainDumpHistory: BrainDumpEntry[];
   tasks: TaskItem[];
   mindMapNodes: MindMapNode[];
+  mindMapSources?: MindMapSourceItem[];
+  mindMapLastReport?: { title: string; markdown: string; generatedAt: string } | null;
   roadmapPhases: RoadmapPhase[];
   customRoadmapMeta?: CustomRoadmapMeta | null;
   tracker: TrackerConfig;
@@ -645,6 +671,7 @@ export interface WorkspaceProfile {
   projects?: UserProjectItem[];
   customCourses?: CourseItem[];
   completedLessonIds?: string[];
+  completedSecretLessonIds?: string[];
   lessonNotes?: Record<string, string>;
   interviewReports: InterviewReport[];
   mindset?: MindsetStudioState;
@@ -827,6 +854,13 @@ export const VIEW_META: Record<
     path: '/courses',
     beginnerHint:
       'Study structured lessons with code examples and quick checks, then build hands-on course projects with free AI tools or your own coding skills.',
+  },
+  'well-kept-secrets': {
+    label: 'Well-Kept Secrets · Visual Security Lab',
+    shortLabel: 'Security Lab',
+    path: '/well-kept-secrets',
+    beginnerHint:
+      'Step through interactive animated cryptography & cybersecurity diagrams across 14 chapters and 80 visual lessons with live cipher, hash, TLS, AI, and quantum playgrounds.',
   },
   projects: {
     label: 'Project Studio & Git Deploy',

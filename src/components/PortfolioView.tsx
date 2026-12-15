@@ -25,6 +25,8 @@ import {
   downloadTextFile,
   toSafeExternalUrl,
 } from '../utils/workspaceHelpers';
+import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
+import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface PortfolioViewProps {
   profile: WorkspaceProfile;
@@ -61,6 +63,7 @@ export function PortfolioView({
   };
 
   const syncedProjectCount = (profile.projects || []).filter((p) => p.addedToPortfolio).length;
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
 
   const standaloneHtml = useMemo(() => {
     if (!savedPortfolio) return '';
@@ -303,6 +306,131 @@ export function PortfolioView({
           )}
         </div>
       </div>
+
+      {/* Resume-Linked Portfolio Suggestions (Optional & User-Controlled) */}
+      {(() => {
+        const dismissed = new Set(interlinkBundle.settings.dismissedSuggestionIds);
+        const autofill = interlinkBundle.portfolioAutofill;
+        const portfolioItems: InterlinkStripItem[] = [];
+
+        const applyHeaderContact = () => {
+          if (autofill.displayName) setDisplayName(autofill.displayName);
+          if (autofill.heroHeadline) setHeadline(autofill.heroHeadline);
+          if (autofill.contactEmail) setContactEmail(autofill.contactEmail);
+          if (autofill.githubUrl) setGithubUrl(autofill.githubUrl);
+          if (autofill.linkedinUrl) setLinkedinUrl(autofill.linkedinUrl);
+
+          onUpdateProfile((prev) => {
+            const base = ensurePortfolio(prev);
+            return {
+              ...prev,
+              savedPortfolio: {
+                ...base,
+                displayName: autofill.displayName || base.displayName,
+                heroHeadline: autofill.heroHeadline || base.heroHeadline,
+                aboutBio: base.aboutBio?.trim() ? base.aboutBio : autofill.aboutBio,
+                contactEmail: autofill.contactEmail || base.contactEmail,
+                githubUrl: autofill.githubUrl || base.githubUrl,
+                linkedinUrl: autofill.linkedinUrl || base.linkedinUrl,
+              },
+              updatedAt: new Date().toISOString(),
+            };
+          });
+          flashNotice('Synced headline, contact links, and bio from your Career Profile & Resume.');
+        };
+
+        const existingSkillSet = new Set(
+          (savedPortfolio?.coreSkills || []).map((s) => s.trim().toLowerCase())
+        );
+        const newSkills = autofill.coreSkills.filter(
+          (s) => !existingSkillSet.has(s.trim().toLowerCase())
+        );
+
+        const applySkillsSync = () => {
+          if (newSkills.length === 0) return;
+          onUpdateProfile((prev) => {
+            const base = ensurePortfolio(prev);
+            const merged = [...base.coreSkills];
+            const seen = new Set(merged.map((s) => s.trim().toLowerCase()));
+            for (const skill of autofill.coreSkills) {
+              if (!seen.has(skill.trim().toLowerCase())) {
+                merged.push(skill);
+                seen.add(skill.trim().toLowerCase());
+              }
+            }
+            return {
+              ...prev,
+              savedPortfolio: {
+                ...base,
+                coreSkills: merged,
+              },
+              updatedAt: new Date().toISOString(),
+            };
+          });
+          flashNotice(`Merged ${newSkills.length} resume skill(s) into your Portfolio.`);
+        };
+
+        if (!dismissed.has('portfolio-header-contact')) {
+          const contactSynced =
+            (!autofill.contactEmail || contactEmail === autofill.contactEmail) &&
+            (!autofill.githubUrl || githubUrl === autofill.githubUrl) &&
+            (!autofill.linkedinUrl || linkedinUrl === autofill.linkedinUrl) &&
+            Boolean(savedPortfolio);
+          portfolioItems.push({
+            id: 'portfolio-header-contact',
+            title: 'Sync Name, Headline, Bio & Contact Links',
+            detail:
+              'Populates your portfolio header and contact details from your active resume without overwriting any custom case studies.',
+            meta: [
+              autofill.displayName,
+              autofill.contactEmail || null,
+              autofill.githubUrl ? 'GitHub' : null,
+              autofill.linkedinUrl ? 'LinkedIn' : null,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            applied: contactSynced,
+            actionLabel: 'Sync Header & Links',
+            onApply: applyHeaderContact,
+          });
+        }
+
+        if (autofill.coreSkills.length > 0 && !dismissed.has('portfolio-skills-sync')) {
+          portfolioItems.push({
+            id: 'portfolio-skills-sync',
+            title:
+              newSkills.length > 0
+                ? `Merge ${newSkills.length} Resume Skills into Portfolio`
+                : 'Resume Skills Already Synced',
+            detail:
+              newSkills.length > 0
+                ? `Adds ${newSkills.slice(0, 6).join(', ')}${newSkills.length > 6 ? ` +${newSkills.length - 6} more` : ''} while keeping all your existing custom skills.`
+                : 'All skills detected in your linked resume are already included in your portfolio.',
+            meta: `${autofill.coreSkills.length} total linked skills`,
+            applied: newSkills.length === 0 && Boolean(savedPortfolio),
+            actionLabel: 'Merge Skills',
+            onApply: applySkillsSync,
+          });
+        }
+
+        const applyAllPortfolio = () => {
+          applyHeaderContact();
+          applySkillsSync();
+        };
+
+        return (
+          <ResumeInterlinkStrip
+            profile={profile}
+            bundle={interlinkBundle}
+            onUpdateProfile={onUpdateProfile}
+            featureLabel="Portfolio"
+            subtitle="Pull verified contact links, headline, and resume skills while preserving your custom edits"
+            items={portfolioItems}
+            onApplyAll={applyAllPortfolio}
+            applyAllLabel="Sync All Details"
+          />
+        );
+      })()}
 
       {/* Dynamic Portfolio Data Management Bar */}
       {savedPortfolio ? (

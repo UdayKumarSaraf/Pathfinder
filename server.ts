@@ -3235,16 +3235,41 @@ Return:
     }
   });
 
-  // 13. Mind Map Deep-Dive Study Guide Generator (Embedded detailed info for any clicked node)
+  // 13. Mind Map Deep-Dive Study Guide Generator (NotebookLM-style source-grounded deep dive + course continuation)
   app.post('/api/ai/mindmap-node-detail', async (req, res) => {
     try {
-      const { nodeLabel, nodeNotes, whyImportant, importance, ancestorPath, profileContext } = req.body ?? {};
+      const {
+        nodeLabel,
+        nodeNotes,
+        whyImportant,
+        importance,
+        ancestorPath,
+        sources,
+        connectedCourseHint,
+        profileContext,
+      } = req.body ?? {};
       if (!nodeLabel || typeof nodeLabel !== 'string') {
         return res.status(400).json({ error: 'Node label is required.' });
       }
 
+      const sourceList = Array.isArray(sources) ? sources.slice(0, 6) : [];
+      const sourceBlock =
+        sourceList.length > 0
+          ? sourceList
+              .map(
+                (s: { title?: string; kind?: string; content?: string; url?: string }, idx: number) =>
+                  `[Source ${idx + 1}: ${String(s.title || 'Resource').slice(0, 80)} (${s.kind || 'notes'})] ${String(s.content || s.url || '').slice(0, 1100)}`
+              )
+              .join('\n')
+          : 'No extra user sources attached (use authoritative engineering knowledge + learner profile).';
+
+      const courseHintText =
+        connectedCourseHint && typeof connectedCourseHint === 'string'
+          ? connectedCourseHint.slice(0, 600)
+          : 'None matched yet.';
+
       const ai = getAiClient();
-      const prompt = `Create a deeply detailed, practical study and execution guide embedded for this Mind Map topic node.
+      const prompt = `Create a deeply detailed, NotebookLM-style study briefing and continuation guide for this clicked Mind Map node.
 
 Topic Node: "${nodeLabel}"
 Importance Tier: ${importance || 'recommended'}
@@ -3252,16 +3277,22 @@ Why Important: ${whyImportant || 'Not specified'}
 Existing Notes: ${nodeNotes || 'None'}
 Mind Map Path: ${(ancestorPath || []).join(' > ') || nodeLabel}
 Learner Context: ${profileContext?.currentRole || 'Engineer'} -> ${profileContext?.targetRole || 'Target Role'} (Deadline: ${profileContext?.targetDeadline || '4 weeks'})
+Connected Course Material Available in App: ${courseHintText}
+
+Optional Attached User Sources:
+${sourceBlock}
 
 Generate:
-1. overview: Clear, thorough 2-paragraph technical explanation covering what it is, how it works in real production systems, and where it fits in the overall architecture.
-2. keyConcepts: 4-5 essential sub-concepts ({ title, explanation }) explaining concrete mechanics—no surface-level fluff.
-3. prerequisites: 3-4 foundational concepts or tools to know beforehand.
-4. pitfalls: 3-4 common real-world mistakes, anti-patterns, or debugging traps engineers hit.
-5. codeOrExample: A crisp, realistic, runnable code snippet, architecture flow, or configuration example illustrating best practices for "${nodeLabel}".
-6. interviewQuestions: 3 realistic technical or scenario interview questions ({ question, strongAnswer }) with concise senior-level answers.
-7. resources: 3-4 high-signal free learning resources ({ title, url, type }) using real authoritative official documentation URLs (e.g. MDN Web Docs, Python docs, FastAPI docs, React docs, PostgreSQL docs, AWS/Kubernetes official docs).
-8. practiceChecklist: 4-5 hands-on verification tasks (array of strings) the learner can check off to prove mastery.`;
+1. overview: Clear, thorough 2-paragraph technical explanation covering what "${nodeLabel}" is, how it works in real production systems for ${profileContext?.targetRole || 'the target role'}, and how it connects to the parent topic. Ground in the attached sources whenever relevant.
+2. courseBridgeExcerpt: A crisp 1-paragraph learning teaser (4–5 sentences) teaching the essential foundational concept right here, then clearly pointing out what deeper hands-on lessons and capstones await in the connected course material.
+3. sourceCitations: 1–4 short citation notes referencing which attached sources or authoritative docs informed this briefing (array of strings).
+4. keyConcepts: 4-5 essential sub-concepts ({ title, explanation }) explaining concrete mechanics—no surface-level fluff.
+5. prerequisites: 3-4 foundational concepts or tools to know beforehand.
+6. pitfalls: 3-4 common real-world mistakes, anti-patterns, or debugging traps engineers hit.
+7. codeOrExample: A crisp, realistic, runnable code snippet, architecture flow, or configuration example illustrating best practices for "${nodeLabel}".
+8. interviewQuestions: 3 realistic technical or scenario interview questions ({ question, strongAnswer }) with concise senior-level answers.
+9. resources: 3-4 high-signal free learning resources ({ title, url, type }) using real authoritative official documentation URLs (e.g. MDN Web Docs, Python docs, FastAPI docs, React docs, PostgreSQL docs, AWS/Kubernetes official docs).
+10. practiceChecklist: 4-5 hands-on verification tasks (array of strings) the learner can check off to prove mastery.`;
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
@@ -3269,12 +3300,14 @@ Generate:
           contents: prompt,
           config: {
             systemInstruction:
-              'You are a Principal Engineer and technical educator writing concise, high-density, production-accurate embedded study guides for interactive mind maps.',
+              'You are a Principal Engineer and technical educator writing concise, high-density, NotebookLM-style source-grounded study guides for interactive mind maps.',
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
                 overview: { type: Type.STRING },
+                courseBridgeExcerpt: { type: Type.STRING },
+                sourceCitations: { type: Type.ARRAY, items: { type: Type.STRING } },
                 keyConcepts: {
                   type: Type.ARRAY,
                   items: {
@@ -3316,6 +3349,8 @@ Generate:
               },
               required: [
                 'overview',
+                'courseBridgeExcerpt',
+                'sourceCitations',
                 'keyConcepts',
                 'prerequisites',
                 'pitfalls',
@@ -3330,6 +3365,166 @@ Generate:
       );
 
       return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 13b. NotebookLM-Style Multi-Source Mind Map Synthesizer
+  app.post('/api/ai/mindmap-from-sources', async (req, res) => {
+    try {
+      const { focusTopic, sources, profileContext } = req.body ?? {};
+      const cleanTopic = typeof focusTopic === 'string' ? focusTopic.trim() : '';
+      const sourceList = Array.isArray(sources) ? sources.slice(0, 8) : [];
+
+      if (!cleanTopic && sourceList.length === 0) {
+        return res.status(400).json({ error: 'Provide a focus topic or attach at least one source.' });
+      }
+
+      const sourceBlock =
+        sourceList.length > 0
+          ? sourceList
+              .map(
+                (s: { title?: string; kind?: string; content?: string; url?: string }, idx: number) =>
+                  `[Source ${idx + 1}: ${String(s.title || 'Untitled').slice(0, 80)} (${s.kind || 'notes'})]\n${String(s.content || s.url || '').slice(0, 1800)}`
+              )
+              .join('\n\n')
+          : 'No custom sources attached — synthesize from authoritative industry curriculum for the focus topic.';
+
+      const ai = getAiClient();
+      const prompt = `Build a NotebookLM-style interactive hierarchical knowledge Mind Map.
+
+Focus Topic / Role: ${cleanTopic || profileContext?.targetRole || 'Career & Technical Mastery'}
+Learner Context: ${profileContext?.currentRole || 'Engineer'} -> ${profileContext?.targetRole || cleanTopic || 'Target Role'} (Skills: ${(profileContext?.skills || []).slice(0, 10).join(', ') || 'General'})
+
+Selected Sources to Ground the Mind Map:
+${sourceBlock}
+
+Requirements:
+- Return a crisp root node + 5 to 6 top-level domain branches + 3 to 4 concrete child topics per branch (including specific technologies, languages like Python/TypeScript/SQL, architectures, protocols, and real-world workflows so clicking any node leads to deep study material and connected courses).
+- Mark critical skills as "must-know", standard ones as "recommended", and stretch topics as "optional".
+- Keep labels concise (2–5 words) like Google NotebookLM mind map nodes so the horizontal tree is clean and scannable.
+- Put rich 1-2 sentence explanations in notes and production/interview significance in whyImportant.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a Knowledge Architect creating clean, scannable NotebookLM-style interactive mind maps grounded in user sources and engineering reality.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: { type: Type.STRING },
+                mindMap: {
+                  type: Type.OBJECT,
+                  properties: {
+                    rootLabel: { type: Type.STRING },
+                    rootNotes: { type: Type.STRING },
+                    branches: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          label: { type: Type.STRING },
+                          notes: { type: Type.STRING },
+                          importance: { type: Type.STRING },
+                          whyImportant: { type: Type.STRING },
+                          children: {
+                            type: Type.ARRAY,
+                            items: {
+                              type: Type.OBJECT,
+                              properties: {
+                                label: { type: Type.STRING },
+                                notes: { type: Type.STRING },
+                                importance: { type: Type.STRING },
+                                whyImportant: { type: Type.STRING },
+                              },
+                              required: ['label', 'notes', 'importance', 'whyImportant'],
+                            },
+                          },
+                        },
+                        required: ['label', 'notes', 'importance', 'whyImportant', 'children'],
+                      },
+                    },
+                  },
+                  required: ['rootLabel', 'rootNotes', 'branches'],
+                },
+              },
+              required: ['summary', 'mindMap'],
+            },
+          },
+        })
+      );
+
+      return res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err: unknown) {
+      const { status, message } = extractErrorDetails(err);
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // 13c. Detailed Mind Map Report / Executive Study Document Generator
+  app.post('/api/ai/mindmap-report', async (req, res) => {
+    try {
+      const { rootLabel, outlineText, sources, connectedCourses, profileContext } = req.body ?? {};
+      if (!outlineText || typeof outlineText !== 'string') {
+        return res.status(400).json({ error: 'Mind map outline is required to generate a report.' });
+      }
+
+      const sourceSummary = Array.isArray(sources) && sources.length > 0
+        ? sources.map((s: { title?: string; kind?: string }) => `- ${s.title} (${s.kind})`).join('\n')
+        : '- Workspace Knowledge Graph';
+
+      const coursesSummary = Array.isArray(connectedCourses) && connectedCourses.length > 0
+        ? connectedCourses.map((c: string) => `- ${c}`).join('\n')
+        : '- Custom & Curated Courses Hub';
+
+      const ai = getAiClient();
+      const prompt = `Synthesize a comprehensive, publication-grade Study Briefing & Executive Report Document from this interactive Mind Map (in the style of a Google NotebookLM Briefing Document).
+
+Mind Map Topic: ${rootLabel || profileContext?.targetRole || 'Knowledge Map'}
+Target Role: ${profileContext?.targetRole || 'Not specified'}
+Attached Sources:
+${sourceSummary}
+
+Connected Courses in Workspace:
+${coursesSummary}
+
+Complete Mind Map Hierarchy & Node Notes:
+${outlineText.slice(0, 12000)}
+
+Write a clear, structured Markdown report containing:
+# [Document Title]
+## 1. Executive Summary & Core Thesis
+## 2. Architecture & Domain Map (How the Branches Interconnect)
+## 3. Branch-by-Branch Deep Study Breakdown (covering key concepts, practical workflows, and Must-Know priorities)
+## 4. Critical Gaps, Common Pitfalls & Interview Readiness Checks
+## 5. Connected Course Continuation Path (mapping branches to the available courses and recommended next lessons)
+## 6. Source Grounding & 14-Day Execution Checklist
+
+Use clean Markdown headings, crisp bullet points, bold terminology, and actionable engineering insights. Do not wrap the response in code fences.`;
+
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a Principal Engineer and technical writer producing crisp, high-signal NotebookLM-style study briefing documents in clean Markdown.',
+          },
+        })
+      );
+
+      const markdown = (response.text ?? '').trim();
+      return res.json({
+        title: `${rootLabel || 'Mind Map'} — Comprehensive Study Report`,
+        markdown,
+        generatedAt: new Date().toISOString(),
+      });
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });

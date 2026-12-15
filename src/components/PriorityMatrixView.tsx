@@ -16,6 +16,12 @@ import {
   WorkspaceProfile,
 } from '../types';
 import { uid } from '../utils/workspaceHelpers';
+import {
+  applyAllTaskSuggestionsToProfile,
+  applyTaskSuggestionToProfile,
+  buildResumeInterlinkBundle,
+} from '../utils/resumeInterlink';
+import { ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface PriorityMatrixViewProps {
   profile: WorkspaceProfile;
@@ -224,6 +230,7 @@ export function PriorityMatrixView({ profile, onUpdateProfile }: PriorityMatrixV
   };
 
   const completedCount = profile.tasks.filter((t) => t.completed).length;
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
 
   return (
     <div className="space-y-5">
@@ -278,6 +285,30 @@ export function PriorityMatrixView({ profile, onUpdateProfile }: PriorityMatrixV
           </button>
         </div>
       </div>
+
+      {/* Resume-Linked Auto-Suggestions (User Controlled) */}
+      <ResumeInterlinkStrip
+        profile={profile}
+        bundle={interlinkBundle}
+        onUpdateProfile={onUpdateProfile}
+        featureLabel="Priority Matrix"
+        subtitle="Add resume-derived tasks to your matrix or keep your own custom priorities."
+        items={interlinkBundle.suggestedTasks.map((t) => ({
+          id: t.id,
+          title: t.title,
+          detail: t.description,
+          meta: `${t.sourceLabel} · Impact ${t.impact}/10 · Speed ${t.speed}/10 · ${t.effort}`,
+          applied: t.alreadyAdded,
+          actionLabel: 'Add to Matrix',
+          onApply: () => onUpdateProfile((prev) => applyTaskSuggestionToProfile(prev, t)),
+        }))}
+        onApplyAll={() =>
+          onUpdateProfile((prev) =>
+            applyAllTaskSuggestionsToProfile(prev, interlinkBundle.suggestedTasks)
+          )
+        }
+        applyAllLabel="Add All Tasks"
+      />
 
       {/* Pro Mode Custom Scoring Weight Sliders */}
       {isPro && (

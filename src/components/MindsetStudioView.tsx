@@ -26,6 +26,8 @@ import {
 import { generateMindsetSessionWithAI } from '../services/aiClient';
 import { MindsetAmbienceEngine, splitScriptForSpeech } from '../utils/mindsetAudioEngine';
 import { uid } from '../utils/workspaceHelpers';
+import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
+import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface MindsetStudioViewProps {
   profile: WorkspaceProfile;
@@ -72,6 +74,7 @@ function getDefaultMindset(profile: WorkspaceProfile): MindsetStudioState {
 
 export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioViewProps) {
   const mindset = getDefaultMindset(profile);
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
 
   // Generator state
   const [milestoneFocus, setMilestoneFocus] = useState(mindset.visualizationMilestone || '');
@@ -466,6 +469,111 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
           Start 60-Second Calm Reset
         </button>
       </div>
+
+      {/* Resume-Linked Mindset & Confidence Suggestions (Optional & User-Controlled) */}
+      {(() => {
+        const dismissed = new Set(interlinkBundle.settings.dismissedSuggestionIds);
+        const ma = interlinkBundle.mindsetAutofill;
+        const existingAffTexts = new Set(
+          mindset.affirmations.map((a) => a.text.trim().toLowerCase())
+        );
+
+        const mindsetItems: InterlinkStripItem[] = [];
+
+        if (ma.milestoneFocus && !dismissed.has('mindset-milestone-focus')) {
+          const isApplied =
+            milestoneFocus.trim().toLowerCase() === ma.milestoneFocus.trim().toLowerCase();
+          mindsetItems.push({
+            id: 'mindset-milestone-focus',
+            title: `Visualization Milestone: ${ma.milestoneFocus}`,
+            detail:
+              'Sets your visualization focus to your current career goal from Profile Studio so your generated audio script matches your active target.',
+            meta: 'Updates milestone focus only — keeps your saved scripts intact',
+            applied: isApplied,
+            actionLabel: 'Use Milestone Focus',
+            onApply: () => {
+              setMilestoneFocus(ma.milestoneFocus);
+              updateMindset((prev) => ({
+                ...prev,
+                visualizationMilestone: ma.milestoneFocus,
+              }));
+            },
+          });
+        }
+
+        ma.affirmations.forEach((aff) => {
+          if (dismissed.has(aff.id)) return;
+          const alreadyAdded = existingAffTexts.has(aff.text.trim().toLowerCase());
+          mindsetItems.push({
+            id: aff.id,
+            title: aff.category,
+            detail: aff.text,
+            meta: 'Grounded in your linked resume & target role',
+            applied: alreadyAdded,
+            actionLabel: 'Add Affirmation',
+            onApply: () => {
+              updateMindset((prev) => {
+                if (
+                  prev.affirmations.some(
+                    (a) => a.text.trim().toLowerCase() === aff.text.trim().toLowerCase()
+                  )
+                ) {
+                  return prev;
+                }
+                const nextAff: MindsetAffirmation = {
+                  id: uid('aff'),
+                  text: aff.text,
+                  category: aff.category,
+                  favorite: false,
+                };
+                return {
+                  ...prev,
+                  affirmations: [nextAff, ...prev.affirmations],
+                };
+              });
+            },
+          });
+        });
+
+        const applyAllMindset = () => {
+          if (ma.milestoneFocus) {
+            setMilestoneFocus(ma.milestoneFocus);
+          }
+          updateMindset((prev) => {
+            const seen = new Set(prev.affirmations.map((a) => a.text.trim().toLowerCase()));
+            const additions: MindsetAffirmation[] = [];
+            for (const aff of ma.affirmations) {
+              if (!dismissed.has(aff.id) && !seen.has(aff.text.trim().toLowerCase())) {
+                additions.push({
+                  id: uid('aff'),
+                  text: aff.text,
+                  category: aff.category,
+                  favorite: false,
+                });
+                seen.add(aff.text.trim().toLowerCase());
+              }
+            }
+            return {
+              ...prev,
+              visualizationMilestone: ma.milestoneFocus || prev.visualizationMilestone,
+              affirmations: [...additions, ...prev.affirmations],
+            };
+          });
+        };
+
+        return (
+          <ResumeInterlinkStrip
+            profile={profile}
+            bundle={interlinkBundle}
+            onUpdateProfile={onUpdateProfile}
+            featureLabel="Mindset"
+            subtitle="Career-grounded visualization focus and affirmations synced from your resume — keep or edit freely"
+            items={mindsetItems}
+            onApplyAll={applyAllMindset}
+            applyAllLabel="Add All to Mindset"
+          />
+        );
+      })()}
 
       {/* ================= DUAL-LAYER AUDIO PLAYER & BREATHING SANCTUARY ================= */}
       <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6">

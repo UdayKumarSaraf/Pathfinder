@@ -9,6 +9,7 @@ export type FeatureKey =
   | 'roadmap'
   | 'daily-focus'
   | 'courses'
+  | 'well-kept-secrets'
   | 'projects'
   | 'portfolio'
   | 'ats'

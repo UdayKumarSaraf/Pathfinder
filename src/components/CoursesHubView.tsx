@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   GraduationCap,
   BookOpen,
@@ -38,11 +38,18 @@ import {
   FutureRoleCourseBlueprint,
 } from '../data/coursesCatalog';
 import { generateCourseWithAI, generateProjectScaffoldWithAI } from '../services/aiClient';
+import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
+import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 
 interface CoursesHubViewProps {
   profile: WorkspaceProfile;
   onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
   onOpenProjectInStudio: (projectId: string) => void;
+  initialCourseId?: string | null;
+  initialLessonId?: string | null;
+  initialGeneratorTopic?: string | null;
+  initialGeneratorGoal?: string | null;
+  navigationSeq?: number;
 }
 
 type CourseReaderTab = 'lessons' | 'mindmap-roadmap' | 'projects';
@@ -102,11 +109,45 @@ export function CoursesHubView({
   profile,
   onUpdateProfile,
   onOpenProjectInStudio,
+  initialCourseId,
+  initialLessonId,
+  initialGeneratorTopic,
+  initialGeneratorGoal,
+  navigationSeq,
 }: CoursesHubViewProps) {
   const allCourses = useMemo(
     () => [...(profile.customCourses || []), ...CURATED_COURSES],
     [profile.customCourses]
   );
+
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
+
+  const resumeMatchedCourses = useMemo(() => {
+    if (!interlinkBundle.hasContext || interlinkBundle.recommendedCourseKeywords.length === 0) {
+      return [];
+    }
+    const keywords = interlinkBundle.recommendedCourseKeywords.map((k) => k.toLowerCase());
+    return allCourses
+      .map((course) => {
+        const haystack = [
+          course.title,
+          course.subtitle,
+          course.category,
+          ...course.modules.map((m) => `${m.title} ${m.objective}`),
+        ]
+          .join(' ')
+          .toLowerCase();
+        let score = 0;
+        for (const kw of keywords) {
+          if (kw.length >= 2 && haystack.includes(kw)) score += 1;
+        }
+        return { course, score };
+      })
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((entry) => entry.course);
+  }, [allCourses, interlinkBundle]);
 
   const completedLessonIds = profile.completedLessonIds || [];
   const lessonNotes = profile.lessonNotes || {};
@@ -150,6 +191,64 @@ export function CoursesHubView({
   const [genLoading, setGenLoading] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  // Sync deep-links from Interactive Mind Map (continue matching course/lesson or build dedicated custom course)
+  useEffect(() => {
+    if (!navigationSeq) return;
+    if (initialCourseId) {
+      const targetCourse = allCourses.find((c) => c.id === initialCourseId);
+      if (targetCourse) {
+        setShowGenerator(false);
+        setActiveCourseId(targetCourse.id);
+        setReaderTab('lessons');
+        const allCourseLessons = targetCourse.modules.flatMap((m) => m.lessons);
+        const targetLesson =
+          (initialLessonId && allCourseLessons.find((l) => l.id === initialLessonId)) ||
+          allCourseLessons[0];
+        if (targetLesson) {
+          setActiveLessonId(targetLesson.id);
+        }
+      }
+      return;
+    }
+    if (initialGeneratorTopic) {
+      setActiveCourseId(null);
+      setShowGenerator(true);
+      setGenTopic(initialGeneratorTopic);
+      if (initialGeneratorGoal) {
+        setGenGoal(initialGeneratorGoal);
+      }
+      setCustomBranches([
+        {
+          id: `br_mm_0`,
+          branch: `${initialGeneratorTopic} Core Foundations`,
+          mustKnow: true,
+          enabled: true,
+          topics: [
+            { label: `${initialGeneratorTopic} Mental Model & Setup`, enabled: true },
+            { label: 'Production Architecture & Key Patterns', enabled: true },
+          ],
+        },
+        {
+          id: `br_mm_1`,
+          branch: 'Real-World Scenarios & Debugging',
+          mustKnow: true,
+          enabled: true,
+          topics: [
+            { label: 'Common Failure Modes & Safeguards', enabled: true },
+            { label: 'Verification, Testing & Deployment', enabled: true },
+          ],
+        },
+      ]);
+    }
+  }, [
+    navigationSeq,
+    initialCourseId,
+    initialLessonId,
+    initialGeneratorTopic,
+    initialGeneratorGoal,
+    allCourses,
+  ]);
 
   const applyBlueprint = (bp: FutureRoleCourseBlueprint) => {
     setSelectedBlueprintId(bp.id);
@@ -1571,6 +1670,60 @@ export function CoursesHubView({
           Generate Custom Course
         </button>
       </div>
+
+      {/* Resume-Linked Course Suggestions (Optional & User-Controlled) */}
+      {(() => {
+        const dismissed = new Set(interlinkBundle.settings.dismissedSuggestionIds);
+        const courseItems: InterlinkStripItem[] = [];
+        if (interlinkBundle.suggestedCustomCourseTopic && !dismissed.has('course-custom-topic')) {
+          courseItems.push({
+            id: 'course-custom-topic',
+            title: `Custom Course: ${interlinkBundle.suggestedCustomCourseTopic}`,
+            detail: `Pre-fills the Mind Map & Roadmap Course Customizer using your target role (${interlinkBundle.effectiveTargetRole || 'Career Goal'}) and identified skill gaps.`,
+            meta: interlinkBundle.gapSkills.length > 0
+              ? `Focus gaps: ${interlinkBundle.gapSkills.slice(0, 4).join(', ')}`
+              : 'Tailored to your linked resume',
+            actionLabel: 'Open in Customizer',
+            onApply: () => {
+              setGenTopic(interlinkBundle.suggestedCustomCourseTopic);
+              setGenGoal(
+                interlinkBundle.gapSkills.length > 0
+                  ? `Bridge key resume skill gaps (${interlinkBundle.gapSkills.slice(0, 4).join(', ')}) for ${interlinkBundle.effectiveTargetRole || 'my target role'} with real-world labs.`
+                  : `Advance practical mastery for ${interlinkBundle.effectiveTargetRole || 'my target role'} based on my linked resume.`
+              );
+              setShowGenerator(true);
+            },
+          });
+        }
+        resumeMatchedCourses.forEach((course) => {
+          const itemId = `course-match-${course.id}`;
+          if (dismissed.has(itemId)) return;
+          const totalLessons = course.modules.reduce((sum, m) => sum + m.lessons.length, 0);
+          courseItems.push({
+            id: itemId,
+            title: course.title,
+            detail: course.subtitle,
+            meta: `${course.category} · ${LEVEL_META[course.level].shortLabel} · ${totalLessons} lessons`,
+            actionLabel: 'Open Course',
+            onApply: () => {
+              setActiveCourseId(course.id);
+              setActiveLessonId(course.modules[0]?.lessons[0]?.id || null);
+              setReaderTab('lessons');
+            },
+          });
+        });
+
+        return (
+          <ResumeInterlinkStrip
+            profile={profile}
+            bundle={interlinkBundle}
+            onUpdateProfile={onUpdateProfile}
+            featureLabel="Courses"
+            subtitle="Matched from your resume skills and target role gaps — pick any course or keep browsing freely"
+            items={courseItems}
+          />
+        );
+      })()}
 
       {/* Mind Map & Roadmap Custom Course Studio */}
       {showGenerator && (

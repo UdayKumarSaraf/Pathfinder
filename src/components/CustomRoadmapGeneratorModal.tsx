@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   Loader2,
@@ -18,6 +18,7 @@ import {
 } from '../services/aiClient';
 import { WorkspaceProfile } from '../types';
 import { ModalPortal } from './ModalPortal';
+import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
 
 export type RoadmapApplyMode =
   | 'replace-both'
@@ -77,14 +78,27 @@ export function CustomRoadmapGeneratorModal({
   onClose,
   onGenerated,
 }: CustomRoadmapGeneratorModalProps) {
+  const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
+
   const [targetRole, setTargetRole] = useState(
-    profile.customRoadmapMeta?.targetRole || profile.targetRole || ''
+    profile.customRoadmapMeta?.targetRole ||
+      interlinkBundle.effectiveTargetRole ||
+      profile.targetRole ||
+      ''
   );
   const [currentSkillsText, setCurrentSkillsText] = useState(
-    (profile.customRoadmapMeta?.currentSkills || profile.skills || []).join(', ')
+    (profile.customRoadmapMeta?.currentSkills?.length
+      ? profile.customRoadmapMeta.currentSkills
+      : interlinkBundle.effectiveSkills.length
+        ? interlinkBundle.effectiveSkills
+        : profile.skills || []
+    ).join(', ')
   );
   const [targetSkillsText, setTargetSkillsText] = useState(
-    (profile.customRoadmapMeta?.targetSkills || []).join(', ')
+    (profile.customRoadmapMeta?.targetSkills?.length
+      ? profile.customRoadmapMeta.targetSkills
+      : interlinkBundle.gapSkills
+    ).join(', ')
   );
   const [experienceLevel, setExperienceLevel] = useState(
     profile.customRoadmapMeta?.experienceLevel || 'Senior (5+ yrs)'
@@ -93,6 +107,20 @@ export function CustomRoadmapGeneratorModal({
     profile.customRoadmapMeta?.timeline || profile.targetDeadline || ''
   );
   const [focusNote, setFocusNote] = useState('');
+
+  // Refresh defaults from resume when modal opens if user hasn't filled custom values
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!targetRole.trim() && interlinkBundle.effectiveTargetRole) {
+      setTargetRole(interlinkBundle.effectiveTargetRole);
+    }
+    if (!currentSkillsText.trim() && interlinkBundle.effectiveSkills.length > 0) {
+      setCurrentSkillsText(interlinkBundle.effectiveSkills.join(', '));
+    }
+    if (!targetSkillsText.trim() && interlinkBundle.gapSkills.length > 0) {
+      setTargetSkillsText(interlinkBundle.gapSkills.join(', '));
+    }
+  }, [isOpen, interlinkBundle]);
   const [applyMode, setApplyMode] = useState<RoadmapApplyMode>(defaultApplyMode);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

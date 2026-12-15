@@ -373,6 +373,8 @@ export async function generateCustomRoleRoadmapWithAI(params: {
 
 export interface MindMapNodeDetailResponse {
   overview: string;
+  courseBridgeExcerpt?: string;
+  sourceCitations?: string[];
   keyConcepts: { title: string; explanation: string }[];
   prerequisites: string[];
   pitfalls: string[];
@@ -382,6 +384,13 @@ export interface MindMapNodeDetailResponse {
   practiceChecklist: string[];
 }
 
+export interface MindMapSourcePayload {
+  title: string;
+  kind: string;
+  content: string;
+  url?: string;
+}
+
 export async function generateMindMapNodeDetailWithAI(params: {
   nodeLabel: string;
   nodeNotes: string;
@@ -389,6 +398,8 @@ export async function generateMindMapNodeDetailWithAI(params: {
   importance?: string;
   ancestorPath: string[];
   sourceUrl?: string;
+  sources?: MindMapSourcePayload[];
+  connectedCourseHint?: string;
   profile: WorkspaceProfile;
 }): Promise<MindMapNodeDetailResponse> {
   return postJson<MindMapNodeDetailResponse>('/api/ai/mindmap-node-detail', {
@@ -398,6 +409,62 @@ export async function generateMindMapNodeDetailWithAI(params: {
     importance: params.importance || 'recommended',
     ancestorPath: params.ancestorPath,
     sourceUrl: params.sourceUrl || '',
+    sources: params.sources || [],
+    connectedCourseHint: params.connectedCourseHint || '',
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export interface MindMapFromSourcesResponse {
+  summary: string;
+  mindMap: {
+    rootLabel: string;
+    rootNotes: string;
+    branches: {
+      label: string;
+      notes: string;
+      importance: string;
+      whyImportant: string;
+      children: {
+        label: string;
+        notes: string;
+        importance: string;
+        whyImportant: string;
+      }[];
+    }[];
+  };
+}
+
+export async function generateMindMapFromSourcesWithAI(params: {
+  focusTopic: string;
+  sources: MindMapSourcePayload[];
+  profile: WorkspaceProfile;
+}): Promise<MindMapFromSourcesResponse> {
+  return postJson<MindMapFromSourcesResponse>('/api/ai/mindmap-from-sources', {
+    focusTopic: params.focusTopic,
+    sources: params.sources,
+    profileContext: buildProfileContext(params.profile),
+  });
+}
+
+export interface MindMapReportResponse {
+  title: string;
+  markdown: string;
+  generatedAt: string;
+}
+
+export async function generateMindMapReportWithAI(params: {
+  rootLabel: string;
+  outlineText: string;
+  sources: { title: string; kind: string }[];
+  connectedCourses: string[];
+  profile: WorkspaceProfile;
+}): Promise<MindMapReportResponse> {
+  return postJson<MindMapReportResponse>('/api/ai/mindmap-report', {
+    rootLabel: params.rootLabel,
+    outlineText: params.outlineText,
+    sources: params.sources,
+    connectedCourses: params.connectedCourses,
     profileContext: buildProfileContext(params.profile),
   });
 }

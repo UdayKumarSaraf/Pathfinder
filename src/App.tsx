@@ -26,6 +26,7 @@ import {
   UserCircle2,
   Loader2,
   Cloud,
+  Shield,
   ShieldCheck,
   Crown,
   KeyRound,
@@ -97,6 +98,9 @@ const DailyFocusTrackerView = React.lazy(() =>
 );
 const CoursesHubView = React.lazy(() =>
   import('./components/CoursesHubView').then((m) => ({ default: m.CoursesHubView }))
+);
+const WellKeptSecretsView = React.lazy(() =>
+  import('./components/WellKeptSecretsView').then((m) => ({ default: m.WellKeptSecretsView }))
 );
 const ProjectsStudioView = React.lazy(() =>
   import('./components/ProjectsStudioView').then((m) => ({ default: m.ProjectsStudioView }))
@@ -206,6 +210,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: <GraduationCap className="w-4 h-4 shrink-0" />,
   },
   {
+    id: 'well-kept-secrets',
+    group: 'learn-build',
+    label: 'Well-Kept Secrets Lab',
+    shortLabel: 'Security Lab',
+    icon: <Shield className="w-4 h-4 shrink-0" />,
+  },
+  {
     id: 'projects',
     group: 'learn-build',
     label: 'Projects & Git Deploy',
@@ -260,7 +271,8 @@ const NEXT_VIEW_MAP: Record<WorkspaceView, WorkspaceView> = {
   'mind-map': 'roadmap',
   roadmap: 'daily-focus',
   'daily-focus': 'courses',
-  courses: 'projects',
+  courses: 'well-kept-secrets',
+  'well-kept-secrets': 'projects',
   projects: 'portfolio',
   portfolio: 'ats',
   ats: 'google-workspace',
@@ -330,6 +342,7 @@ const GATED_VIEW_FEATURE_MAP: Partial<Record<WorkspaceView, FeatureKey>> = {
   roadmap: 'roadmap',
   'daily-focus': 'daily-focus',
   courses: 'courses',
+  'well-kept-secrets': 'well-kept-secrets',
   projects: 'projects',
   portfolio: 'portfolio',
   ats: 'ats',
@@ -374,6 +387,14 @@ export default function App() {
     initialRoute.view === 'admin' ? 'overview' : initialRoute.view
   );
   const [focusedProjectId, setFocusedProjectId] = useState<string | null>(null);
+  const [focusedCourseTarget, setFocusedCourseTarget] = useState<{
+    courseId?: string;
+    lessonId?: string;
+    createTopic?: string;
+    createGoal?: string;
+    seq: number;
+  } | null>(null);
+  const [focusedSecurityChapterId, setFocusedSecurityChapterId] = useState<string | null>(null);
   const [workspaceHubInitialTab, setWorkspaceHubInitialTab] = useState<'gmail' | 'sheets'>('gmail');
   const [supportPromptTrigger, setSupportPromptTrigger] = useState<{ id: number; text?: string } | null>(null);
   const [installGuideTrigger, setInstallGuideTrigger] = useState<number>(0);
@@ -890,6 +911,34 @@ export default function App() {
       }
     },
     []
+  );
+
+  const handleOpenCourseLesson = useCallback(
+    (courseId: string, lessonId?: string) => {
+      setFocusedCourseTarget({ courseId, lessonId, seq: Date.now() });
+      navigateToView('courses');
+    },
+    [navigateToView]
+  );
+
+  const handleCreateCourseForTopic = useCallback(
+    (topicTitle: string, goalNote?: string) => {
+      setFocusedCourseTarget({
+        createTopic: topicTitle,
+        createGoal: goalNote,
+        seq: Date.now(),
+      });
+      navigateToView('courses');
+    },
+    [navigateToView]
+  );
+
+  const handleOpenSecurityLab = useCallback(
+    (chapterId?: string) => {
+      setFocusedSecurityChapterId(chapterId || null);
+      navigateToView('well-kept-secrets');
+    },
+    [navigateToView]
   );
 
   const handleBuildProjectForTopic = useCallback(
@@ -1481,6 +1530,9 @@ export default function App() {
                     profile={activeProfile}
                     onUpdateProfile={updateActiveProfile}
                     onBuildProjectForTopic={handleBuildProjectForTopic}
+                    onOpenCourseLesson={handleOpenCourseLesson}
+                    onCreateCourseForTopic={handleCreateCourseForTopic}
+                    onOpenSecurityLab={handleOpenSecurityLab}
                   />
                 )}
                 {activeView === 'roadmap' && (
@@ -1505,6 +1557,19 @@ export default function App() {
                     profile={activeProfile}
                     onUpdateProfile={updateActiveProfile}
                     onOpenProjectInStudio={handleOpenProjectInStudio}
+                    initialCourseId={focusedCourseTarget?.courseId ?? null}
+                    initialLessonId={focusedCourseTarget?.lessonId ?? null}
+                    initialGeneratorTopic={focusedCourseTarget?.createTopic ?? null}
+                    initialGeneratorGoal={focusedCourseTarget?.createGoal ?? null}
+                    navigationSeq={focusedCourseTarget?.seq ?? 0}
+                  />
+                )}
+                {activeView === 'well-kept-secrets' && (
+                  <WellKeptSecretsView
+                    profile={activeProfile}
+                    onUpdateProfile={updateActiveProfile}
+                    initialChapterId={focusedSecurityChapterId}
+                    onNavigateToMindMap={() => navigateToView('mind-map')}
                   />
                 )}
                 {activeView === 'projects' && (
