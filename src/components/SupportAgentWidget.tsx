@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Bookmark,
@@ -545,46 +546,49 @@ export function SupportAgentWidget({
 
   return (
     <>
-      {/* Dual Floating Launcher Dock: Google AI Mode + AI Support */}
-      {!open && (
-        <div className="landscape-compact-fab fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-3 sm:right-4 z-40 flex items-center gap-1.5 max-w-[calc(100vw-1.5rem)]">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('ai-mode');
-              setOpen(true);
-            }}
-            aria-label="Open Google AI Mode (Gemini Free)"
-            className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full shadow-md bg-white/95 dark:bg-[#111827]/95 backdrop-blur-sm border border-indigo-200 dark:border-indigo-700/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            <span className="hidden lg:inline">Google AI Mode</span>
-            <span className="lg:hidden">AI Mode</span>
-          </button>
-
-          {supportEnabled && (
+      {/* Dual Floating Launcher Dock: Google AI Mode + AI Support (portaled cleanly without scroll lock) */}
+      {!open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="landscape-compact-fab fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-3 sm:right-4 z-40 flex flex-wrap items-center justify-end gap-1.5 max-w-[calc(100vw-1.5rem)]">
             <button
               type="button"
               onClick={() => {
-                setActiveTab('support');
+                setActiveTab('ai-mode');
                 setOpen(true);
-                setUnreadAdminReply(false);
               }}
-              aria-label="Open AI Support Agent"
-              className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full shadow-md bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
+              aria-label="Open Google AI Mode (Gemini Free)"
+              className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full shadow-md bg-white/95 dark:bg-[#111827]/95 backdrop-blur-sm border border-indigo-200 dark:border-indigo-700/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
             >
-              <span className="relative flex items-center justify-center">
-                <Headphones className="w-3.5 h-3.5" />
-                {unreadAdminReply && (
-                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />
-                )}
-              </span>
-              <span className="hidden lg:inline">AI Support</span>
-              <span className="lg:hidden">Help</span>
+              <Sparkles className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span className="hidden xl:inline">Google AI Mode</span>
+              <span className="xl:hidden">AI Mode</span>
             </button>
-          )}
-        </div>
-      )}
+
+            {supportEnabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('support');
+                  setOpen(true);
+                  setUnreadAdminReply(false);
+                }}
+                aria-label="Open AI Support Agent"
+                className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full shadow-md bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
+              >
+                <span className="relative flex items-center justify-center">
+                  <Headphones className="w-3.5 h-3.5" />
+                  {unreadAdminReply && (
+                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />
+                  )}
+                </span>
+                <span className="hidden xl:inline">AI Support</span>
+                <span className="xl:hidden">Help</span>
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
 
       {/* Expandable Unified Sheet/Drawer: Mobile Native Bottom Sheet + Desktop Popover */}
       {open && (

@@ -1630,9 +1630,9 @@ export function OverviewDashboardView({
               })}
             </div>
 
-            {/* Desktop Comparison Table (Zero horizontal scroll, responsive column density) */}
-            <div className="hidden md:block">
-              <table className="w-full table-fixed text-left border-collapse text-xs">
+            {/* Desktop Comparison Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full min-w-[600px] table-fixed text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-[11px] uppercase tracking-wider text-slate-500">
                     <th className="py-2.5 px-4 font-semibold w-[32%]">Workspace</th>

@@ -11,6 +11,28 @@ import {
 } from '../types/platform';
 import { getTelemetrySessionId } from './adminClient';
 
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  timeoutMs = 25000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err: unknown) {
+    if ((err as { name?: string })?.name === 'AbortError') {
+      throw new Error('The request timed out. Please try again.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function parseJsonResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -30,7 +52,7 @@ export async function fetchPublicPlatformConfig(
     params.set('email', userEmail.trim().toLowerCase());
   }
   const qs = params.toString() ? `?${params.toString()}` : '';
-  const res = await fetch(`/api/platform/config${qs}`);
+  const res = await fetchWithTimeout(`/api/platform/config${qs}`, undefined, 20000);
   return parseJsonResponse(res);
 }
 
@@ -50,14 +72,18 @@ export async function sendSupportChatMessage(payload: {
   shouldEscalate: boolean;
   ticketId: string;
 }> {
-  const res = await fetch('/api/support/chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...payload,
-      sessionId: getTelemetrySessionId(),
-    }),
-  });
+  const res = await fetchWithTimeout(
+    '/api/support/chat',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        sessionId: getTelemetrySessionId(),
+      }),
+    },
+    65000
+  );
   return parseJsonResponse(res);
 }
 
@@ -70,20 +96,24 @@ export async function escalateSupportTicket(payload: {
   ticketId?: string;
   messages?: SupportMessage[];
 }): Promise<{ ticket: SupportTicket }> {
-  const res = await fetch('/api/support/escalate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...payload,
-      sessionId: getTelemetrySessionId(),
-    }),
-  });
+  const res = await fetchWithTimeout(
+    '/api/support/escalate',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        sessionId: getTelemetrySessionId(),
+      }),
+    },
+    25000
+  );
   return parseJsonResponse(res);
 }
 
 export async function fetchMySupportTickets(): Promise<{ tickets: SupportTicket[] }> {
   const sid = encodeURIComponent(getTelemetrySessionId());
-  const res = await fetch(`/api/support/tickets?sessionId=${sid}`);
+  const res = await fetchWithTimeout(`/api/support/tickets?sessionId=${sid}`, undefined, 20000);
   return parseJsonResponse(res);
 }
 
@@ -116,11 +146,15 @@ export async function sendGoogleAiModeQuery(payload: {
     currentRoute?: string;
   };
 }): Promise<GoogleAiModeResponse> {
-  const res = await fetch('/api/ai/google-ai-mode', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  const res = await fetchWithTimeout(
+    '/api/ai/google-ai-mode',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    65000
+  );
   return parseJsonResponse(res);
 }
 
@@ -148,7 +182,7 @@ async function buildOwnerPortalHeaders(
 
 export async function getPortalAuthStatus(token?: string | null): Promise<AdminPortalAuthStatus> {
   const headers = await buildOwnerPortalHeaders(token);
-  const res = await fetch('/api/admin-portal/auth/status', { headers });
+  const res = await fetchWithTimeout('/api/admin-portal/auth/status', { headers });
   return parseJsonResponse(res);
 }
 
@@ -159,7 +193,7 @@ export async function signupAdminPortal(payload: {
   accessCode?: string;
 }): Promise<{ token: string; expiresAt: string; admin: AdminPortalUserInfo }> {
   const headers = await buildOwnerPortalHeaders(null, true);
-  const res = await fetch('/api/admin-portal/auth/signup', {
+  const res = await fetchWithTimeout('/api/admin-portal/auth/signup', {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
@@ -173,7 +207,7 @@ export async function loginAdminPortal(payload: {
   masterPasscode?: string;
 }): Promise<{ token: string; expiresAt: string; admin: AdminPortalUserInfo }> {
   const headers = await buildOwnerPortalHeaders(null, true);
-  const res = await fetch('/api/admin-portal/auth/login', {
+  const res = await fetchWithTimeout('/api/admin-portal/auth/login', {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
@@ -183,7 +217,7 @@ export async function loginAdminPortal(payload: {
 
 export async function logoutAdminPortal(token: string): Promise<void> {
   const headers = await buildOwnerPortalHeaders(token);
-  await fetch('/api/admin-portal/auth/logout', {
+  await fetchWithTimeout('/api/admin-portal/auth/logout', {
     method: 'POST',
     headers,
   }).catch(() => {});
@@ -191,7 +225,7 @@ export async function logoutAdminPortal(token: string): Promise<void> {
 
 export async function fetchAdminPortalDashboard(token: string): Promise<AdminPortalDashboardData> {
   const headers = await buildOwnerPortalHeaders(token);
-  const res = await fetch('/api/admin-portal/dashboard', { headers });
+  const res = await fetchWithTimeout('/api/admin-portal/dashboard', { headers });
   return parseJsonResponse(res);
 }
 
@@ -200,7 +234,7 @@ export async function saveAdminPortalConfig(
   config: PlatformConfig
 ): Promise<{ config: PlatformConfig; broadcastCount: number }> {
   const headers = await buildOwnerPortalHeaders(token, true);
-  const res = await fetch('/api/admin-portal/config', {
+  const res = await fetchWithTimeout('/api/admin-portal/config', {
     method: 'PUT',
     headers,
     body: JSON.stringify({ config }),
@@ -220,7 +254,7 @@ export async function upsertUserPlanOverride(
   }
 ): Promise<{ userOverrides: UserPlanOverride[] }> {
   const headers = await buildOwnerPortalHeaders(token, true);
-  const res = await fetch('/api/admin-portal/users', {
+  const res = await fetchWithTimeout('/api/admin-portal/users', {
     method: 'POST',
     headers,
     body: JSON.stringify(override),
@@ -233,7 +267,7 @@ export async function deleteUserPlanOverride(
   email: string
 ): Promise<{ userOverrides: UserPlanOverride[] }> {
   const headers = await buildOwnerPortalHeaders(token);
-  const res = await fetch(`/api/admin-portal/users/${encodeURIComponent(email)}`, {
+  const res = await fetchWithTimeout(`/api/admin-portal/users/${encodeURIComponent(email)}`, {
     method: 'DELETE',
     headers,
   });
@@ -247,7 +281,7 @@ export async function replyToSupportTicket(
   status?: SupportTicket['status']
 ): Promise<{ ticket: SupportTicket }> {
   const headers = await buildOwnerPortalHeaders(token, true);
-  const res = await fetch(`/api/admin-portal/tickets/${encodeURIComponent(ticketId)}/reply`, {
+  const res = await fetchWithTimeout(`/api/admin-portal/tickets/${encodeURIComponent(ticketId)}/reply`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ replyText, status }),
@@ -261,7 +295,7 @@ export async function updateSupportTicketStatus(
   status: SupportTicket['status']
 ): Promise<{ ticket: SupportTicket }> {
   const headers = await buildOwnerPortalHeaders(token, true);
-  const res = await fetch(`/api/admin-portal/tickets/${encodeURIComponent(ticketId)}/status`, {
+  const res = await fetchWithTimeout(`/api/admin-portal/tickets/${encodeURIComponent(ticketId)}/status`, {
     method: 'PATCH',
     headers,
     body: JSON.stringify({ status }),
@@ -299,22 +333,26 @@ export interface QaWorkbookMeta {
 
 export async function fetchPortalQaWorkbookMeta(token: string): Promise<QaWorkbookMeta> {
   const headers = await buildOwnerPortalHeaders(token);
-  const res = await fetch('/api/admin-portal/qa-workbook/meta', { headers });
+  const res = await fetchWithTimeout('/api/admin-portal/qa-workbook/meta', { headers });
   return parseJsonResponse<QaWorkbookMeta>(res);
 }
 
 export async function triggerPortalQaWorkbookRun(token: string): Promise<QaWorkbookMeta> {
   const headers = await buildOwnerPortalHeaders(token, true);
-  const res = await fetch('/api/admin-portal/qa-workbook/run', {
-    method: 'POST',
-    headers,
-  });
+  const res = await fetchWithTimeout(
+    '/api/admin-portal/qa-workbook/run',
+    {
+      method: 'POST',
+      headers,
+    },
+    60000
+  );
   return parseJsonResponse<QaWorkbookMeta>(res);
 }
 
 export async function downloadPortalQaWorkbook(token: string): Promise<string> {
   const headers = await buildOwnerPortalHeaders(token);
-  const res = await fetch('/api/admin-portal/qa-workbook/download', { headers });
+  const res = await fetchWithTimeout('/api/admin-portal/qa-workbook/download', { headers }, 35000);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err?.error || `Failed to download QA workbook (${res.status})`);

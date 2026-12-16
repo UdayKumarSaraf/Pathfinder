@@ -405,14 +405,49 @@ export function CareerProfileStudioView({
     );
   };
 
-  // Sync draft when switching workspaces
+  const lastSyncedDetailsJsonRef = useRef(JSON.stringify(hub.details));
+  const lastSyncedSkillsRef = useRef(hub.details.skills.join(', '));
+  const lastSyncedCertsRef = useRef(hub.details.certifications.join(', '));
+  const lastSyncedLangsRef = useRef(hub.details.languages.join(', '));
+
+  // Sync draft when switching workspaces or when external updates happen without active unsaved edits
   useEffect(() => {
     setDraftDetails(hub.details);
-    setSkillsInput(hub.details.skills.join(', '));
-    setCertsInput(hub.details.certifications.join(', '));
-    setLangsInput(hub.details.languages.join(', '));
+    const nextSkills = hub.details.skills.join(', ');
+    const nextCerts = hub.details.certifications.join(', ');
+    const nextLangs = hub.details.languages.join(', ');
+    setSkillsInput(nextSkills);
+    setCertsInput(nextCerts);
+    setLangsInput(nextLangs);
+    lastSyncedDetailsJsonRef.current = JSON.stringify(hub.details);
+    lastSyncedSkillsRef.current = nextSkills;
+    lastSyncedCertsRef.current = nextCerts;
+    lastSyncedLangsRef.current = nextLangs;
     setConfirmClearProfile(false);
   }, [profile.id]);
+
+  useEffect(() => {
+    const incomingJson = JSON.stringify(hub.details);
+    if (incomingJson === lastSyncedDetailsJsonRef.current) return;
+    const isDraftClean =
+      JSON.stringify(draftDetails) === lastSyncedDetailsJsonRef.current &&
+      skillsInput === lastSyncedSkillsRef.current &&
+      certsInput === lastSyncedCertsRef.current &&
+      langsInput === lastSyncedLangsRef.current;
+    if (isDraftClean) {
+      const nextSkills = hub.details.skills.join(', ');
+      const nextCerts = hub.details.certifications.join(', ');
+      const nextLangs = hub.details.languages.join(', ');
+      setDraftDetails(hub.details);
+      setSkillsInput(nextSkills);
+      setCertsInput(nextCerts);
+      setLangsInput(nextLangs);
+      lastSyncedDetailsJsonRef.current = incomingJson;
+      lastSyncedSkillsRef.current = nextSkills;
+      lastSyncedCertsRef.current = nextCerts;
+      lastSyncedLangsRef.current = nextLangs;
+    }
+  }, [hub.details, draftDetails, skillsInput, certsInput, langsInput]);
 
   // ---- TAB 2: Resumes & Cover Letters Vault State ----
   const [docFilter, setDocFilter] = useState<'all' | CareerDocumentKind>('all');
@@ -548,6 +583,10 @@ export function CareerProfileStudioView({
     };
 
     setDraftDetails(nextDetails);
+    lastSyncedDetailsJsonRef.current = JSON.stringify(nextDetails);
+    lastSyncedSkillsRef.current = parsedSkills.join(', ');
+    lastSyncedCertsRef.current = parsedCerts.join(', ');
+    lastSyncedLangsRef.current = parsedLangs.join(', ');
     if (nextDetails.desiredRole.trim()) {
       setOptDesiredRole(nextDetails.desiredRole.trim());
       setBuilderTargetRole(nextDetails.desiredRole.trim());
@@ -582,10 +621,17 @@ export function CareerProfileStudioView({
     const nextResumes = nextHub.documents.filter((d) => d.kind === 'resume');
     const nextPrimary = nextResumes.find((r) => r.isPrimary) || nextResumes[0] || null;
 
+    const nextSkills = nextDetails.skills.join(', ');
+    const nextCerts = nextDetails.certifications.join(', ');
+    const nextLangs = nextDetails.languages.join(', ');
     setDraftDetails(nextDetails);
-    setSkillsInput(nextDetails.skills.join(', '));
-    setCertsInput(nextDetails.certifications.join(', '));
-    setLangsInput(nextDetails.languages.join(', '));
+    setSkillsInput(nextSkills);
+    setCertsInput(nextCerts);
+    setLangsInput(nextLangs);
+    lastSyncedDetailsJsonRef.current = JSON.stringify(nextDetails);
+    lastSyncedSkillsRef.current = nextSkills;
+    lastSyncedCertsRef.current = nextCerts;
+    lastSyncedLangsRef.current = nextLangs;
     setOptDesiredRole(nextDetails.desiredRole || nextProfile.targetRole || '');
     setBuilderTargetRole(nextDetails.desiredRole || nextProfile.targetRole || '');
     setOptResumeId(nextPrimary?.id || '');

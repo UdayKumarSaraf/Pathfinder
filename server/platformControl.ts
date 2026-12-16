@@ -49,6 +49,33 @@ const AUTH_RATE_LIMIT_MAX = 12;
 const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_SUPPORT_TICKETS = 200;
 
+function safeParseSupportAiJson<T>(raw: string, fallback: T): T {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return fallback;
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const candidate = (fenced ? fenced[1] : trimmed).trim();
+  const tryParse = (s: string): T | null => {
+    try {
+      return JSON.parse(s) as T;
+    } catch {
+      try {
+        return JSON.parse(s.replace(/,\s*([}\]])/g, '$1')) as T;
+      } catch {
+        return null;
+      }
+    }
+  };
+  const direct = tryParse(candidate);
+  if (direct !== null) return direct;
+  const firstObj = candidate.indexOf('{');
+  const lastObj = candidate.lastIndexOf('}');
+  if (firstObj !== -1 && lastObj > firstObj) {
+    const sliced = tryParse(candidate.slice(firstObj, lastObj + 1));
+    if (sliced !== null) return sliced;
+  }
+  return fallback;
+}
+
 interface StoredAdminAccount {
   id: string;
   fullName: string;
@@ -1313,11 +1340,15 @@ INSTRUCTIONS:
         })
       );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+      const parsed = safeParseSupportAiJson<{
         reply?: string;
         shouldEscalate?: boolean;
         suggestedActions?: { label: string; route?: string; action?: string }[];
-      };
+      }>(response.text ?? '{}', {
+        reply: (response.text ?? '').trim().slice(0, 1800) || undefined,
+        shouldEscalate: false,
+        suggestedActions: [],
+      });
 
       const safeReply =
         cleanMultiline(parsed.reply || '', 1800) ||

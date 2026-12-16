@@ -78,7 +78,7 @@ export async function generateWorkspaceWithAI(params: {
   coachTone: CoachTone;
   prioritizationFramework: PrioritizationFramework;
 }): Promise<GeneratedWorkspacePayload> {
-  return postJson<GeneratedWorkspacePayload>('/api/ai/generate-workspace', params);
+  return postJson<GeneratedWorkspacePayload>('/api/ai/generate-workspace', params, 95000);
 }
 
 export interface DeadlineSuggestionOption {
@@ -228,7 +228,7 @@ export async function generateRepoKitWithAI(params: {
     techStack: params.techStack,
     includeCiDocker: params.includeCiDocker,
     profileContext: buildProfileContext(params.profile),
-  });
+  }, 95000);
 }
 
 export async function generatePortfolioSpecWithAI(params: {
@@ -292,7 +292,8 @@ export async function generateInterviewReportWithAI(params: {
       difficulty: params.difficulty,
       history: params.history,
       profileContext: buildProfileContext(params.profile),
-    }
+    },
+    95000
   );
 }
 
@@ -350,7 +351,7 @@ export async function synthesizeMindsetSpeechWithAI(params: {
   voice?: string;
   ensureLanguage?: boolean;
 }): Promise<MindsetSpeechResponse> {
-  return postJson<MindsetSpeechResponse>('/api/ai/mindset-tts', params);
+  return postJson<MindsetSpeechResponse>('/api/ai/mindset-tts', params, 95000);
 }
 
 export interface CustomRoleRoadmapResponse {
@@ -408,7 +409,7 @@ export async function generateCustomRoleRoadmapWithAI(params: {
     timeline: params.timeline,
     focusNote: params.focusNote || '',
     profileContext: buildProfileContext(params.profile),
-  });
+  }, 95000);
 }
 
 export interface MindMapNodeDetailResponse {
@@ -452,7 +453,7 @@ export async function generateMindMapNodeDetailWithAI(params: {
     sources: params.sources || [],
     connectedCourseHint: params.connectedCourseHint || '',
     profileContext: buildProfileContext(params.profile),
-  });
+  }, 95000);
 }
 
 export interface MindMapFromSourcesResponse {
@@ -484,7 +485,7 @@ export async function generateMindMapFromSourcesWithAI(params: {
     focusTopic: params.focusTopic,
     sources: params.sources,
     profileContext: buildProfileContext(params.profile),
-  });
+  }, 95000);
 }
 
 export interface MindMapReportResponse {
@@ -506,7 +507,7 @@ export async function generateMindMapReportWithAI(params: {
     sources: params.sources,
     connectedCourses: params.connectedCourses,
     profileContext: buildProfileContext(params.profile),
-  });
+  }, 95000);
 }
 
 export interface ProjectScaffoldResponse {
@@ -539,7 +540,7 @@ export async function generateProjectScaffoldWithAI(params: {
     stack: params.stack,
     customRequirements: params.customRequirements || '',
     profileContext: buildProfileContext(params.profile),
-  });
+  }, 95000);
 }
 
 export interface GeneratedCourseResponse {
@@ -587,7 +588,7 @@ export async function generateCourseWithAI(params: {
     level: params.level,
     goalNote: params.goalNote || '',
     profileContext: buildProfileContext(params.profile),
-  });
+  }, 95000);
 }
 
 export interface ScenarioStepResponse {
@@ -655,7 +656,7 @@ export async function extractDocumentTextWithAI(params: {
   base64Data: string;
   extractProfileFields?: boolean;
 }): Promise<ExtractDocumentResponse> {
-  return postJson<ExtractDocumentResponse>('/api/ai/extract-document-text', params);
+  return postJson<ExtractDocumentResponse>('/api/ai/extract-document-text', params, 95000);
 }
 
 export interface OptimizeProfileResumeResponse {
@@ -679,7 +680,7 @@ export async function optimizeProfileResumeWithAI(params: {
   profileDetails: CareerProfileDetails;
   coachTone?: CoachTone;
 }): Promise<OptimizeProfileResumeResponse> {
-  return postJson<OptimizeProfileResumeResponse>('/api/ai/optimize-profile-resume', params);
+  return postJson<OptimizeProfileResumeResponse>('/api/ai/optimize-profile-resume', params, 95000);
 }
 
 export interface BuildTailoredResumeResponse {
@@ -703,7 +704,7 @@ export async function buildTailoredResumeWithAI(params: {
   templateStyle: ResumeTemplateStyle;
   customKeywords?: string[];
 }): Promise<BuildTailoredResumeResponse> {
-  return postJson<BuildTailoredResumeResponse>('/api/ai/build-tailored-resume', params);
+  return postJson<BuildTailoredResumeResponse>('/api/ai/build-tailored-resume', params, 95000);
 }
 
 export interface DynamicStaticResumeResponse {
@@ -744,7 +745,7 @@ export async function buildDynamicOrStaticResumeWithAI(params: {
   targetRole?: string;
   profileDetails?: CareerProfileDetails;
 }): Promise<DynamicStaticResumeResponse> {
-  return postJson<DynamicStaticResumeResponse>('/api/ai/build-dynamic-static-resume', params);
+  return postJson<DynamicStaticResumeResponse>('/api/ai/build-dynamic-static-resume', params, 95000);
 }
 
 export interface XyzCoverLetterResponse {
@@ -819,7 +820,8 @@ export async function generateFutureSkillsAdvisorWithAI(params: {
 }): Promise<import('../types').FutureSkillsAdvisorReport> {
   return postJson<import('../types').FutureSkillsAdvisorReport>(
     '/api/ai/future-skills-advisor',
-    params
+    params,
+    95000
   );
 }
 

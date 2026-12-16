@@ -236,10 +236,19 @@ export function MockInterviewerView({
       const chunks = splitScriptForSpeech(script);
       const rate = profile.mindset?.speakingRate ?? 0.9;
       const vol = profile.mindset?.voiceVolume ?? 0.9;
+      const preferredLang = profile.mindset?.preferredLanguage || 'en-US';
+      const langPrefix = preferredLang.split('-')[0].toLowerCase();
+      const voices = window.speechSynthesis.getVoices();
+      const matchingVoice =
+        voices.find((v) => v.lang.toLowerCase() === preferredLang.toLowerCase()) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix)) ||
+        null;
 
       const speakIdx = (idx: number) => {
         if (calmSessionIdRef.current !== sessionId || idx >= chunks.length) return;
         const u = new SpeechSynthesisUtterance(chunks[idx]);
+        u.lang = preferredLang;
+        if (matchingVoice) u.voice = matchingVoice;
         u.rate = rate;
         u.volume = vol;
         u.onend = () => {

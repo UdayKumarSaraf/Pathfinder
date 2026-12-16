@@ -54,6 +54,81 @@ function normalizeAiJsonText(raw: string): string {
   }
 }
 
+function repairJsonControlCharsAndCommas(input: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (escaped) {
+      out += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && inString) {
+      out += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      out += ch;
+      continue;
+    }
+    if (inString) {
+      if (ch === '\n') {
+        out += '\\n';
+        continue;
+      }
+      if (ch === '\r') {
+        out += '\\r';
+        continue;
+      }
+      if (ch === '\t') {
+        out += '\\t';
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out.replace(/,\s*([}\]])/g, '$1');
+}
+
+function safeParseAiJson<T = any>(raw: string, fallback?: T): T {
+  const cleaned = normalizeAiJsonText(raw || '');
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const repaired = repairJsonControlCharsAndCommas(cleaned);
+    try {
+      return JSON.parse(repaired) as T;
+    } catch (err) {
+      const firstObj = repaired.indexOf('{');
+      const lastObj = repaired.lastIndexOf('}');
+      if (firstObj !== -1 && lastObj > firstObj) {
+        try {
+          return JSON.parse(repaired.slice(firstObj, lastObj + 1)) as T;
+        } catch {
+          // continue
+        }
+      }
+      const firstArr = repaired.indexOf('[');
+      const lastArr = repaired.lastIndexOf(']');
+      if (firstArr !== -1 && lastArr > firstArr) {
+        try {
+          return JSON.parse(repaired.slice(firstArr, lastArr + 1)) as T;
+        } catch {
+          // continue
+        }
+      }
+      if (fallback !== undefined) {
+        return fallback;
+      }
+      throw err;
+    }
+  }
+}
+
 function getErrorStatusCode(err: unknown): number {
   const e = err as { statusCode?: number; status?: number; code?: number; message?: string };
   if (typeof e?.statusCode === 'number') return e.statusCode;
@@ -178,9 +253,43 @@ function getAiClient(): GoogleGenAI {
     };
 
     const runInteractionsFallback = async () => {
-      if (hasTools || typeof reqObj.contents !== 'string') {
+      if (hasTools) {
         return null;
       }
+
+      let interactionInput: unknown = null;
+      if (typeof reqObj.contents === 'string') {
+        interactionInput = reqObj.contents;
+      } else if (Array.isArray(reqObj.contents)) {
+        const blocks: Array<Record<string, unknown>> = [];
+        for (const turn of reqObj.contents as Array<{
+          parts?: Array<{
+            text?: string;
+            inlineData?: { mimeType?: string; data?: string };
+          }>;
+        }>) {
+          if (!turn || !Array.isArray(turn.parts)) continue;
+          for (const part of turn.parts) {
+            if (typeof part?.text === 'string' && part.text.trim()) {
+              blocks.push({ type: 'text', text: part.text });
+            } else if (part?.inlineData?.data && part?.inlineData?.mimeType) {
+              const mime = part.inlineData.mimeType;
+              blocks.push(
+                mime.startsWith('image/')
+                  ? { type: 'image', mime_type: mime, data: part.inlineData.data }
+                  : { type: 'document', mime_type: mime, data: part.inlineData.data }
+              );
+            }
+          }
+        }
+        if (blocks.length === 0) return null;
+        interactionInput = blocks.every((b) => b.type === 'text')
+          ? blocks.map((b) => String(b.text || '')).join('\n\n')
+          : blocks;
+      } else {
+        return null;
+      }
+
       const interactionsAi = getInteractionsAiClient();
       const responseFormat = isJsonRequested
         ? {
@@ -194,7 +303,7 @@ function getAiClient(): GoogleGenAI {
       const interaction = await withTimeout(
         interactionsAi.interactions.create({
           model: FREE_LITE_MODEL_NAME,
-          input: reqObj.contents,
+          input: interactionInput as Parameters<typeof interactionsAi.interactions.create>[0]['input'],
           ...(typeof reqObj.config?.systemInstruction === 'string'
             ? { system_instruction: reqObj.config.systemInstruction }
             : {}),
@@ -365,7 +474,7 @@ function frameworkPrompt(framework: string): string {
   }
 }
 
-async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promise<T> {
+async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
@@ -1330,7 +1439,7 @@ Requirements:
       );
 
       const text = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(text);
+      const parsed = safeParseAiJson(text);
       return res.json(parsed);
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
@@ -1419,7 +1528,7 @@ Return JSON with:
       );
 
       const text = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(text);
+      const parsed = safeParseAiJson(text);
       return res.json(parsed);
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
@@ -1562,27 +1671,22 @@ Return JSON with:
         ? `Extract the complete, accurate plain text of this document (${fileName || 'resume'}) preserving sections and bullet points. Also extract every profile detail explicitly present in the document (including desiredRole if stated or clearly implied by headline/objective; leave empty strings/arrays for fields not present — never invent details).`
         : `Extract the complete, accurate plain text of this document (${fileName || 'document'}) preserving section headings, dates, and bullet points without omitting or inventing anything.`;
 
-      const userParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
-        directPlainText
-          ? [
-              {
-                text: `${prompt}\n\nDOCUMENT TEXT:\n${directPlainText.slice(0, 32000)}`,
-              },
-            ]
-          : [
-              { text: prompt },
-              { inlineData: { mimeType: safeMime, data: base64Data } },
-            ];
+      const requestContents = directPlainText
+        ? `${prompt}\n\nDOCUMENT TEXT:\n${directPlainText.slice(0, 32000)}`
+        : [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType: safeMime, data: base64Data } },
+              ],
+            },
+          ];
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
           model: FREE_LITE_MODEL_NAME,
-          contents: [
-            {
-              role: 'user',
-              parts: userParts,
-            },
-          ],
+          contents: requestContents,
           config: {
             responseMimeType: 'application/json',
             responseSchema: {
@@ -1662,7 +1766,7 @@ Return JSON with:
       );
 
       const text = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(text);
+      const parsed = safeParseAiJson<Record<string, any>>(text);
       return res.json({
         ...parsed,
         extractedText: parsed.extractedText || directPlainText,
@@ -1673,9 +1777,47 @@ Return JSON with:
           typeof req.body?.fileName === 'string'
             ? req.body.fileName.replace(/\.[^.]+$/, '')
             : 'Uploaded Resume';
+        const lines = directPlainText
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        const emailMatch = directPlainText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+        const phoneMatch = directPlainText.match(/(?:\+?\d[\d\s().-]{7,}\d)/);
+        const linkedinMatch = directPlainText.match(/https?:\/\/(?:www\.)?linkedin\.com\/[^\s)]+/i);
+        const githubMatch = directPlainText.match(/https?:\/\/(?:www\.)?github\.com\/[^\s)]+/i);
+        const yearsMatch = directPlainText.match(/(\d+\+?\s*(?:years?|yrs?))\s+(?:of\s+)?(?:experience|exp)/i);
+        const commonSkills = [
+          'Python', 'TypeScript', 'JavaScript', 'React', 'Node.js', 'FastAPI', 'SQL',
+          'PostgreSQL', 'Docker', 'Kubernetes', 'AWS', 'GCP', 'Azure', 'UiPath', 'RPA',
+          'LangChain', 'LLM', 'RAG', 'Git', 'CI/CD', 'REST APIs', 'Java', 'Go', 'Terraform',
+        ];
+        const lowerText = directPlainText.toLowerCase();
+        const foundSkills = commonSkills.filter((sk) => lowerText.includes(sk.toLowerCase()));
         return res.json({
           extractedText: directPlainText,
           suggestedTitle: cleanFileName,
+          ...(req.body?.extractProfileFields
+            ? {
+                parsedProfile: {
+                  fullName: lines[0] && lines[0].length < 60 && !lines[0].includes('@') ? lines[0] : '',
+                  headline: '',
+                  email: emailMatch ? emailMatch[0] : '',
+                  phone: phoneMatch ? phoneMatch[0].trim() : '',
+                  location: '',
+                  linkedinUrl: linkedinMatch ? linkedinMatch[0] : '',
+                  githubUrl: githubMatch ? githubMatch[0] : '',
+                  portfolioUrl: '',
+                  currentRole: '',
+                  desiredRole: '',
+                  yearsExperience: yearsMatch ? yearsMatch[1] : '',
+                  summary: '',
+                  skills: foundSkills,
+                  certifications: [],
+                  experiences: [],
+                  education: [],
+                },
+              }
+            : {}),
         });
       }
       const { status, message } = extractErrorDetails(err);
@@ -1819,7 +1961,7 @@ Deliver strictly grounded, truthful optimization guidance (NEVER invent fake emp
       );
 
       const text = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(text);
+      const parsed = safeParseAiJson(text);
       return res.json(parsed);
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
@@ -2009,7 +2151,7 @@ CRITICAL TRUTHFULNESS & QUALITY RULES:
       );
 
       const text = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(text);
+      const parsed = safeParseAiJson(text);
       return res.json(parsed);
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
@@ -2145,7 +2287,7 @@ ${cleanCv.slice(0, 12000) || JSON.stringify(profileDetails || {}, null, 2).slice
         })
       );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseAiJson<Record<string, any>>(response.text ?? '{}');
       const sectionWordCounts = {
         contactInfo: countWordsExact(parsed.contactInfo),
         professionalSummary: countWordsExact(parsed.professionalSummary),
@@ -2252,7 +2394,7 @@ ${cleanJd.slice(0, 8000) || '(Align with Target Role above)'}
         })
       );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseAiJson<Record<string, any>>(response.text ?? '{}');
       const wordCount = countWordsExact(parsed.coverLetterText);
       return res.json({
         ...parsed,
@@ -2318,7 +2460,7 @@ Rules:
           })
         );
 
-        const parsed = JSON.parse((response.text ?? '{}').trim());
+        const parsed = safeParseAiJson<Record<string, any>>(response.text ?? '{}');
         return res.json({
           action: 'post-writer',
           ...parsed,
@@ -2371,7 +2513,7 @@ Deliver:
         })
       );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseAiJson<Record<string, any>>(response.text ?? '{}');
       return res.json({
         action: 'profile-pack',
         ...parsed,
@@ -2509,7 +2651,7 @@ STRICT OUTPUT RULES:
         })
       );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseAiJson<Record<string, any>>(response.text ?? '{}');
       return res.json({
         id: `fskills_${Date.now()}`,
         createdAt: new Date().toISOString(),
@@ -2620,7 +2762,7 @@ Deliver:
       );
 
       const text = (response.text ?? '{}').trim();
-      return res.json(JSON.parse(text));
+      return res.json(safeParseAiJson(text));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -2684,7 +2826,7 @@ Return 3 to 4 actionable child nodes, each with a concise label (3-6 words) and 
       );
 
       const text = (response.text ?? '{}').trim();
-      return res.json(JSON.parse(text));
+      return res.json(safeParseAiJson(text));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -2760,7 +2902,7 @@ Also provide regionTips: 3 concise ATS parsing tips specific to ${targetRegion}.
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -2821,7 +2963,7 @@ Generate 5 natural, credible, non-stuffed resume bullet points (with quantified 
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -2896,7 +3038,7 @@ Generate:
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -3001,7 +3143,7 @@ Provide:
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -3076,7 +3218,7 @@ Generate:
         })
       );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseAiJson<Record<string, any>>(response.text ?? '{}');
       return res.json({
         ...parsed,
         displayName: displayName || 'Portfolio Owner',
@@ -3187,7 +3329,7 @@ Instructions:
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -3295,7 +3437,7 @@ Deliver:
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -3379,7 +3521,7 @@ Generate (ALL strictly in ${targetLangLabel}):
         1
       );
 
-      const parsed = JSON.parse(normalizeAiJsonText(interaction.output_text ?? '{}'));
+      const parsed = safeParseAiJson<Record<string, any>>(interaction.output_text ?? '{}');
       return res.json({ ...parsed, languageCode: targetLangCode });
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
@@ -3474,8 +3616,7 @@ ${JSON.stringify({
         )
       );
 
-      const rawJson = normalizeAiJsonText(interaction.output_text ?? '{}');
-      const parsed = JSON.parse(rawJson);
+      const parsed = safeParseAiJson<Record<string, any>>(interaction.output_text ?? '{}');
       return res.json({
         ...parsed,
         languageCode: langCode,
@@ -3739,7 +3880,7 @@ Return:
         })
       );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseAiJson<Record<string, any>>(response.text ?? '{}');
       return res.json({
         ...parsed,
         meta: {
@@ -3894,7 +4035,7 @@ Generate:
         2
       );
 
-      return res.json(JSON.parse(normalizeAiJsonText(interaction.output_text ?? '{}')));
+      return res.json(safeParseAiJson(interaction.output_text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -3990,7 +4131,7 @@ Requirements:
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -4147,7 +4288,7 @@ Return:
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -4273,7 +4414,7 @@ Generate:
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -4389,7 +4530,7 @@ Instructions:
         })
       );
 
-      return res.json(JSON.parse((response.text ?? '{}').trim()));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
