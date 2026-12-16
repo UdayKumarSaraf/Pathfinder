@@ -2,8 +2,17 @@ export type DomainPreset = 'career' | 'product' | 'skill' | 'custom';
 export type CoachTone = 'strategist' | 'critic' | 'mentor';
 export type PrioritizationFramework = 'impact-speed' | 'eisenhower' | '1-3-5';
 export type ExperienceLevel = 'beginner' | 'pro';
-export type AccentTheme = 'indigo' | 'emerald' | 'amber' | 'rose';
+export type AccentTheme = 'coral' | 'indigo' | 'emerald' | 'amber' | 'rose';
 export type ColorMode = 'light' | 'dark';
+export type UiDesignStyle =
+  | 'bento-flat'
+  | 'glass'
+  | 'neomorphism'
+  | 'skeuomorphic'
+  | 'brutalism'
+  | 'asymmetrical'
+  | 'monochrome'
+  | 'minimal-vintage';
 export type WorkspaceView =
   | 'overview'
   | 'profile'
@@ -28,6 +37,8 @@ export interface WorkspacePreferences {
   experienceLevel: ExperienceLevel;
   accentTheme: AccentTheme;
   colorMode: ColorMode;
+  uiDesignStyle?: UiDesignStyle;
+  uiDesignStyleCustomized?: boolean;
   defaultView: WorkspaceView;
   impactWeight?: number; // Pro mode scoring weight (1-5)
   speedWeight?: number; // Pro mode scoring weight (1-5)
@@ -794,6 +805,7 @@ export const FRAMEWORK_META: Record<
 };
 
 export const ACCENT_META: Record<AccentTheme, { label: string; swatch: string }> = {
+  coral: { label: 'Coral Ember', swatch: '#ff5247' },
   indigo: { label: 'Indigo', swatch: '#4338ca' },
   emerald: { label: 'Emerald', swatch: '#047857' },
   amber: { label: 'Amber', swatch: '#b45309' },

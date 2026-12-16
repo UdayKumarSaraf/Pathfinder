@@ -44,6 +44,7 @@ import { downloadTextFile, uid } from '../utils/workspaceHelpers';
 import { MindsetAmbienceEngine, splitScriptForSpeech } from '../utils/mindsetAudioEngine';
 import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
 import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
+import { LexiconCoachBar } from './LexiconCoachBar';
 
 interface MockInterviewerViewProps {
   profile: WorkspaceProfile;
@@ -1476,7 +1477,10 @@ export function MockInterviewerView({
 
                   {scenarioCoachingTip && (
                     <p className="text-xs text-slate-600 dark:text-slate-300 accent-soft-bg px-3 py-2 rounded-lg">
-                      <strong className="accent-text">Live Signal Hint:</strong> {scenarioCoachingTip}
+                      <strong className="accent-text">Live Signal Hint:</strong> {scenarioCoachingTip}{' '}
+                      <span className="text-slate-500 dark:text-slate-400">
+                        (PwC Two-Way STAR: clarify ambiguous constraints first, then state &quot;I + verb&quot; + metric.)
+                      </span>
                     </p>
                   )}
 
@@ -1488,8 +1492,17 @@ export function MockInterviewerView({
                         setInterimTranscript('');
                         setAnswerDraft(e.target.value);
                       }}
-                      placeholder="Respond directly to the stakeholder as you would live on a call — state your immediate action, trade-off, and verification metric..."
+                      placeholder="Respond directly to the stakeholder as you would live on a call — clarify if needed, then state your immediate action, trade-off, and verification metric..."
                       className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 leading-relaxed resize-y accent-ring"
+                    />
+                    <LexiconCoachBar
+                      text={answerDraft}
+                      targetRole={profile.targetRole}
+                      contextLabel="Live STAR Ownership Verbs & Domain Terms"
+                      compact
+                      onInsertToken={(tok) =>
+                        setAnswerDraft((prev) => (prev.trim() ? `${prev.trim()} I ${tok.toLowerCase()} ` : `I ${tok.toLowerCase()} `))
+                      }
                     />
 
                     {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
@@ -1698,9 +1711,14 @@ export function MockInterviewerView({
                 </div>
 
                 {focusTip && (
-                  <div className="text-xs text-slate-600 dark:text-slate-300 accent-soft-bg p-3 rounded-lg">
-                    <span className="font-semibold accent-text">Coach Tip: </span>
-                    {focusTip}
+                  <div className="text-xs text-slate-600 dark:text-slate-300 accent-soft-bg p-3 rounded-lg space-y-1">
+                    <div>
+                      <span className="font-semibold accent-text">Coach Tip: </span>
+                      {focusTip}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      PwC STAR Two-Way Standard: Ask clarifying questions if scope is ambiguous, keep Situation/Task brief, and anchor Action/Result with &quot;I + active verb&quot; and numeric outcomes.
+                    </div>
                   </div>
                 )}
 
@@ -1714,6 +1732,15 @@ export function MockInterviewerView({
                     }}
                     placeholder="Type your response or click Speak Answer to dictate aloud using your microphone..."
                     className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 leading-relaxed resize-y accent-ring"
+                  />
+                  <LexiconCoachBar
+                    text={answerDraft}
+                    targetRole={profile.targetRole}
+                    contextLabel="STAR Action Verb, Domain Keyword & Metric Check"
+                    compact
+                    onInsertToken={(tok) =>
+                      setAnswerDraft((prev) => (prev.trim() ? `${prev.trim()} I ${tok.toLowerCase()} ` : `I ${tok.toLowerCase()} `))
+                    }
                   />
 
                   {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}

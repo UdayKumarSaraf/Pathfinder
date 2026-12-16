@@ -72,8 +72,10 @@ export function createCleanStarterProfile(ownerName?: string): WorkspaceProfile 
       coachTone: 'strategist',
       prioritizationFramework: 'impact-speed',
       experienceLevel: 'beginner',
-      accentTheme: 'indigo',
+      accentTheme: 'coral',
       colorMode: 'light',
+      uiDesignStyle: 'neomorphism',
+      uiDesignStyleCustomized: false,
       defaultView: 'overview',
       impactWeight: 3,
       speedWeight: 2,
@@ -225,6 +227,15 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
         ...sample.preferences,
         ...raw.preferences,
         defaultView: normalizeDefaultView(raw.preferences?.defaultView),
+        accentTheme: raw.preferences?.uiDesignStyleCustomized
+          ? raw.preferences?.accentTheme || 'coral'
+          : raw.preferences?.accentTheme && raw.preferences.accentTheme !== 'indigo'
+            ? raw.preferences.accentTheme
+            : 'coral',
+        uiDesignStyle: raw.preferences?.uiDesignStyleCustomized
+          ? raw.preferences?.uiDesignStyle || 'neomorphism'
+          : 'neomorphism',
+        uiDesignStyleCustomized: Boolean(raw.preferences?.uiDesignStyleCustomized),
         experienceLevel: raw.preferences?.experienceLevel || 'beginner',
         impactWeight: raw.preferences?.impactWeight ?? 3,
         speedWeight: raw.preferences?.speedWeight ?? 2,
@@ -413,8 +424,16 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
       coachTone: raw.preferences?.coachTone || 'strategist',
       prioritizationFramework: raw.preferences?.prioritizationFramework || 'impact-speed',
       experienceLevel: raw.preferences?.experienceLevel || 'beginner',
-      accentTheme: raw.preferences?.accentTheme || 'indigo',
+      accentTheme: raw.preferences?.uiDesignStyleCustomized
+        ? raw.preferences?.accentTheme || 'coral'
+        : raw.preferences?.accentTheme && raw.preferences.accentTheme !== 'indigo'
+          ? raw.preferences.accentTheme
+          : 'coral',
       colorMode: raw.preferences?.colorMode || 'light',
+      uiDesignStyle: raw.preferences?.uiDesignStyleCustomized
+        ? raw.preferences?.uiDesignStyle || 'neomorphism'
+        : 'neomorphism',
+      uiDesignStyleCustomized: Boolean(raw.preferences?.uiDesignStyleCustomized),
       defaultView: normalizeDefaultView(raw.preferences?.defaultView),
       impactWeight: raw.preferences?.impactWeight ?? 3,
       speedWeight: raw.preferences?.speedWeight ?? 2,

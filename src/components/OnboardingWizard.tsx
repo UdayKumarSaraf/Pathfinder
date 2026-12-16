@@ -221,6 +221,8 @@ export function OnboardingWizard({
             experienceLevel,
             accentTheme,
             colorMode,
+            uiDesignStyle: 'neomorphism',
+            uiDesignStyleCustomized: false,
             defaultView,
             impactWeight: 3,
             speedWeight: 2,

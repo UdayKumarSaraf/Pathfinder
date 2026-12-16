@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import {
   Brain,
   LayoutGrid,
@@ -200,7 +200,7 @@ function computeWorkspaceMetrics(profile: WorkspaceProfile): WorkspaceScoreBreak
 
 function RadialProgressGauge({
   value,
-  size = 112,
+  size = 118,
   stroke = 10,
   label,
 }: {
@@ -209,48 +209,63 @@ function RadialProgressGauge({
   stroke?: number;
   label: string;
 }) {
+  const gradId = useId();
   const clamped = Math.max(0, Math.min(100, value));
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (clamped / 100) * circumference;
 
-  const strokeColor =
-    clamped >= 75 ? '#10b981' : clamped >= 45 ? '#6366f1' : '#f59e0b';
+  const gradStart = clamped >= 75 ? '#34d399' : '#ff944d';
+  const gradEnd = clamped >= 75 ? '#059669' : '#ff4155';
 
   return (
-    <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={stroke}
-          className="text-slate-100 dark:text-slate-800"
-        />
-        {clamped > 0 && (
+    <div
+      className="neo-dial-bezel relative inline-flex items-center justify-center rounded-full p-2 shrink-0"
+      style={{ width: size + 16, height: size + 16 }}
+    >
+      <div
+        className="neo-dial-well relative inline-flex items-center justify-center rounded-full"
+        style={{ width: size, height: size }}
+      >
+        <svg width={size} height={size} className="-rotate-90">
+          <defs>
+            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={gradStart} />
+              <stop offset="100%" stopColor={gradEnd} />
+            </linearGradient>
+          </defs>
           <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
             fill="none"
-            stroke={strokeColor}
+            stroke="currentColor"
             strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
-            className="transition-all duration-500"
+            className="text-slate-200/80 dark:text-slate-800"
           />
-        )}
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="font-mono-num text-xl font-bold text-slate-900 dark:text-slate-100">
-          {clamped}%
-        </span>
-        <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-          {label}
-        </span>
+          {clamped > 0 && (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              fill="none"
+              stroke={`url(#${gradId})`}
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={dashOffset}
+              className="transition-all duration-500"
+            />
+          )}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="font-mono-num text-xl font-bold text-slate-900 dark:text-slate-100">
+            {clamped}%
+          </span>
+          <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {label}
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -834,6 +849,9 @@ export function OverviewDashboardView({
                 {interlinkBundle.gapSkills.length > 0
                   ? ` · ${interlinkBundle.gapSkills.length} gaps detected`
                   : ''}
+                {interlinkBundle.lexiconAudit.wordCount > 0
+                  ? ` · Verbs & Keywords: ${interlinkBundle.lexiconAudit.communicationScore}/100`
+                  : ''}
               </p>
             </div>
 
@@ -1241,42 +1259,106 @@ export function OverviewDashboardView({
                 </div>
 
                 {focusQueue.length > 0 ? (
-                  <div className="space-y-2">
-                    {focusQueue.map((task) => (
+                  (() => {
+                    const isNeo =
+                      (profile.preferences.uiDesignStyle || 'neomorphism') === 'neomorphism';
+                    return (
                       <div
-                        key={task.id}
-                        className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-start gap-2.5"
+                        className={
+                          isNeo
+                            ? 'neo-dark-card neo-dashed-divider p-3.5 space-y-0.5'
+                            : 'space-y-2'
+                        }
                       >
-                        <button
-                          type="button"
-                          onClick={() => handleToggleQuickTask(task.id)}
-                          aria-label={`Mark "${task.title}" as complete`}
-                          className="mt-0.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shrink-0"
-                        >
-                          {task.completed ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                          ) : (
-                            <Circle className="w-4 h-4" />
-                          )}
-                        </button>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-                            {task.title}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-mono-num text-slate-500">
-                            <span>Impact {task.impact}/10</span>
-                            <span>·</span>
-                            <span>Speed {task.speed}/10</span>
-                            <span>·</span>
-                            <span>{task.effort}</span>
-                            {task.pinnedToday && (
-                              <span className="font-sans font-semibold accent-text">Pinned</span>
-                            )}
-                          </div>
-                        </div>
+                        {focusQueue.map((task, idx) => {
+                          const letterBadge = String.fromCharCode(65 + idx);
+                          return (
+                            <div
+                              key={task.id}
+                              className={
+                                isNeo
+                                  ? 'py-2.5 px-1.5 flex items-center gap-3'
+                                  : 'p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-start gap-2.5'
+                              }
+                            >
+                              {isNeo ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleQuickTask(task.id)}
+                                  aria-label={`Mark "${task.title}" as complete`}
+                                  title="Click to complete task"
+                                  className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0 transition-transform active:scale-95"
+                                  style={{
+                                    backgroundImage: task.completed
+                                      ? 'linear-gradient(135deg, #10b981, #059669)'
+                                      : 'linear-gradient(135deg, #ff944d, #ff4155)',
+                                    boxShadow: '0 4px 10px rgba(255, 65, 85, 0.35)',
+                                  }}
+                                >
+                                  {task.completed ? (
+                                    <Check className="w-3.5 h-3.5" />
+                                  ) : (
+                                    letterBadge
+                                  )}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleQuickTask(task.id)}
+                                  aria-label={`Mark "${task.title}" as complete`}
+                                  className="mt-0.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shrink-0"
+                                >
+                                  {task.completed ? (
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                                  ) : (
+                                    <Circle className="w-4 h-4" />
+                                  )}
+                                </button>
+                              )}
+
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className={`text-xs font-semibold leading-snug ${
+                                    isNeo
+                                      ? 'text-slate-100'
+                                      : 'text-slate-900 dark:text-slate-100'
+                                  }`}
+                                >
+                                  {task.title}
+                                </div>
+                                <div
+                                  className={`flex flex-wrap items-center gap-2 mt-0.5 text-[11px] font-mono-num ${
+                                    isNeo ? 'text-slate-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  <span>Impact {task.impact}/10</span>
+                                  <span>·</span>
+                                  <span>Speed {task.speed}/10</span>
+                                  {task.pinnedToday && (
+                                    <span className="font-sans font-semibold text-orange-400">
+                                      · Pinned
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {isNeo && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleQuickTask(task.id)}
+                                  aria-label={`Toggle completion for "${task.title}"`}
+                                  className="text-right shrink-0 text-[11px] font-mono-num text-slate-300 hover:text-emerald-400 transition-colors"
+                                >
+                                  <div className="font-semibold">{task.effort}</div>
+                                  <div className="text-[10px] text-slate-500">Mark done</div>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
-                    ))}
-                  </div>
+                    );
+                  })()
                 ) : metrics.totalTasks === 0 ? (
                   <div className="py-6 text-center space-y-1.5">
                     <Sparkles className="w-5 h-5 accent-text mx-auto" />

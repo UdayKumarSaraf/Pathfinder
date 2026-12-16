@@ -33,6 +33,8 @@ import { GoogleSignInButton } from './GoogleSignInButton';
 import { WorkspaceConfirmModal, WorkspaceConfirmSpec } from './WorkspaceConfirmModal';
 import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
 import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
+import { LexiconCoachBar } from './LexiconCoachBar';
+import { matchRoleKeywordPack } from '../data/careerLexiconData';
 
 interface AtsOutreachViewProps {
   profile: WorkspaceProfile;
@@ -733,6 +735,15 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
                 placeholder="Paste your plain-text resume summary, skills, and bullet points here..."
                 className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 leading-relaxed resize-y accent-ring"
               />
+              <LexiconCoachBar
+                text={resumeDraft}
+                targetRole={atsRole || profile.targetRole}
+                contextLabel="Action Verbs, WMU IT/Mgmt Terms & Recruiter Scan Check"
+                defaultOpen
+                onInsertToken={(tok) =>
+                  handleSaveResumeDraft(resumeDraft.trim() ? `${resumeDraft.trim()} ${tok}` : tok)
+                }
+              />
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-slate-500 font-mono-num">
@@ -935,6 +946,10 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
                 placeholder="Paste responsibilities, requirements, location/visa notes, and tech stack..."
                 className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 resize-y accent-ring"
               />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                AI outreach automatically avoids clichés and opens bullets with{' '}
+                {matchRoleKeywordPack(atsRole || profile.targetRole).powerVerbs.slice(0, 5).join(', ')}.
+              </p>
             </div>
 
             {outreachError && <p className="text-xs text-rose-600 dark:text-rose-400">{outreachError}</p>}

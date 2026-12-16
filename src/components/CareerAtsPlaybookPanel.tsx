@@ -22,6 +22,7 @@ import {
   generateXyzCoverLetterWithAI,
   XyzCoverLetterResponse,
 } from '../services/aiClient';
+import { LexiconCoachBar } from './LexiconCoachBar';
 
 interface CareerAtsPlaybookPanelProps {
   details: CareerProfileDetails;
@@ -395,6 +396,15 @@ export function CareerAtsPlaybookPanel({
                   placeholder="Paste your current/old CV here (or leave blank to build from your Career Profile tab details)..."
                   className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
                 />
+                <LexiconCoachBar
+                  text={oldCvText}
+                  targetRole={targetRole || details.desiredRole}
+                  contextLabel="Source CV Verbs & Clichés"
+                  compact
+                  onInsertToken={(tok) =>
+                    setOldCvText((prev) => (prev.trim() ? `${prev.trim()} ${tok}` : tok))
+                  }
+                />
               </div>
 
               {resumeMode === 'dynamic' ? (
@@ -648,6 +658,15 @@ export function CareerAtsPlaybookPanel({
                   placeholder="Paste your resume (or leave blank to pull from Career Profile)..."
                   className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
                 />
+                <LexiconCoachBar
+                  text={clResume}
+                  targetRole={clRole || details.desiredRole}
+                  contextLabel="XYZ Action Verb Prep"
+                  compact
+                  onInsertToken={(tok) =>
+                    setClResume((prev) => (prev.trim() ? `${prev.trim()} ${tok}` : tok))
+                  }
+                />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -823,12 +842,12 @@ export function CareerAtsPlaybookPanel({
                 Formatting Rules for Clean ATS Parsing
               </h3>
               <ul className="text-xs text-slate-600 dark:text-slate-400 space-y-1.5">
-                <li>• Use standard fonts: Arial, Calibri, or Times New Roman (paste through Notepad to strip hidden styles).</li>
-                <li>• Keep total length inside <strong>475–650 words</strong>.</li>
+                <li>• Use clean, consistent <strong>11pt fonts</strong>: Arial, Calibri, or Times New Roman (PwC & Harvard formatting standard; paste through Notepad to strip hidden styles).</li>
+                <li>• Keep total length inside <strong>475–650 words</strong> (1 page target for &lt;10 YOE per Ted Rogers 2025 &amp; Goldman Sachs recruiters) so key wins pop in the <strong>6–7s scan window</strong>.</li>
                 <li>• Avoid tables, text boxes, multi-column layouts, graphics, photos, logos, or raw URLs inside bullets.</li>
-                <li>• Use conventional headings: "Work Experience", "Skills", "Certifications", "Education".</li>
-                <li>• <strong>FAQ — Photo?</strong> Skip photos (especially US/UK/SG/modern EU portals) to keep ATS clean and bias-free.</li>
-                <li>• <strong>FAQ — Cover Letter?</strong> Include when requested or applying internationally — use the 220–250w XYZ tab above.</li>
+                <li>• Use conventional headings: "Work Experience", "Skills", "Certifications", "Education" (or consider a <strong>Skills-Based CV</strong> grouping when pivoting careers).</li>
+                <li>• <strong>Goldman Sachs Panel Rule — Zero Photos &amp; Peer Proofread:</strong> Skip headshots to save vital space, quantify even retail/volunteer work, and have 2+ peers review for zero SPAG typos.</li>
+                <li>• <strong>Cover Letter Rule:</strong> Keep to 3–4 reflective paragraphs matching CV typography (220–250w XYZ tab above) with strict SPAG verification.</li>
               </ul>
             </div>
 

@@ -359,7 +359,7 @@ export function ProfileSwitcher({
                 className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
               >
                 <Settings2 className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                <span className="truncate">Settings</span>
+                <span className="truncate">Settings &amp; UI Style</span>
               </button>
 
               <button

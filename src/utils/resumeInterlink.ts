@@ -12,6 +12,10 @@ import {
 } from '../types';
 import { createEmptyCareerProfileHub } from '../store/storage';
 import { autoLayoutMindMap, uid } from './workspaceHelpers';
+import {
+  analyzeCareerTextWithLexicon,
+  LexiconTextAuditResult,
+} from '../data/careerLexiconData';
 
 export interface LocalResumeSignals {
   skills: string[];
@@ -89,6 +93,7 @@ export interface ResumeInterlinkBundle {
   effectiveSkills: string[];
   gapSkills: string[];
   detectedSignals: LocalResumeSignals;
+  lexiconAudit: LexiconTextAuditResult;
   settings: WorkspaceInterlinkSettings;
   suggestedTasks: SuggestedMatrixTask[];
   suggestedMilestones: SuggestedRoadmapMilestone[];
@@ -355,6 +360,11 @@ export function buildResumeInterlinkBundle(profile: WorkspaceProfile): ResumeInt
     ''
   ).trim();
 
+  const lexiconAudit = analyzeCareerTextWithLexicon(
+    resumeText || details?.summary || '',
+    effectiveTargetRole
+  );
+
   const effectiveCurrentRole = (
     details?.currentRole ||
     profile.currentRole ||
@@ -470,12 +480,36 @@ export function buildResumeInterlinkBundle(profile: WorkspaceProfile): ResumeInt
     });
   }
 
-  if (hasResume && !detectedSignals.hasMetrics) {
+  if (
+    hasResume &&
+    (lexiconAudit.weakOpenersFound.length > 0 || lexiconAudit.clichesFound.length > 0)
+  ) {
+    const firstWeak = lexiconAudit.weakOpenersFound[0];
+    const firstCliche = lexiconAudit.clichesFound[0];
+    const upgradeSummary = firstWeak
+      ? `Replace passive "${firstWeak.weakPhrase.trim()}" with ${firstWeak.strongAlternatives.slice(0, 3).join(', ')}`
+      : `Remove cliché "${firstCliche?.phrase}" with verifiable outcomes`;
+    rawTasks.push({
+      id: 'resume-lexicon-verbs-cliches',
+      title: `Upgrade ${lexiconAudit.weakOpenersFound.length + lexiconAudit.clichesFound.length} passive/cliché phrases with strong Action Verbs`,
+      description: `${upgradeSummary} (Ted Rogers 6–7s scan · Action Verb + Task + Outcome). Open Career Profile Studio → Verbs & Keywords tab for 1-click rewrites.`,
+      impact: 9,
+      speed: 9,
+      urgent: true,
+      important: true,
+      ruleTier: 'big',
+      effort: '30m',
+      category: 'Action Verbs',
+      sourceLabel: 'Lexicon Audit',
+    });
+  }
+
+  if (hasResume && (!detectedSignals.hasMetrics || lexiconAudit.metricRatioPct < 40)) {
     rawTasks.push({
       id: 'resume-quantify-metrics',
       title: `Quantify 50% of bullets in "${primaryResume?.title || 'Primary Resume'}" with metrics`,
       description:
-        'Convert duty-based bullets into Action → Skill → Result metrics (% saved, users supported, latency reduced) for ATS & recruiter shortlisting.',
+        'Convert duty-based bullets into Action Verb + Task + Outcome metrics (% saved, users supported, latency reduced) per PwC, Goldman Sachs & university recruiter standards.',
       impact: 9,
       speed: 9,
       urgent: true,
@@ -651,6 +685,29 @@ export function buildResumeInterlinkBundle(profile: WorkspaceProfile): ResumeInt
         })),
       });
     }
+    if (hasResume) {
+      rawMindMapBranches.push({
+        id: 'mm-lexicon-verbs',
+        label: `Harvard OCS Verbs & Role Keywords (${lexiconAudit.communicationScore}/100)`,
+        notes: `Recommended power verbs for ${lexiconAudit.matchedRolePackTitle}: ${lexiconAudit.recommendedPowerVerbs.slice(0, 6).join(', ')}.`,
+        importance: 'recommended',
+        children: [
+          {
+            label: `Power Verbs: ${lexiconAudit.recommendedPowerVerbs.slice(0, 3).join(', ')}`,
+            notes: `Open every resume & interview bullet with high-agency ownership verbs (${lexiconAudit.recommendedPowerVerbs.join(', ')}).`,
+            importance: 'must-know' as TopicImportance,
+          },
+          {
+            label:
+              lexiconAudit.missingRoleKeywords.length > 0
+                ? `Keywords to Weave: ${lexiconAudit.missingRoleKeywords.slice(0, 2).map((k) => k.term).join(', ')}`
+                : 'Institutional Keywords Covered',
+            notes: lexiconAudit.topFixes.join(' '),
+            importance: 'recommended' as TopicImportance,
+          },
+        ],
+      });
+    }
   }
 
   const suggestedMindMapBranches: SuggestedMindMapBranch[] = rawMindMapBranches
@@ -790,6 +847,7 @@ export function buildResumeInterlinkBundle(profile: WorkspaceProfile): ResumeInt
     effectiveSkills,
     gapSkills,
     detectedSignals,
+    lexiconAudit,
     settings,
     suggestedTasks,
     suggestedMilestones,

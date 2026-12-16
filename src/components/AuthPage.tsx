@@ -164,7 +164,7 @@ export function AuthPage({
   };
 
   return (
-    <div className="min-h-dvh bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
+    <div className="app-shell min-h-dvh bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
       {/* Minimal Top Bar */}
       <header className="pt-safe pl-safe pr-safe border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
         <div className="landscape-compact-header h-[52px] sm:h-14 px-4 sm:px-6 flex items-center justify-between gap-2">

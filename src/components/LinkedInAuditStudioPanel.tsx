@@ -21,6 +21,8 @@ import {
   generateLinkedInPostWithAI,
   generateLinkedInProfilePackWithAI,
 } from '../services/aiClient';
+import { LexiconCoachBar } from './LexiconCoachBar';
+import { matchRoleKeywordPack } from '../data/careerLexiconData';
 
 interface LinkedInAuditStudioPanelProps {
   details: CareerProfileDetails;
@@ -373,6 +375,12 @@ export function LinkedInAuditStudioPanel({
                 <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
                   {assets.about}
                 </p>
+                <LexiconCoachBar
+                  text={assets.about}
+                  targetRole={targetRole || details.desiredRole}
+                  contextLabel="About Cliché & Impact Audit"
+                  compact
+                />
               </div>
             )}
 
@@ -453,6 +461,21 @@ export function LinkedInAuditStudioPanel({
               {postLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
               Draft 200–300w Post
             </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Power Verbs for {matchRoleKeywordPack(targetRole || details.desiredRole).roleTitle}:</span>
+            {matchRoleKeywordPack(targetRole || details.desiredRole).powerVerbs.slice(0, 6).map((verb) => (
+              <button
+                key={verb}
+                type="button"
+                onClick={() =>
+                  setPostTopic((prev) => (prev.trim() ? `${prev.trim()} ${verb}` : `How I ${verb.toLowerCase()} `))
+                }
+                className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-400"
+              >
+                + {verb}
+              </button>
+            ))}
           </div>
           {postError && <p className="text-xs text-rose-600 dark:text-rose-400">{postError}</p>}
         </form>

@@ -87,6 +87,26 @@
     --accent-ring: rgba(251, 113, 133, 0.3);
   }
 
+  /* Coral Ember Accent (Signature Soft UI Warm Coral -> Tangerine) */
+  [data-accent="coral"] {
+    --accent-primary: #ef4444;
+    --accent-hover: #dc2626;
+    --accent-soft: #fff1ef;
+    --accent-soft-hover: #ffe0db;
+    --accent-text: #c82e29;
+    --accent-border: #fecaca;
+    --accent-ring: rgba(239, 68, 68, 0.28);
+  }
+  .dark[data-accent="coral"] {
+    --accent-primary: #ff5e4d;
+    --accent-hover: #ff7866;
+    --accent-soft: rgba(255, 94, 77, 0.16);
+    --accent-soft-hover: rgba(255, 94, 77, 0.24);
+    --accent-text: #ff9a8a;
+    --accent-border: rgba(255, 94, 77, 0.38);
+    --accent-ring: rgba(255, 94, 77, 0.34);
+  }
+
   html {
     font-family: var(--font-sans);
   }
@@ -134,6 +154,441 @@
 }
 .dark .mindmap-grid {
   background-image: radial-gradient(circle, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+}
+
+/* ============================================================================
+   CURATED UI/UX DESIGN SYSTEMS (Selected from Top 22 UI/UX Designs)
+   Applies to .app-shell, aside, header, banners, main cards, inputs, & CTA buttons
+   while preserving 4.5:1 WCAG AA readability, modals, tables, & SVG mind maps.
+   ============================================================================ */
+
+/* 1. Glass Morphism (#17) — Luminous atmospheric gradient + frosted specular borders */
+html[data-ui-style="glass"] body,
+html[data-ui-style="glass"] .app-shell {
+  background-color: #e9f0ff;
+  background-image:
+    radial-gradient(at 10% 8%, rgba(99, 102, 241, 0.24) 0px, transparent 44%),
+    radial-gradient(at 88% 14%, rgba(168, 85, 247, 0.18) 0px, transparent 42%),
+    radial-gradient(at 48% 90%, rgba(14, 165, 233, 0.18) 0px, transparent 48%);
+  background-attachment: fixed;
+}
+html.dark[data-ui-style="glass"] body,
+html.dark[data-ui-style="glass"] .app-shell {
+  background-color: #060916;
+  background-image:
+    radial-gradient(at 12% 10%, rgba(99, 102, 241, 0.28) 0px, transparent 46%),
+    radial-gradient(at 86% 18%, rgba(168, 85, 247, 0.22) 0px, transparent 44%),
+    radial-gradient(at 48% 92%, rgba(56, 189, 248, 0.16) 0px, transparent 48%);
+}
+html[data-ui-style="glass"] .app-shell > aside,
+html[data-ui-style="glass"] .app-shell header {
+  background-color: rgba(255, 255, 255, 0.64);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-color: rgba(255, 255, 255, 0.88);
+}
+html.dark[data-ui-style="glass"] .app-shell > aside,
+html.dark[data-ui-style="glass"] .app-shell header {
+  background-color: rgba(15, 23, 42, 0.62);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+html[data-ui-style="glass"] .app-shell main section,
+html[data-ui-style="glass"] .app-shell main .rounded-xl.border,
+html[data-ui-style="glass"] .app-shell main .rounded-2xl.border,
+html[data-ui-style="glass"] .app-shell > div > div > .rounded-xl.border {
+  background-color: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(16px) saturate(155%);
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 12px 32px -14px rgba(30, 41, 59, 0.18);
+}
+html.dark[data-ui-style="glass"] .app-shell main section,
+html.dark[data-ui-style="glass"] .app-shell main .rounded-xl.border,
+html.dark[data-ui-style="glass"] .app-shell main .rounded-2xl.border,
+html.dark[data-ui-style="glass"] .app-shell > div > div > .rounded-xl.border {
+  background-color: rgba(17, 24, 39, 0.62);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 36px -14px rgba(0, 0, 0, 0.72);
+}
+html[data-ui-style="glass"] .app-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-ui-style="glass"] .app-shell main textarea,
+html[data-ui-style="glass"] .app-shell main select {
+  background-color: rgba(255, 255, 255, 0.66);
+  backdrop-filter: blur(8px);
+}
+html.dark[data-ui-style="glass"] .app-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark[data-ui-style="glass"] .app-shell main textarea,
+html.dark[data-ui-style="glass"] .app-shell main select {
+  background-color: rgba(15, 23, 42, 0.6);
+}
+
+/* 2. Neomorphism / Soft UI (#13) — Full-App Extruded Matte Hardware, Recessed Wells & Coral Glow */
+html[data-ui-style="neomorphism"] body,
+html[data-ui-style="neomorphism"] .app-shell {
+  background-color: #e6e9ef;
+}
+html.dark[data-ui-style="neomorphism"] body,
+html.dark[data-ui-style="neomorphism"] .app-shell {
+  background-color: #141923;
+}
+html[data-ui-style="neomorphism"] .app-shell > aside,
+html[data-ui-style="neomorphism"] .app-shell header,
+html[data-ui-style="neomorphism"] nav[aria-label="Mobile quick navigation"] {
+  background-color: #ebeef3;
+  border-color: rgba(255, 255, 255, 0.78);
+  box-shadow: 5px 5px 14px rgba(163, 173, 189, 0.32), -4px -4px 12px rgba(255, 255, 255, 0.85);
+}
+html.dark[data-ui-style="neomorphism"] .app-shell > aside,
+html.dark[data-ui-style="neomorphism"] .app-shell header,
+html.dark[data-ui-style="neomorphism"] nav[aria-label="Mobile quick navigation"] {
+  background-color: #19202e;
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: 5px 5px 14px rgba(3, 6, 12, 0.55);
+}
+/* Extruded Soft UI Cards, Sections, Panels, Popovers & Modals */
+html[data-ui-style="neomorphism"] .app-shell main section,
+html[data-ui-style="neomorphism"] .app-shell main article,
+html[data-ui-style="neomorphism"] .app-shell main .rounded-xl.border:not(.neo-dark-card),
+html[data-ui-style="neomorphism"] .app-shell main .rounded-2xl.border:not(.neo-dark-card),
+html[data-ui-style="neomorphism"] .app-shell > div > div > .rounded-xl.border,
+html[data-ui-style="neomorphism"] [role="dialog"] > form,
+html[data-ui-style="neomorphism"] [role="menu"] {
+  background-color: #edf1f5;
+  border-color: rgba(255, 255, 255, 0.78);
+  border-radius: 18px;
+  box-shadow: 7px 7px 16px rgba(163, 173, 189, 0.44), -7px -7px 16px rgba(255, 255, 255, 0.96);
+}
+html.dark[data-ui-style="neomorphism"] .app-shell main section,
+html.dark[data-ui-style="neomorphism"] .app-shell main article,
+html.dark[data-ui-style="neomorphism"] .app-shell main .rounded-xl.border:not(.neo-dark-card),
+html.dark[data-ui-style="neomorphism"] .app-shell main .rounded-2xl.border:not(.neo-dark-card),
+html.dark[data-ui-style="neomorphism"] .app-shell > div > div > .rounded-xl.border,
+html.dark[data-ui-style="neomorphism"] [role="dialog"] > form,
+html.dark[data-ui-style="neomorphism"] [role="menu"] {
+  background-color: #1b2130;
+  border-color: rgba(255, 255, 255, 0.05);
+  border-radius: 18px;
+  box-shadow: 7px 7px 16px rgba(3, 6, 12, 0.68), -5px -5px 14px rgba(45, 57, 80, 0.28);
+}
+/* High-Contrast Obsidian Focal Cards (matches A/B/C & dark search panel in Soft UI spec) */
+html[data-ui-style="neomorphism"] .neo-dark-card {
+  background: linear-gradient(145deg, #1b2231 0%, #141925 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  color: #f1f5f9;
+  box-shadow: 8px 10px 22px rgba(15, 23, 42, 0.26), -4px -4px 12px rgba(255, 255, 255, 0.65);
+}
+html.dark[data-ui-style="neomorphism"] .neo-dark-card {
+  box-shadow: 8px 10px 24px rgba(0, 0, 0, 0.75), -4px -4px 12px rgba(45, 57, 80, 0.22);
+}
+/* Active Navigation Capsule in Sidebar (matches warm coral Option 1 highlight) */
+html[data-ui-style="neomorphism"] .app-shell aside nav button.accent-soft-bg {
+  background-image: linear-gradient(135deg, #ff8b3d 0%, #ff4155 100%);
+  color: #ffffff;
+  border-radius: 9999px;
+  box-shadow: 4px 4px 12px rgba(255, 65, 85, 0.36), -2px -2px 8px rgba(255, 255, 255, 0.7);
+}
+html[data-ui-style="neomorphism"] .app-shell aside nav button.accent-soft-bg .accent-text,
+html[data-ui-style="neomorphism"] .app-shell aside nav button.accent-soft-bg svg {
+  color: #ffffff;
+}
+/* Tactile Extruded Secondary Controls & Pressed Tab States */
+html[data-ui-style="neomorphism"] .app-shell button.border:not(.accent-bg):not([aria-pressed="true"]),
+html[data-ui-style="neomorphism"] [role="dialog"] button.border:not(.accent-bg) {
+  background-image: linear-gradient(145deg, #f3f6fa, #e3e7ee);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 4px 4px 9px rgba(163, 173, 189, 0.42), -4px -4px 9px rgba(255, 255, 255, 0.94);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+html[data-ui-style="neomorphism"] .app-shell button.border:not(.accent-bg):active {
+  box-shadow: inset 2px 2px 5px rgba(163, 173, 189, 0.46), inset -2px -2px 5px rgba(255, 255, 255, 0.88);
+  transform: scale(0.985);
+}
+html.dark[data-ui-style="neomorphism"] .app-shell button.border:not(.accent-bg):not([aria-pressed="true"]),
+html.dark[data-ui-style="neomorphism"] [role="dialog"] button.border:not(.accent-bg) {
+  background-image: linear-gradient(145deg, #20283a, #171d2b);
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: 4px 4px 10px rgba(3, 6, 12, 0.6), -3px -3px 8px rgba(45, 57, 80, 0.25);
+}
+/* Primary Warm Coral -> Tangerine Gradient CTA Pills */
+html[data-ui-style="neomorphism"] .app-shell button.accent-bg,
+html[data-ui-style="neomorphism"] [role="dialog"] button.accent-bg {
+  background-image: linear-gradient(135deg, #ff8b3d 0%, #ff4155 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 9999px;
+  color: #ffffff;
+  box-shadow: 5px 5px 14px rgba(255, 65, 85, 0.36), -3px -3px 10px rgba(255, 255, 255, 0.8);
+}
+html.dark[data-ui-style="neomorphism"] .app-shell button.accent-bg,
+html.dark[data-ui-style="neomorphism"] [role="dialog"] button.accent-bg {
+  box-shadow: 4px 6px 16px rgba(255, 65, 85, 0.38), -2px -2px 8px rgba(45, 57, 80, 0.25);
+}
+/* Recessed Inset Inputs, Selects, Search & Progress Tracks */
+html[data-ui-style="neomorphism"] .app-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-ui-style="neomorphism"] .app-shell textarea,
+html[data-ui-style="neomorphism"] .app-shell select,
+html[data-ui-style="neomorphism"] [role="dialog"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-ui-style="neomorphism"] [role="dialog"] textarea,
+html[data-ui-style="neomorphism"] [role="dialog"] select {
+  background-color: #e4e8ee;
+  border-color: rgba(255, 255, 255, 0.55);
+  box-shadow: inset 3px 3px 6px rgba(163, 173, 189, 0.45), inset -3px -3px 6px rgba(255, 255, 255, 0.92);
+}
+html.dark[data-ui-style="neomorphism"] .app-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark[data-ui-style="neomorphism"] .app-shell textarea,
+html.dark[data-ui-style="neomorphism"] .app-shell select,
+html.dark[data-ui-style="neomorphism"] [role="dialog"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark[data-ui-style="neomorphism"] [role="dialog"] textarea,
+html.dark[data-ui-style="neomorphism"] [role="dialog"] select {
+  background-color: #121722;
+  border-color: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 3px 3px 7px rgba(3, 6, 12, 0.68), inset -2px -2px 5px rgba(45, 57, 80, 0.24);
+}
+html[data-ui-style="neomorphism"] .app-shell .h-1\.5.rounded-full.overflow-hidden,
+html[data-ui-style="neomorphism"] .app-shell .h-2.rounded-full.overflow-hidden {
+  background-color: #e0e4eb;
+  box-shadow: inset 2px 2px 4px rgba(163, 173, 189, 0.46), inset -2px -2px 4px rgba(255, 255, 255, 0.88);
+}
+html.dark[data-ui-style="neomorphism"] .app-shell .h-1\.5.rounded-full.overflow-hidden,
+html.dark[data-ui-style="neomorphism"] .app-shell .h-2.rounded-full.overflow-hidden {
+  background-color: #111620;
+  box-shadow: inset 2px 2px 4px rgba(0, 0, 0, 0.7);
+}
+/* Tactile Range Sliders (Audio Mixing & Scoring Weights) */
+html[data-ui-style="neomorphism"] input[type="range"] {
+  accent-color: #ff4757;
+  height: 7px;
+  border-radius: 9999px;
+}
+/* Concentric Hardware Dial & Circular Controls (Mindset Audio Deck & Overview Gauge) */
+html[data-ui-style="neomorphism"] .neo-dial-bezel {
+  background: linear-gradient(145deg, #f3f6fa, #e0e5ec);
+  box-shadow: 10px 10px 22px rgba(163, 173, 189, 0.5), -10px -10px 22px rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+html.dark[data-ui-style="neomorphism"] .neo-dial-bezel {
+  background: linear-gradient(145deg, #21283a, #151b28);
+  box-shadow: 10px 10px 24px rgba(3, 6, 12, 0.72), -6px -6px 16px rgba(45, 57, 80, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+html[data-ui-style="neomorphism"] .neo-dial-well {
+  background-color: #e4e8ef;
+  box-shadow: inset 4px 4px 9px rgba(163, 173, 189, 0.45), inset -4px -4px 9px rgba(255, 255, 255, 0.92);
+}
+html.dark[data-ui-style="neomorphism"] .neo-dial-well {
+  background-color: #131824;
+  box-shadow: inset 4px 4px 10px rgba(3, 6, 12, 0.72), inset -3px -3px 7px rgba(45, 57, 80, 0.22);
+}
+html[data-ui-style="neomorphism"] .neo-dial-core {
+  background: linear-gradient(145deg, #f5f7fb, #e6eaf1);
+  box-shadow: 6px 6px 14px rgba(163, 173, 189, 0.46), -6px -6px 14px rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+html.dark[data-ui-style="neomorphism"] .neo-dial-core {
+  background: linear-gradient(145deg, #222a3c, #171d2b);
+  box-shadow: 6px 6px 14px rgba(2, 5, 10, 0.7), -4px -4px 10px rgba(45, 57, 80, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+html[data-ui-style="neomorphism"] .neo-circle-btn {
+  border-radius: 9999px;
+  background: linear-gradient(145deg, #f3f6fa, #e3e7ee);
+  box-shadow: 5px 5px 11px rgba(163, 173, 189, 0.46), -5px -5px 11px rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+html.dark[data-ui-style="neomorphism"] .neo-circle-btn {
+  border-radius: 9999px;
+  background: linear-gradient(145deg, #20283a, #171d2b);
+  box-shadow: 5px 5px 12px rgba(2, 5, 10, 0.7), -4px -4px 10px rgba(45, 57, 80, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+html[data-ui-style="neomorphism"] .neo-dashed-divider > * + * {
+  border-top: 1px dashed rgba(148, 163, 184, 0.28);
+}
+
+/* 3. Modern Skeuomorphic (#3) — Tactile top-lit surface gradients & bevelled controls */
+html[data-ui-style="skeuomorphic"] body,
+html[data-ui-style="skeuomorphic"] .app-shell {
+  background-color: #e0e8f3;
+}
+html.dark[data-ui-style="skeuomorphic"] body,
+html.dark[data-ui-style="skeuomorphic"] .app-shell {
+  background-color: #0f1521;
+}
+html[data-ui-style="skeuomorphic"] .app-shell > aside,
+html[data-ui-style="skeuomorphic"] .app-shell header {
+  background-image: linear-gradient(180deg, #ffffff 0%, #eef4fb 100%);
+  border-color: #c8d5e4;
+}
+html.dark[data-ui-style="skeuomorphic"] .app-shell > aside,
+html.dark[data-ui-style="skeuomorphic"] .app-shell header {
+  background-image: linear-gradient(180deg, #192232 0%, #121824 100%);
+  border-color: #2b3850;
+}
+html[data-ui-style="skeuomorphic"] .app-shell main section,
+html[data-ui-style="skeuomorphic"] .app-shell main .rounded-xl.border,
+html[data-ui-style="skeuomorphic"] .app-shell main .rounded-2xl.border,
+html[data-ui-style="skeuomorphic"] .app-shell > div > div > .rounded-xl.border {
+  background-image: linear-gradient(180deg, #ffffff 0%, #f1f6fc 100%);
+  border-color: #c9d6e5;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 10px 22px -12px rgba(15, 23, 42, 0.18),
+    0 2px 5px rgba(15, 23, 42, 0.06);
+}
+html.dark[data-ui-style="skeuomorphic"] .app-shell main section,
+html.dark[data-ui-style="skeuomorphic"] .app-shell main .rounded-xl.border,
+html.dark[data-ui-style="skeuomorphic"] .app-shell main .rounded-2xl.border,
+html.dark[data-ui-style="skeuomorphic"] .app-shell > div > div > .rounded-xl.border {
+  background-image: linear-gradient(180deg, #1b2435 0%, #131a27 100%);
+  border-color: #2d3b54;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 12px 24px -10px rgba(0, 0, 0, 0.65);
+}
+html[data-ui-style="skeuomorphic"] .app-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-ui-style="skeuomorphic"] .app-shell main textarea,
+html[data-ui-style="skeuomorphic"] .app-shell main select {
+  box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.09);
+}
+html[data-ui-style="skeuomorphic"] .app-shell main button.accent-bg {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(0, 0, 0, 0.08) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 10px -2px rgba(15, 23, 42, 0.28);
+}
+
+/* 4. Neo-Brutalism (#14 + #9 Typography-Centric) */
+html[data-ui-style="brutalism"] body,
+html[data-ui-style="brutalism"] .app-shell {
+  background-color: #faf9f5;
+}
+html.dark[data-ui-style="brutalism"] body,
+html.dark[data-ui-style="brutalism"] .app-shell {
+  background-color: #09090b;
+}
+html[data-ui-style="brutalism"] .app-shell > aside,
+html[data-ui-style="brutalism"] .app-shell header {
+  background-color: #ffffff;
+  border-color: #0f172a;
+}
+html.dark[data-ui-style="brutalism"] .app-shell > aside,
+html.dark[data-ui-style="brutalism"] .app-shell header {
+  background-color: #111115;
+  border-color: #475569;
+}
+html[data-ui-style="brutalism"] .app-shell main section,
+html[data-ui-style="brutalism"] .app-shell main .rounded-xl.border,
+html[data-ui-style="brutalism"] .app-shell main .rounded-2xl.border,
+html[data-ui-style="brutalism"] .app-shell > div > div > .rounded-xl.border {
+  border-width: 1.75px;
+  border-color: #0f172a;
+  border-radius: 4px;
+  box-shadow: 3px 3px 0px #0f172a;
+}
+html.dark[data-ui-style="brutalism"] .app-shell main section,
+html.dark[data-ui-style="brutalism"] .app-shell main .rounded-xl.border,
+html.dark[data-ui-style="brutalism"] .app-shell main .rounded-2xl.border,
+html.dark[data-ui-style="brutalism"] .app-shell > div > div > .rounded-xl.border {
+  border-width: 1.5px;
+  border-color: #64748b;
+  border-radius: 4px;
+  box-shadow: 3px 3px 0px #334155;
+}
+html[data-ui-style="brutalism"] .app-shell main button.accent-bg {
+  border: 1.5px solid #0f172a;
+  border-radius: 4px;
+  box-shadow: 2px 2px 0px #0f172a;
+}
+
+/* 5. Asymmetrical Editorial (#15 + #9 + #22) */
+html[data-ui-style="asymmetrical"] .app-shell main section,
+html[data-ui-style="asymmetrical"] .app-shell main > div > .rounded-xl.border,
+html[data-ui-style="asymmetrical"] .app-shell > div > div > .rounded-xl.border {
+  border-radius: 18px 4px 18px 4px;
+  border-top: 2.5px solid var(--accent-primary);
+}
+
+/* 6. Monochromatic Ink (#21) */
+html[data-ui-style="monochrome"] {
+  --accent-primary: #18181b;
+  --accent-hover: #09090b;
+  --accent-soft: #f4f4f5;
+  --accent-soft-hover: #e4e4e7;
+  --accent-text: #18181b;
+  --accent-border: #d4d4d8;
+  --accent-ring: rgba(24, 24, 27, 0.24);
+}
+html.dark[data-ui-style="monochrome"] {
+  --accent-primary: #e4e4e7;
+  --accent-hover: #ffffff;
+  --accent-soft: rgba(244, 244, 245, 0.12);
+  --accent-soft-hover: rgba(244, 244, 245, 0.2);
+  --accent-text: #f4f4f5;
+  --accent-border: rgba(212, 212, 216, 0.35);
+  --accent-ring: rgba(244, 244, 245, 0.28);
+}
+html.dark[data-ui-style="monochrome"] button.accent-bg {
+  color: #09090b;
+}
+html[data-ui-style="monochrome"] .app-shell {
+  background-color: #f4f4f5;
+}
+html.dark[data-ui-style="monochrome"] .app-shell {
+  background-color: #09090b;
+}
+html[data-ui-style="monochrome"] .app-shell main {
+  filter: saturate(0.15);
+}
+
+/* 7. Minimal Retro & Vintage Paper (#11 + #20 + #9 Serif Display) */
+html[data-ui-style="minimal-vintage"] {
+  --font-display: 'Lora', Georgia, serif;
+}
+html[data-ui-style="minimal-vintage"] body,
+html[data-ui-style="minimal-vintage"] .app-shell {
+  background-color: #f6f1e6;
+  color: #1f1b16;
+}
+html.dark[data-ui-style="minimal-vintage"] body,
+html.dark[data-ui-style="minimal-vintage"] .app-shell {
+  background-color: #161310;
+  color: #efe9dc;
+}
+html[data-ui-style="minimal-vintage"] .app-shell > aside,
+html[data-ui-style="minimal-vintage"] .app-shell header {
+  background-color: #faf5ea;
+  border-color: #cfc3ad;
+}
+html.dark[data-ui-style="minimal-vintage"] .app-shell > aside,
+html.dark[data-ui-style="minimal-vintage"] .app-shell header {
+  background-color: #1c1813;
+  border-color: #3b3228;
+}
+html[data-ui-style="minimal-vintage"] .app-shell main section,
+html[data-ui-style="minimal-vintage"] .app-shell main .rounded-xl.border,
+html[data-ui-style="minimal-vintage"] .app-shell main .rounded-2xl.border,
+html[data-ui-style="minimal-vintage"] .app-shell > div > div > .rounded-xl.border {
+  background-color: #fdfaf2;
+  border-color: #cfc3ad;
+  border-width: 1.25px;
+  border-radius: 10px;
+  box-shadow: 0 2px 0 rgba(28, 25, 23, 0.08);
+}
+html.dark[data-ui-style="minimal-vintage"] .app-shell main section,
+html.dark[data-ui-style="minimal-vintage"] .app-shell main .rounded-xl.border,
+html.dark[data-ui-style="minimal-vintage"] .app-shell main .rounded-2xl.border,
+html.dark[data-ui-style="minimal-vintage"] .app-shell > div > div > .rounded-xl.border {
+  background-color: #201c16;
+  border-color: #3b3228;
+  border-width: 1.25px;
+  border-radius: 10px;
+}
+html[data-ui-style="minimal-vintage"] .app-shell main button.accent-bg {
+  border: 1.25px solid #1c1917;
+  box-shadow: 2px 2px 0 rgba(28, 25, 23, 0.35);
+}
+html.dark[data-ui-style="minimal-vintage"] .app-shell main button.accent-bg {
+  border: 1.25px solid rgba(255, 255, 255, 0.22);
 }
 
 /* Mobile-first native app ergonomics & safe-area insets */

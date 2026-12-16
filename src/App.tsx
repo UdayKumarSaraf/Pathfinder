@@ -39,6 +39,7 @@ import {
   COACH_TONE_META,
   ExperienceLevel,
   FRAMEWORK_META,
+  UiDesignStyle,
   UserProjectItem,
   VIEW_META,
   WorkspaceProfile,
@@ -54,6 +55,8 @@ import {
 } from './store/storage';
 import { exportWorkspaceAsMarkdown } from './utils/workspaceHelpers';
 import { ProfileSwitcher } from './components/ProfileSwitcher';
+import { UiStyleQuickSwitcher } from './components/UiStyleQuickSwitcher';
+import { UI_DESIGN_STYLE_META } from './data/uiDesignSystems';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { WorkspaceSettingsModal } from './components/WorkspaceSettingsModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
@@ -752,11 +755,16 @@ export default function App() {
       root.classList.remove('dark');
     }
     root.setAttribute('data-accent', activeProfile.preferences.accentTheme);
+    root.setAttribute('data-ui-style', activeProfile.preferences.uiDesignStyle || 'neomorphism');
     const themeColor = isDark ? '#0B0F19' : '#f8fafc';
     document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
       meta.setAttribute('content', themeColor);
     });
-  }, [activeProfile.preferences.colorMode, activeProfile.preferences.accentTheme]);
+  }, [
+    activeProfile.preferences.colorMode,
+    activeProfile.preferences.accentTheme,
+    activeProfile.preferences.uiDesignStyle,
+  ]);
 
   // Pro Mode keyboard shortcuts: 1-9 to switch pages, n for New Workspace
   useEffect(() => {
@@ -865,6 +873,20 @@ export default function App() {
       },
       updatedAt: new Date().toISOString(),
     }));
+  };
+
+  const handleSelectUiStyle = (nextStyle: UiDesignStyle) => {
+    updateActiveProfile((prev) => ({
+      ...prev,
+      preferences: {
+        ...prev.preferences,
+        uiDesignStyle: nextStyle,
+        uiDesignStyleCustomized: true,
+      },
+      updatedAt: new Date().toISOString(),
+    }));
+    const label = UI_DESIGN_STYLE_META[nextStyle]?.name || nextStyle;
+    showToast(`UI style switched to ${label}`);
   };
 
   const handleSetExperienceLevel = (level: ExperienceLevel) => {
@@ -1076,7 +1098,7 @@ export default function App() {
     : { allowed: true };
 
   return (
-    <div className="min-h-dvh flex bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 overflow-x-clip">
+    <div className="app-shell min-h-dvh flex bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 overflow-x-clip">
       {/* Collapsible Desktop Sidebar with Clean Grouped Pages */}
       <aside
         className={`hidden md:flex md:flex-col md:shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] sticky top-0 h-dvh transition-all duration-200 pl-safe ${
@@ -1369,6 +1391,15 @@ export default function App() {
                 <span>Pro</span>
               </button>
             </div>
+
+            <UiStyleQuickSwitcher
+              uiDesignStyle={activeProfile.preferences.uiDesignStyle || 'neomorphism'}
+              colorMode={activeProfile.preferences.colorMode}
+              accentTheme={activeProfile.preferences.accentTheme}
+              onSelectStyle={handleSelectUiStyle}
+              onToggleColorMode={handleToggleColorMode}
+              onOpenFullSettings={() => setSettingsOpen(true)}
+            />
 
             <ProfileSwitcher
               profiles={appState.profiles}

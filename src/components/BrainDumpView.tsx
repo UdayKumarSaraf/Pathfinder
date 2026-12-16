@@ -46,6 +46,7 @@ import {
 import { downloadTextFile, uid } from '../utils/workspaceHelpers';
 import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
 import { ResumeInterlinkStrip } from './ResumeInterlinkStrip';
+import { LexiconCoachBar } from './LexiconCoachBar';
 
 interface BrainDumpViewProps {
   profile: WorkspaceProfile;
@@ -1302,6 +1303,16 @@ export function BrainDumpView({
                 </button>
               )}
             </div>
+
+            <LexiconCoachBar
+              text={rawInput}
+              targetRole={profile.targetRole}
+              contextLabel="Role Keywords & Framing Verbs"
+              compact
+              onInsertToken={(tok) =>
+                setRawInput((prev) => (prev.trim() ? `${prev.trim()} ${tok}` : tok))
+              }
+            />
 
             {/* Quick Tailored Prompts */}
             <div className="space-y-1.5">

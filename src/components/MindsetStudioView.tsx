@@ -944,31 +944,39 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           {/* Left: Breathing Circle + Countdown + Transport */}
           <div className="lg:col-span-5 flex flex-col items-center text-center space-y-5 py-2">
-            {/* Breathing-Pace Circle Animation */}
-            <div className="relative w-44 h-44 flex items-center justify-center">
-              {/* Outer soft aura ring */}
-              <div
-                className="absolute inset-3 rounded-full accent-soft-bg border accent-border transition-transform ease-in-out"
-                style={{
-                  transform: `scale(${breathPhase.scale})`,
-                  transitionDuration: playState === 'playing' ? '3200ms' : '500ms',
-                  opacity: playState === 'playing' ? 0.9 : 0.45,
-                }}
-              />
-              {/* Inner core circle */}
-              <div
-                className="relative z-10 w-32 h-32 rounded-full bg-white dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center px-3 shadow-xs transition-transform ease-in-out"
-                style={{
-                  transform: `scale(${playState === 'playing' ? (breathPhase.scale + 1) / 2 : 1})`,
-                  transitionDuration: playState === 'playing' ? '3200ms' : '500ms',
-                }}
-              >
-                <span className="font-display text-2xl font-bold font-mono-num text-slate-900 dark:text-slate-100">
-                  {formatTimer(secondsLeft)}
-                </span>
-                <span className="text-[11px] font-medium accent-text mt-1 leading-tight">
-                  {breathPhase.label}
-                </span>
+            {/* Concentric Rotary Dial / Breathing-Pace Sanctuary */}
+            <div className="neo-dial-bezel relative w-48 h-48 rounded-full flex items-center justify-center p-4">
+              {/* 4 Cardinal Dial Indicator Ticks */}
+              <span className="absolute top-2.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full accent-bg opacity-85" />
+              <span className="absolute bottom-2.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full accent-bg opacity-65" />
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full accent-bg opacity-65" />
+              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full accent-bg opacity-65" />
+
+              {/* Recessed Well + Animated Breathing Aura */}
+              <div className="neo-dial-well relative w-full h-full rounded-full flex items-center justify-center">
+                <div
+                  className="absolute inset-2 rounded-full accent-soft-bg border accent-border transition-transform ease-in-out"
+                  style={{
+                    transform: `scale(${breathPhase.scale})`,
+                    transitionDuration: playState === 'playing' ? '3200ms' : '500ms',
+                    opacity: playState === 'playing' ? 0.92 : 0.45,
+                  }}
+                />
+                {/* Elevated Inner Dial Core */}
+                <div
+                  className="neo-dial-core relative z-10 w-32 h-32 rounded-full bg-white dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center px-3 shadow-xs transition-transform ease-in-out"
+                  style={{
+                    transform: `scale(${playState === 'playing' ? (breathPhase.scale + 1) / 2 : 1})`,
+                    transitionDuration: playState === 'playing' ? '3200ms' : '500ms',
+                  }}
+                >
+                  <span className="font-display text-2xl font-bold font-mono-num text-slate-900 dark:text-slate-100">
+                    {formatTimer(secondsLeft)}
+                  </span>
+                  <span className="text-[11px] font-medium accent-text mt-1 leading-tight">
+                    {breathPhase.label}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -1042,7 +1050,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                 <button
                   type="button"
                   onClick={stopSession}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="neo-circle-btn inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <Square className="w-3.5 h-3.5" />
                   Stop

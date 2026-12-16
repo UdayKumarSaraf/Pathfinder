@@ -43,6 +43,8 @@ import { generateProjectScaffoldWithAI } from '../services/aiClient';
 import { downloadTextFile } from '../utils/workspaceHelpers';
 import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
 import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
+import { LexiconCoachBar } from './LexiconCoachBar';
+import { matchRoleKeywordPack } from '../data/careerLexiconData';
 
 interface ProjectsStudioViewProps {
   profile: WorkspaceProfile;
@@ -825,6 +827,18 @@ export function ProjectsStudioView({
                   }
                   className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring"
                 />
+                <LexiconCoachBar
+                  text={`${selectedProject.problem}\n${selectedProject.solution}\n${selectedProject.impactMetrics}`}
+                  targetRole={selectedProject.role || profile.targetRole}
+                  contextLabel="Project Impact & Verb Audit"
+                  compact
+                  onInsertToken={(tok) =>
+                    updateProject(selectedProject.id, (p) => ({
+                      ...p,
+                      solution: p.solution.trim() ? `${p.solution.trim()} ${tok}` : tok,
+                    }))
+                  }
+                />
               </div>
             </div>
 
@@ -934,6 +948,47 @@ export function ProjectsStudioView({
                   </button>
                 </div>
               </div>
+
+              {/* Harvard OCS Resume Bullet Drafts (Project -> Resume Sync) */}
+              {(() => {
+                const pack = matchRoleKeywordPack(selectedProject.role || profile.targetRole);
+                const verb1 = pack.powerVerbs[0] || 'Architected';
+                const verb2 = pack.powerVerbs[1] || 'Engineered';
+                const stackList = selectedProject.stack.slice(0, 4).join(', ') || 'TypeScript, Python';
+                const cleanSolution = selectedProject.solution.trim().replace(/^[•\-*\s]+/, '');
+                const cleanImpact = selectedProject.impactMetrics.trim().replace(/^[•\-*\s]+/, '');
+                const draftBullets = [
+                  `${verb1} ${selectedProject.title} (${stackList})${cleanSolution ? ` to ${cleanSolution.charAt(0).toLowerCase()}${cleanSolution.slice(1).replace(/\.$/, '')}` : ''}${cleanImpact ? `, achieving ${cleanImpact.replace(/\.$/, '')}` : ''}.`,
+                  `${verb2} ${selectedProject.architecture || `modular ${stackList} architecture`}${selectedProject.features[0] ? ` delivering ${selectedProject.features[0].toLowerCase().replace(/\.$/, '')}` : ''}.`,
+                ];
+                return (
+                  <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        Harvard OCS Resume Bullet Drafts
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => copyText('proj-bullets', draftBullets.map((b) => `• ${b}`).join('\n'))}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold accent-text hover:underline"
+                      >
+                        {copiedKey === 'proj-bullets' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedKey === 'proj-bullets' ? 'Copied' : 'Copy All'}
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {draftBullets.map((b, idx) => (
+                        <p
+                          key={idx}
+                          className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 leading-relaxed"
+                        >
+                          • {b}
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Dynamic Data Control: Reset Copy or Remove from Workspace Data */}
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">

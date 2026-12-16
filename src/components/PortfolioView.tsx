@@ -27,6 +27,7 @@ import {
 } from '../utils/workspaceHelpers';
 import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
 import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
+import { LexiconCoachBar } from './LexiconCoachBar';
 
 interface PortfolioViewProps {
   profile: WorkspaceProfile;
@@ -595,6 +596,18 @@ export function PortfolioView({
                     onChange={(e) => updateField('aboutBio', e.target.value)}
                     className="w-full px-3.5 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 accent-ring"
                   />
+                  <LexiconCoachBar
+                    text={savedPortfolio.aboutBio}
+                    targetRole={profile.targetRole}
+                    contextLabel="Bio Verb & Impact Check"
+                    compact
+                    onInsertToken={(tok) =>
+                      updateField(
+                        'aboutBio',
+                        savedPortfolio.aboutBio.trim() ? `${savedPortfolio.aboutBio.trim()} ${tok}` : tok
+                      )
+                    }
+                  />
                 </div>
               )}
 
@@ -793,6 +806,20 @@ export function PortfolioView({
                         />
                       </div>
                     </div>
+
+                    <LexiconCoachBar
+                      text={`${cs.problem}\n${cs.solution}\n${cs.impactMetrics}`}
+                      targetRole={cs.role || profile.targetRole}
+                      contextLabel="Case Study Action Verbs & Impact"
+                      compact
+                      onInsertToken={(tok) =>
+                        updateCaseStudy(
+                          idx,
+                          'solution',
+                          cs.solution.trim() ? `${cs.solution.trim()} ${tok}` : tok
+                        )
+                      }
+                    />
 
                     {(() => {
                       const safeRepo = toSafeExternalUrl(cs.repoUrl);

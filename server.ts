@@ -9,6 +9,10 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { registerPlatformControlRoutes } from './server/platformControl.ts';
 import { requireOwnerFirebaseAuth } from './server/ownerAuth.ts';
+import {
+  analyzeCareerTextWithLexicon,
+  buildAiPromptLexiconContext,
+} from './src/data/careerLexiconData.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1849,6 +1853,12 @@ Return JSON with:
         });
       }
 
+      const lexiconAudit = analyzeCareerTextWithLexicon(
+        [cleanResume, cleanCoverLetter, profileDetails?.summary || ''].filter(Boolean).join('\n'),
+        cleanDesiredRole
+      );
+      const lexiconGuidance = buildAiPromptLexiconContext({ targetRole: cleanDesiredRole });
+
       const ai = getAiClient();
       const prompt = `Analyze this candidate's Profile, Resume, and Cover Letter against their Desired Role using recognized global institutional career & competency standards:
 - Harvard Office of Career Services (OCS) Resume & Action-Verb Guidelines
@@ -1856,6 +1866,14 @@ Return JSON with:
 - World Economic Forum (WEF) Future of Jobs Skills Taxonomy
 - IEEE / ACM / ISO Industry Competency Standards
 - SHRM / PMI Global HR & Delivery Competency Frameworks
+
+${lexiconGuidance}
+
+LOCAL LEXICON DIAGNOSTIC SNAPSHOT:
+- Strong Action Verbs Already Detected: ${lexiconAudit.strongVerbsFound.slice(0, 12).map((v) => v.verb).join(', ') || 'Few/none'}
+- Weak/Passive Phrases Flagged: ${lexiconAudit.weakOpenersFound.map((w) => `"${w.weakPhrase.trim()}"`).join(', ') || 'None'}
+- Clichés Flagged: ${lexiconAudit.clichesFound.map((c) => `"${c.phrase}"`).join(', ') || 'None'}
+- Quantified Statements Ratio: ${lexiconAudit.metricRatioPct}% (${lexiconAudit.quantifiedLineCount}/${lexiconAudit.lineCount} lines)
 
 Desired Role: ${cleanDesiredRole}
 
@@ -2012,8 +2030,11 @@ Deliver strictly grounded, truthful optimization guidance (NEVER invent fake emp
               'World Economic Forum (WEF) Skills Taxonomy',
             ];
 
+      const lexiconGuidance = buildAiPromptLexiconContext({ targetRole: cleanRole });
       const ai = getAiClient();
       const prompt = `You are an elite Executive Career Architect and ATS Resume Engineer. Build a complete, ATS-optimized, strictly truthful resume tailored to the target Job Description and desired role, incorporating terminology and structural best practices from the selected authoritative institutions.
+
+${lexiconGuidance}
 
 Selected Legitimate Institutional Standards & Keyword Taxonomies:
 ${selectedInstitutions.map((inst) => `- ${inst}`).join('\n')}
@@ -2191,10 +2212,17 @@ CRITICAL TRUTHFULNESS & QUALITY RULES:
         });
       }
 
+      const lexiconGuidance = buildAiPromptLexiconContext({
+        targetRole: cleanRole,
+        regionHint: cleanCountry,
+        includeRegionalRules: cleanMode === 'dynamic',
+      });
       const ai = getAiClient();
       const prompt =
         cleanMode === 'dynamic'
           ? `You are a senior international hiring specialist and ATS resume strategist.
+${lexiconGuidance}
+
 Follow this exact 3-step workflow:
 Step 1: Read and understand the candidate's OLD CV / Profile below without fabricating any employers, dates, degrees, or unrealistic metrics.
 Step 2: Study the Job Description (JD) and extract high-weightage keywords, tools, responsibilities, and soft skills.
@@ -2333,11 +2361,18 @@ ${cleanCv.slice(0, 12000) || JSON.stringify(profileDetails || {}, null, 2).slice
         });
       }
 
+      const lexiconGuidance = buildAiPromptLexiconContext({
+        targetRole: cleanRole,
+        regionHint: String(targetCountry || ''),
+        includeRegionalRules: Boolean(targetCountry),
+      });
       const ai = getAiClient();
       const prompt = `Write a concise, genuine, human-sounding Cover Letter using the XYZ Method:
 - X = What you did
 - Y = How you did it
 - Z = Measurable result
+
+${lexiconGuidance}
 
 STRICT RULES:
 1. Total length MUST be 220–250 words.
@@ -2428,16 +2463,18 @@ ${cleanJd.slice(0, 8000) || '(Align with Target Role above)'}
               ? '10% Personal Wins & Milestones (humble, transparent story of a project shipped, cert earned, or lesson learned)'
               : '70% Expertise & Learning (clear hands-on lesson, architecture takeaway, or production troubleshooting tip)';
 
+        const postLexicon = buildAiPromptLexiconContext({ targetRole: cleanRole });
         const prompt = `Write a high-value, human-sounding LinkedIn post (200–300 words) for a ${cleanRole}.
 Content Pillar (70-20-10 Framework): ${pillarDesc}
 Tech Stack / Domain: ${cleanStack || cleanRole}
 Topic / Angle: ${String(postTopic || 'Real-world production lesson and practical architecture takeaway').trim()}
+${postLexicon}
 
 Rules:
 - Hook in the first 2 lines (curious, specific, zero clickbait).
 - Short scannable paragraphs or 3–4 crisp bullets.
 - End with 1 genuine conversation-starting question + 3–5 focused hashtags.
-- Sound like an experienced practitioner sharing a real insight — no robotic AI phrases.`;
+- Sound like an experienced practitioner sharing a real insight — zero banned AI clichés or empty hype.`;
 
         const response = await generateWithRetry(() =>
           ai.models.generateContent({
@@ -2469,9 +2506,11 @@ Rules:
       }
 
       // Default: profile-pack (Headline + 150-200w About + Experience Impact Bullets + Banner Hooks)
+      const linkedinLexicon = buildAiPromptLexiconContext({ targetRole: cleanRole });
       const prompt = `Generate a high-converting LinkedIn Profile Upgrade Pack based on the 12-Step LinkedIn Self-Audit methodology.
 Target Role: ${cleanRole}
 Core Tech Stack: ${cleanStack || 'Modern Cloud, Automation, AI'}
+${linkedinLexicon}
 Resume / Profile Background:
 """
 ${String(resumeText || '').slice(0, 8000) || JSON.stringify(profileDetails || {}, null, 2).slice(0, 5000)}
@@ -2680,6 +2719,10 @@ STRICT OUTPUT RULES:
       const framework = profileContext?.prioritizationFramework || 'impact-speed';
       const activeMode = typeof thoughtMode === 'string' ? thoughtMode : 'unblock';
 
+      const brainLexicon = buildAiPromptLexiconContext({
+        targetRole: profileContext?.targetRole || profileContext?.name,
+      });
+
       const prompt = `Analyze the user's messy brain dump below in the context of their active workspace.
 
 Active Workspace Context:
@@ -2690,6 +2733,7 @@ Active Workspace Context:
 - Current Problem Statement: ${profileContext?.refinedProblemStatement || 'Not specified'}
 - Active Prioritization Framework: ${frameworkPrompt(framework)}
 - ${thoughtModePrompt(activeMode)}
+${brainLexicon}
 
 Messy Brain Dump:
 """
@@ -2841,6 +2885,11 @@ Return 3 to 4 actionable child nodes, each with a concise label (3-6 words) and 
         return res.status(400).json({ error: 'Please specify a Target Job Role.' });
       }
 
+      const atsLexicon = buildAiPromptLexiconContext({
+        targetRole,
+        regionHint: targetRegion || 'India - Naukri/LinkedIn',
+        includeRegionalRules: true,
+      });
       const ai = getAiClient();
       const prompt = `Generate a comprehensive, region-accurate Global ATS Keyword Matrix recognized by major ATS parsers (Workday, Greenhouse, Lever, Naukri Resdex, StepStone, LinkedIn Recruiter) for:
 
@@ -2848,6 +2897,8 @@ Target Role: ${targetRole}
 Target Region & Portals: ${targetRegion || 'India - Naukri/LinkedIn'}
 Candidate Context: ${profileContext?.currentRole || ''} | ${profileContext?.yearsExperience || ''} | Constraints: ${profileContext?.constraints || ''}
 Strictness Mode: ${proStrictness ? 'Pro Deep-Dive (include niche parser synonyms & exact technical tokens)' : 'Standard High-Signal'}
+
+${atsLexicon}
 
 Return 4 categories with 8-10 high-signal keywords each (every keyword has term, priority: 'high' | 'medium', and brief context why ATS/recruiters search for it):
 1. coreTechnical: Core Technical & Tools
@@ -2917,9 +2968,16 @@ Also provide regionTips: 3 concise ATS parsing tips specific to ${targetRegion}.
         return res.status(400).json({ error: 'No missing keywords provided.' });
       }
 
+      const bulletLexicon = buildAiPromptLexiconContext({
+        targetRole: targetRole || profileContext?.targetRole,
+        regionHint: targetRegion,
+        includeRegionalRules: Boolean(targetRegion),
+      });
       const ai = getAiClient();
       const prompt = `A candidate targeting "${targetRole || 'Senior Engineer'}" (${targetRegion || 'Global'}) scanned their resume and is missing these high-priority ATS keywords:
 Missing Keywords: ${missingKeywords.slice(0, 15).join(', ')}
+
+${bulletLexicon}
 
 Candidate Profile:
 - Current Role: ${profileContext?.currentRole || 'Software Engineer'} (${profileContext?.yearsExperience || ''})
@@ -2931,7 +2989,7 @@ Resume Excerpt:
 ${String(resumeText || '').slice(0, 3000)}
 """
 
-Generate 5 natural, credible, non-stuffed resume bullet points (with quantified impact placeholders like [X%] only where not already in resume) that authentically integrate the missing keywords. Also include a 2-sentence improved professional summary weaving in the top missing skills.`;
+Generate 5 natural, credible, non-stuffed resume bullet points leading with strong Harvard OCS action verbs (with quantified impact placeholders like [X%] only where not already in resume) that authentically integrate the missing keywords. Also include a 2-sentence improved professional summary weaving in the top missing skills without any banned clichés.`;
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
@@ -2986,7 +3044,10 @@ Generate 5 natural, credible, non-stuffed resume bullet points (with quantified 
         'follow-up': 'Polite, high-signal Follow-Up Message (re-stating value and referencing a specific project or skill from the JD)',
       };
 
+      const outreachLexicon = buildAiPromptLexiconContext({ targetRole: profileContext?.targetRole });
       const prompt = `Create a tailored application & outreach kit for the Job Description below.
+
+${outreachLexicon}
 
 Target Company: ${targetCompany || 'Hiring Team'}
 Outreach Format: ${audienceInstructions[audience] || audienceInstructions['recruiter-dm']}
@@ -3156,7 +3217,10 @@ Provide:
       const { displayName, headline, contactEmail, githubUrl, linkedinUrl, profileContext } = req.body ?? {};
       const ai = getAiClient();
 
+      const portfolioLexicon = buildAiPromptLexiconContext({ targetRole: profileContext?.targetRole });
       const prompt = `Transform this user's workspace, background, roadmap, and projects into a compelling personal portfolio specification with 3 structured engineering/product case studies.
+
+${portfolioLexicon}
 
 Candidate Name: ${displayName || 'Portfolio Owner'}
 Current Role & Experience: ${profileContext?.currentRole || 'Software Engineer'} (${profileContext?.yearsExperience || ''})
@@ -3169,7 +3233,7 @@ Top Tasks / Projects: ${JSON.stringify((profileContext?.tasks || []).slice(0, 8)
 
 Generate:
 1. heroHeadline: Sharp 1-line positioning headline.
-2. aboutBio: Crisp 3-sentence bio highlighting domain depth and execution speed.
+2. aboutBio: Crisp 3-sentence bio highlighting domain depth and execution speed with strong action verbs and zero clichés.
 3. coreSkills: 8-12 concise skills.
 4. caseStudies: 3 distinct, concrete case studies following Problem -> Solution -> Architecture -> Business Impact ({ title, role, stack: string[], problem, solution, architecture, impactMetrics }).`;
 
@@ -3261,6 +3325,10 @@ Generate:
             .join('\n\n')
         : '';
 
+      const interviewLexicon = buildAiPromptLexiconContext({
+        targetRole: profileContext?.targetRole,
+      });
+
       const prompt =
         qNum === 1
           ? `Start Question 1 of ${total} for this mock interview.
@@ -3272,13 +3340,14 @@ Candidate Context:
 - Target Role: ${profileContext?.targetRole || 'Senior AI / Software Engineer'}
 - Skills: ${(profileContext?.skills || []).join(', ')}
 - Constraints / Background: ${profileContext?.constraints || profileContext?.background || ''}
+${interviewLexicon}
 
 Return:
 - interviewerReaction: Warm, realistic 1-2 sentence opening welcoming the candidate.
 - isFollowUp: false
 - depthCheckNote: ""
 - nextQuestion: A crisp, realistic Question 1 tailored specifically to their background and the chosen track.
-- focusTip: A brief 1-sentence coaching hint on what a strong answer includes.`
+- focusTip: A brief 1-sentence coaching hint mentioning high-agency STAR action verbs and metrics.`
           : `Evaluate the candidate's latest answer and generate Question ${qNum} of ${total}.
 
 Interview Track: ${trackLabels[track] || trackLabels.mixed}
@@ -3288,17 +3357,18 @@ Candidate Context:
 - Target Role: ${profileContext?.targetRole || 'Senior AI / Software Engineer'}
 - Skills: ${(profileContext?.skills || []).join(', ')}
 - Constraints / Background: ${profileContext?.constraints || profileContext?.background || ''}
+${interviewLexicon}
 
 Transcript So Far:
 ${transcript}
 
 Instructions:
-1. Check if the latest answer lacks depth, specific technical detail, or quantified metrics (or sounds defensive about a career gap).
+1. Check if the latest answer uses passive phrasing ("worked on", "helped", "we did") or lacks concrete metrics/trade-offs.
 2. If the latest answer is noticeably vague or missing numbers, set isFollowUp=true and ask a sharp, realistic follow-up probing question on the same topic; otherwise set isFollowUp=false and move to the next distinct topic for Question ${qNum} of ${total}.
 3. interviewerReaction: Realistic 1-2 sentence spoken response acknowledging their answer before asking the next question.
-4. depthCheckNote: Short 1-line private note explaining whether metrics/depth were strong or needed probing.
+4. depthCheckNote: Short 1-line private note explaining whether ownership verbs, metrics, and depth were strong or needed probing.
 5. nextQuestion: The exact next question to ask.
-6. focusTip: Brief 1-sentence hint on what makes this answer stand out.`;
+6. focusTip: Brief 1-sentence hint suggesting concrete ownership verbs and metrics for the upcoming answer.`;
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
@@ -3352,7 +3422,10 @@ Instructions:
         )
         .join('\n\n');
 
+      const interviewLexicon = buildAiPromptLexiconContext({ targetRole: profileContext?.targetRole });
       const prompt = `Generate a thorough Post-Interview Hire Readiness Report & STAR/CAR Story Transformation for the session below.
+
+${interviewLexicon}
 
 Track: ${track}
 Difficulty: ${difficulty}
@@ -3370,14 +3443,14 @@ Deliver:
 2. committeeVerdict: Short realistic hiring committee verdict (e.g. "Strong Hire", "Hire", "Lean Hire — Needs Stronger Metrics", "No Hire Yet — Calibration Needed").
 3. executiveSummary: 2-3 sentence overall debrief.
 4. strengths: 3-4 concrete strengths observed in their answers.
-5. blindSpotsCritique: 3-4 specific communication blind spots (explicitly flagging vague explanations, missing metrics, rambling structure, or defensive career-gap framing where applicable).
+5. blindSpotsCritique: 3-4 specific communication blind spots (explicitly flagging passive phrasing like "responsible for/worked on/helped", missing metrics, rambling structure, or defensive career-gap framing where applicable).
 6. starRewrites: For EVERY question in the transcript (matching exact order), rewrite the candidate's answer into a persuasive, authentic STAR story grounded in their real experience:
    - question: original question
    - originalAnswer: candidate's original answer
    - critique: 1-2 sentence diagnostic of what weakened the original answer
    - situation: concise Situation
    - task: concise Task / ownership
-   - action: concrete technical/strategic Action
+   - action: concrete technical/strategic Action leading with strong individual Harvard OCS action verbs ("Architected", "Diagnosed", "Led")
    - result: Quantified Result (use realistic bracketed metric prompts like "[e.g., 42% faster]" only if candidate omitted numbers)
    - polishedScript: Natural, confident 3-4 sentence spoken script they can practice aloud.`;
 
@@ -4210,8 +4283,11 @@ Use clean Markdown headings, crisp bullet points, bold terminology, and actionab
         return res.status(400).json({ error: 'Please provide a project title or description.' });
       }
 
+      const projectLexicon = buildAiPromptLexiconContext({ targetRole: profileContext?.targetRole });
       const ai = getAiClient();
       const prompt = `Design a complete, recruiter-ready portfolio project scaffold that the user can customize, edit, push to Git, and showcase in their portfolio.
+
+${projectLexicon}
 
 Project Title: ${title || 'Custom Portfolio Project'}
 Category: ${category || 'Full-Stack / AI'}
@@ -4226,7 +4302,7 @@ Return:
 3. role: Role title for portfolio case study (e.g. "Lead AI Engineer & Architect").
 4. stack: Array of 5-7 concrete technologies.
 5. problem: 2-3 sentence real-world problem statement.
-6. solution: 2-3 sentence engineered solution summary.
+6. solution: 2-3 sentence engineered solution summary led by strong action verbs.
 7. architecture: Concrete architecture breakdown (components, data flow, reliability/evals).
 8. impactMetrics: Realistic measurable outcome/benchmark statement (use clear benchmark targets if new build).
 9. features: 5-6 concrete user-facing & technical features.
@@ -4450,6 +4526,10 @@ Generate:
             .join('\n\n')
         : '';
 
+      const scenarioLexicon = buildAiPromptLexiconContext({
+        targetRole: profileContext?.targetRole,
+      });
+
       const prompt =
         tNum === 1
           ? `Launch Turn 1 of ${total} of a realistic Real-Time Scenario-Based Interview Simulation.
@@ -4458,6 +4538,7 @@ Scenario Title: ${scenarioTitle}
 Scenario Setting & Constraints: ${scenarioBrief || scenarioTitle}
 Intensity: ${difficulty === 'senior' ? 'Senior / Staff Incident Bar-Raiser (tight SLA, ambiguous trade-offs, executive scrutiny)' : 'Guided Realistic Simulation (clear structure, constructive pressure)'}
 Candidate Profile: ${profileContext?.currentRole || 'Engineer'} (${profileContext?.yearsExperience || ''}) targeting ${profileContext?.targetRole || 'Senior Role'}.
+${scenarioLexicon}
 
 Generate the opening real-time situation:
 - injectAlert: Short crisp status banner (e.g. "T+00:00 · P1 Alert: Checkout API Latency 4.8s, Error Rate 9%")
@@ -4472,13 +4553,14 @@ Scenario Title: ${scenarioTitle}
 Scenario Setting: ${scenarioBrief || scenarioTitle}
 Intensity: ${difficulty === 'senior' ? 'Senior / Staff Bar-Raiser' : 'Guided Realistic Simulation'}
 Candidate Profile: ${profileContext?.currentRole || 'Engineer'} targeting ${profileContext?.targetRole || 'Senior Role'}.
+${scenarioLexicon}
 
 Live Simulation Log So Far:
 ${historyBlock}
 
 Instructions:
 1. Evaluate the candidate's latest response realistically and score 4 real-time signals (integers 1 to 100): decisionClarity, technicalDepth, stakeholderComposure, tradeoffRigor.
-2. Provide liveFeedback: 1-2 crisp sentences reacting to the consequence of their exact decision (what improved and what risk remains).
+2. Provide liveFeedback: 1-2 crisp sentences reacting to the consequence of their exact decision (what improved and what risk remains, noting whether they used crisp ownership verbs and metrics).
 3. Inject a realistic NEW escalation, twist, or stakeholder challenge for Turn ${tNum} of ${total} that directly responds to what the candidate just decided:
    - injectAlert: Crisp timestamped/status inject headline (e.g. "T+08:00 · Escalation: Rollback blocked by DB schema migration")
    - stakeholderRole: Realistic stakeholder speaking now

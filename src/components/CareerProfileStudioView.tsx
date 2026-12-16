@@ -63,6 +63,8 @@ import {
 import { CareerAtsPlaybookPanel } from './CareerAtsPlaybookPanel';
 import { LinkedInAuditStudioPanel } from './LinkedInAuditStudioPanel';
 import { FutureSkillsAdvisorPanel } from './FutureSkillsAdvisorPanel';
+import { CareerLexiconHubPanel } from './CareerLexiconHubPanel';
+import { LexiconCoachBar } from './LexiconCoachBar';
 
 interface CareerProfileStudioViewProps {
   profile: WorkspaceProfile;
@@ -79,7 +81,8 @@ type StudioTab =
   | 'builder'
   | 'ats-playbook'
   | 'linkedin-audit'
-  | 'future-skills';
+  | 'future-skills'
+  | 'lexicon';
 
 const INSTITUTIONAL_FRAMEWORKS: {
   id: string;
@@ -1370,6 +1373,11 @@ export function CareerProfileStudioView({
                 label: 'Future Skills Advisor',
                 icon: <Compass className="w-3.5 h-3.5" />,
               },
+              {
+                id: 'lexicon',
+                label: 'Verbs & Keywords',
+                icon: <BookOpen className="w-3.5 h-3.5" />,
+              },
             ] as const
           ).map((tab) => (
             <button
@@ -1987,6 +1995,18 @@ export function CareerProfileStudioView({
                 placeholder="Write a crisp 2–4 sentence summary highlighting your domain experience, measurable outcomes, and what you're targeting next..."
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
               />
+              <LexiconCoachBar
+                text={draftDetails.summary}
+                targetRole={draftDetails.desiredRole || draftDetails.currentRole || profile.targetRole}
+                contextLabel="Summary Check"
+                compact
+                onInsertToken={(tok) =>
+                  setDraftDetails((p) => ({
+                    ...p,
+                    summary: p.summary.trim() ? `${p.summary.trim()} ${tok}` : tok,
+                  }))
+                }
+              />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -2099,6 +2119,19 @@ export function CareerProfileStudioView({
                         }
                         placeholder="Key achievements & measurable outcomes (one bullet per line)..."
                         className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      />
+                      <LexiconCoachBar
+                        text={exp.highlights}
+                        targetRole={exp.role || draftDetails.desiredRole || profile.targetRole}
+                        contextLabel="Bullets Check"
+                        compact
+                        onInsertToken={(tok) =>
+                          handleUpdateExperience(
+                            exp.id,
+                            'highlights',
+                            exp.highlights.trim() ? `${exp.highlights.trim()}\n• ${tok} ` : `• ${tok} `
+                          )
+                        }
                       />
                       <div className="flex justify-end">
                         <button
@@ -2453,6 +2486,14 @@ export function CareerProfileStudioView({
                       : 'Paste or write your cover letter here...'
                   }
                   className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+                <LexiconCoachBar
+                  text={docContent}
+                  targetRole={docTargetRole || draftDetails.desiredRole || profile.targetRole}
+                  contextLabel={docKind === 'resume' ? 'Resume Verb & Keyword Scan' : 'Cover Letter Check'}
+                  onInsertToken={(tok) =>
+                    setDocContent((prev) => (prev.trim() ? `${prev.trim()} ${tok}` : tok))
+                  }
                 />
               </div>
 
@@ -3622,6 +3663,63 @@ export function CareerProfileStudioView({
               onShowToast?.('Future Skills strategy saved to your workspace.', 'success');
             }
           }}
+        />
+      )}
+
+      {/* ==================== TAB 8: HARVARD OCS ACTION VERBS, KEYWORDS & WRITING PLAYBOOKS ==================== */}
+      {activeTab === 'lexicon' && (
+        <CareerLexiconHubPanel
+          targetRole={draftDetails.desiredRole || draftDetails.currentRole || profile.targetRole}
+          activeResumeText={
+            hub.documents.find((d) => d.kind === 'resume' && d.isPrimary)?.content ||
+            hub.documents.find((d) => d.kind === 'resume')?.content ||
+            profile.savedResumeText ||
+            ''
+          }
+          profileSummary={draftDetails.summary}
+          existingSkills={skillsInput
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)}
+          onAddSkillsToProfile={(newSkills) => {
+            const current = skillsInput
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const seen = new Set(current.map((s) => s.toLowerCase()));
+            const merged = [...current];
+            let added = 0;
+            for (const s of newSkills) {
+              if (!seen.has(s.toLowerCase())) {
+                seen.add(s.toLowerCase());
+                merged.push(s);
+                added += 1;
+              }
+            }
+            if (added === 0) {
+              onShowToast?.('Selected keywords are already in your profile skills.', 'success');
+              return;
+            }
+            const nextStr = merged.join(', ');
+            setSkillsInput(nextStr);
+            setDraftDetails((p) => ({ ...p, skills: merged }));
+            commitHubUpdate(
+              (prevHub) => ({
+                ...prevHub,
+                details: { ...prevHub.details, skills: merged },
+              }),
+              { skills: merged }
+            );
+            onShowToast?.(`Added ${added} keyword(s) to your Career Profile skills.`, 'success');
+          }}
+          onInsertIntoSummary={(verbText) => {
+            const nextSummary = draftDetails.summary.trim()
+              ? `${draftDetails.summary.trim()} ${verbText}`
+              : verbText;
+            setDraftDetails((p) => ({ ...p, summary: nextSummary }));
+            onShowToast?.(`Inserted "${verbText}" into Profile Summary draft.`, 'success');
+          }}
+          onShowToast={onShowToast}
         />
       )}
     </div>

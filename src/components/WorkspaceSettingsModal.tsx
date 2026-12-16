@@ -23,10 +23,12 @@ import {
   ExperienceLevel,
   FRAMEWORK_META,
   PrioritizationFramework,
+  UiDesignStyle,
   VIEW_META,
   WorkspaceProfile,
   WorkspaceView,
 } from '../types';
+import { CURATED_UI_DESIGN_SYSTEMS } from '../data/uiDesignSystems';
 import {
   DeadlineSuggestionResponse,
   suggestDeadlineWithAI,
@@ -85,6 +87,9 @@ export function WorkspaceSettingsModal({
   );
   const [accentTheme, setAccentTheme] = useState<AccentTheme>(profile.preferences.accentTheme);
   const [colorMode, setColorMode] = useState<ColorMode>(profile.preferences.colorMode);
+  const [uiDesignStyle, setUiDesignStyle] = useState<UiDesignStyle>(
+    profile.preferences.uiDesignStyle || 'bento-flat'
+  );
   const [defaultView, setDefaultView] = useState<WorkspaceView>(profile.preferences.defaultView);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [suggestingDeadline, setSuggestingDeadline] = useState(false);
@@ -117,12 +122,25 @@ export function WorkspaceSettingsModal({
       setExperienceLevel(profile.preferences.experienceLevel);
       setAccentTheme(profile.preferences.accentTheme);
       setColorMode(profile.preferences.colorMode);
+      setUiDesignStyle(profile.preferences.uiDesignStyle || 'bento-flat');
       setDefaultView(profile.preferences.defaultView);
       setConfirmDelete(false);
       setDeadlineSuggestion(null);
       setDeadlineSuggestError(null);
     }
   }, [isOpen, profile]);
+
+  // Live preview selected UI design style while modal is open; restore saved style if cancelled
+  useEffect(() => {
+    if (!isOpen) return;
+    document.documentElement.setAttribute('data-ui-style', uiDesignStyle);
+    return () => {
+      document.documentElement.setAttribute(
+        'data-ui-style',
+        profile.preferences.uiDesignStyle || 'bento-flat'
+      );
+    };
+  }, [isOpen, uiDesignStyle, profile.preferences.uiDesignStyle]);
 
   if (!isOpen) return null;
 
@@ -177,6 +195,8 @@ export function WorkspaceSettingsModal({
         experienceLevel,
         accentTheme,
         colorMode,
+        uiDesignStyle,
+        uiDesignStyleCustomized: true,
         defaultView,
       },
       updatedAt: new Date().toISOString(),
@@ -552,6 +572,76 @@ export function WorkspaceSettingsModal({
                   Dark
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* Curated UI/UX Design Style Selector (Selected from Top 22 UI/UX Designs) */}
+          <div className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  UI/UX Design Style (Curated Best Fits from Top 22 Designs)
+                </label>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Live preview across the entire app · Responsive, Grid, Card & Dark Mode discipline built into every preset.
+                </p>
+              </div>
+              <span className="text-[11px] font-mono-num accent-text font-semibold">
+                {CURATED_UI_DESIGN_SYSTEMS.find((s) => s.id === uiDesignStyle)?.name}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {CURATED_UI_DESIGN_SYSTEMS.map((style) => {
+                const selected = uiDesignStyle === style.id;
+                const isDarkPreview = colorMode === 'dark';
+                return (
+                  <button
+                    key={style.id}
+                    type="button"
+                    onClick={() => setUiDesignStyle(style.id)}
+                    className={`p-3 rounded-xl border text-left transition-colors space-y-1.5 ${
+                      selected
+                        ? 'accent-solid-border accent-soft-bg'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-5 h-5 rounded border shrink-0 flex items-center justify-center"
+                          style={{
+                            backgroundColor: isDarkPreview
+                              ? style.previewSurface.darkCard
+                              : style.previewSurface.lightCard,
+                            borderColor: isDarkPreview
+                              ? style.previewSurface.darkBorder
+                              : style.previewSurface.lightBorder,
+                          }}
+                        >
+                          <span
+                            className="w-2 h-2 rounded-xs"
+                            style={{ backgroundColor: ACCENT_META[accentTheme].swatch }}
+                          />
+                        </span>
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {style.name}
+                        </span>
+                      </div>
+                      {selected && <Check className="w-3.5 h-3.5 accent-text shrink-0" />}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-400 truncate">
+                      {style.sourceNumbers}
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                      {style.tagline}
+                    </p>
+                    <p className="text-[10px] font-medium accent-text leading-snug">
+                      {style.bestFor}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
