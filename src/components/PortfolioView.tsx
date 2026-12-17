@@ -250,7 +250,7 @@ export function PortfolioView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       {statusNotice && (
         <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
           <span>{statusNotice}</span>
@@ -265,8 +265,8 @@ export function PortfolioView({
         </div>
       )}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="min-w-0">
+          <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
             Portfolio Studio & Live Export
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
@@ -534,7 +534,7 @@ export function PortfolioView({
             title="Portfolio preview"
             srcDoc={standaloneHtml}
             sandbox=""
-            className="w-full h-[680px] bg-white"
+            className="w-full h-[clamp(360px,66dvh,780px)] bg-white"
           />
         </div>
       ) : (
@@ -542,7 +542,7 @@ export function PortfolioView({
           {/* Left: Profile & Generator */}
           <form
             onSubmit={handleGenerateWithAI}
-            className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 h-fit"
+            className="lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 h-fit"
           >
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -627,7 +627,7 @@ export function PortfolioView({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="auto-grid-sm">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     GitHub / GitLab URL
@@ -683,9 +683,9 @@ export function PortfolioView({
           </form>
 
           {/* Right: Case Studies (Editable + Synced with Projects Studio) */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+          <div className="lg:col-span-7 min-w-0 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display fluid-h2 font-semibold text-slate-900 dark:text-slate-100">
                 Portfolio Case Studies ({savedPortfolio?.caseStudies.length || 0})
               </h2>
               <button
@@ -719,7 +719,7 @@ export function PortfolioView({
                         type="text"
                         value={cs.title}
                         onChange={(e) => updateCaseStudy(idx, 'title', e.target.value)}
-                        className="flex-1 font-display text-base font-semibold bg-transparent border-b border-transparent focus:border-slate-300 dark:focus:border-slate-700 text-slate-900 dark:text-slate-100 outline-none pb-0.5"
+                        className="flex-1 min-w-0 font-display text-base font-semibold bg-transparent border-b border-transparent focus:border-slate-300 dark:focus:border-slate-700 text-slate-900 dark:text-slate-100 outline-none pb-0.5"
                       />
                       <button
                         type="button"
@@ -731,7 +731,7 @@ export function PortfolioView({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="auto-grid-sm text-xs">
                       <div>
                         <label className="block text-[11px] text-slate-500 mb-1">Role</label>
                         <input
@@ -763,7 +763,7 @@ export function PortfolioView({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="auto-grid-sm text-xs">
                       <div>
                         <label className="block text-[11px] text-slate-500 mb-1">Problem</label>
                         <textarea
@@ -784,7 +784,7 @@ export function PortfolioView({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="auto-grid-sm text-xs">
                       <div>
                         <label className="block text-[11px] text-slate-500 mb-1">Architecture</label>
                         <input

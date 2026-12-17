@@ -211,7 +211,7 @@ export function CareerAtsPlaybookPanel({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       {/* Sub-navigation Segmented Control */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-3">
         <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -312,7 +312,7 @@ export function CareerAtsPlaybookPanel({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="auto-grid-sm">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Target Role / Title
@@ -361,7 +361,7 @@ export function CareerAtsPlaybookPanel({
               )}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="auto-grid-lg">
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
@@ -526,7 +526,7 @@ export function CareerAtsPlaybookPanel({
               </div>
 
               {/* Section-by-Section Word Count Audit */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="auto-grid-sm">
                 {[
                   { label: 'Summary (≤50w)', val: resumeResult.sectionWordCounts.professionalSummary, max: 55 },
                   { label: 'Work Exp (≤350w)', val: resumeResult.sectionWordCounts.workExperience, max: 365 },
@@ -556,7 +556,7 @@ export function CareerAtsPlaybookPanel({
               </div>
 
               {/* Extracted Keywords + Grammar/Tone Audit */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="auto-grid">
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
                   <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                     Keywords Woven In ({resumeResult.extractedKeywords.length})
@@ -582,7 +582,7 @@ export function CareerAtsPlaybookPanel({
                 <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                   ATS-Safe Resume Output (Copy straight into Reactive Resume / Teal / Notepad / Word)
                 </div>
-                <pre className="p-4 text-xs font-mono whitespace-pre-wrap leading-relaxed bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 rounded-xl border border-slate-200 dark:border-slate-800 max-h-[480px] overflow-y-auto">
+                <pre className="p-4 text-xs font-mono whitespace-pre-wrap leading-relaxed bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 rounded-xl border border-slate-200 dark:border-slate-800 max-h-[var(--panel-max-h)] overflow-y-auto">
                   {resumeResult.markdownResume}
                 </pre>
               </div>
@@ -607,7 +607,7 @@ export function CareerAtsPlaybookPanel({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="auto-grid-sm">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Target Company
@@ -646,7 +646,7 @@ export function CareerAtsPlaybookPanel({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="auto-grid-lg">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Your Resume / Achievements
@@ -750,7 +750,7 @@ export function CareerAtsPlaybookPanel({
                   <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                     XYZ Proof Breakdown
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  <div className="auto-grid-sm">
                     {clResult.xyzHighlights.map((item, idx) => (
                       <div
                         key={idx}
@@ -780,7 +780,7 @@ export function CareerAtsPlaybookPanel({
       {subTab === 'playbook' && (
         <div className="space-y-5">
           {/* Myths vs Reality */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="auto-grid">
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
                 <AlertTriangle className="w-4 h-4" />
@@ -815,7 +815,7 @@ export function CareerAtsPlaybookPanel({
             <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
               Top 5 Things ATS Algorithms Weight (In Exact Priority Order)
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+            <div className="auto-grid-sm">
               {TOP_5_ATS_WEIGHTS.map((item) => (
                 <div
                   key={item.rank}
@@ -836,7 +836,7 @@ export function CareerAtsPlaybookPanel({
           </div>
 
           {/* Formatting Rules & Exact Section Order */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="auto-grid">
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Formatting Rules for Clean ATS Parsing
@@ -864,7 +864,7 @@ export function CareerAtsPlaybookPanel({
           </div>
 
           {/* 20-Year Experience Examples + Free Tools */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="auto-grid">
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <FileText className="w-4 h-4 accent-text" />
@@ -882,7 +882,7 @@ export function CareerAtsPlaybookPanel({
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Recommended Free CV Builders & ATS Checkers
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="auto-grid-sm">
                 {FREE_ATS_TOOLS.map((tool) => (
                   <a
                     key={tool.url}

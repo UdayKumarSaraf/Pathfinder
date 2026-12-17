@@ -109,7 +109,7 @@ export function FutureSkillsAdvisorPanel({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       {/* Input Form */}
       <form
         onSubmit={handleAnalyze}
@@ -125,7 +125,7 @@ export function FutureSkillsAdvisorPanel({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="auto-grid-sm">
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
               Current IT Domain
@@ -289,8 +289,8 @@ export function FutureSkillsAdvisorPanel({
           </div>
 
           {/* Section 2 & 3: Tables */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-            <div className="xl:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 overflow-x-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 overflow-x-auto">
               <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                 2. Current Skill Relevance
               </h4>
@@ -328,7 +328,7 @@ export function FutureSkillsAdvisorPanel({
               </table>
             </div>
 
-            <div className="xl:col-span-7 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 overflow-x-auto">
+            <div className="lg:col-span-7 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 overflow-x-auto">
               <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                 3. Future Skills to Build (Prioritized)
               </h4>
@@ -364,7 +364,7 @@ export function FutureSkillsAdvisorPanel({
           </div>
 
           {/* Section 4 & 5: AI Advantage vs Human Advantage */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="auto-grid">
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
               <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Cpu className="w-4 h-4 accent-text" />
@@ -396,7 +396,7 @@ export function FutureSkillsAdvisorPanel({
               <TrendingUp className="w-4 h-4 accent-text" />
               6. Future Career Potential & Top 3 Starting Priorities
             </h4>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="auto-grid">
               {savedReport.emergingRoles.map((item, idx) => (
                 <div
                   key={idx}

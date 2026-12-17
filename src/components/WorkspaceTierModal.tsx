@@ -273,9 +273,9 @@ export function WorkspaceTierModal({
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <div className="w-full max-w-5xl max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="w-full max-w-5xl max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
           {/* Header */}
-          <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="shrink-0 sticky top-0 z-10 bg-white dark:bg-[#111827] px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider accent-text">
                 <Crown className="w-3.5 h-3.5" />
@@ -327,7 +327,7 @@ export function WorkspaceTierModal({
           <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
             {tab === 'tiers' ? (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="auto-grid gap-4">
                   {TIER_COLUMNS.map((col) => {
                     const isActive =
                       col.id === currentTier ||
@@ -335,7 +335,7 @@ export function WorkspaceTierModal({
                     return (
                       <div
                         key={col.id}
-                        className={`rounded-xl border p-4 flex flex-col justify-between ${
+                        className={`min-w-0 rounded-xl border p-4 flex flex-col justify-between ${
                           isActive
                             ? 'accent-solid-border accent-soft-bg'
                             : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40'
@@ -580,7 +580,7 @@ export function WorkspaceTierModal({
                           <Shield className="w-3.5 h-3.5 accent-text" />
                           Admin Security &amp; Workspace Policies
                         </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <div className="auto-grid-sm gap-2 text-xs">
                           {(
                             [
                               { key: 'allowMemberWebhooks', label: 'Allow Member Chat Webhooks' },
@@ -655,6 +655,20 @@ export function WorkspaceTierModal({
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Sticky Footer */}
+          <div className="shrink-0 sticky bottom-0 z-10 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between gap-3">
+            <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              Current tier: <strong className="uppercase text-slate-900 dark:text-slate-100">{currentTier}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              Close
+            </button>
           </div>
         </div>
       </div>

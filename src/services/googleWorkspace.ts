@@ -249,7 +249,7 @@ export function buildAppInstallEmailKit(rawAppUrl: string): {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Launch & Install PathFinder Studio</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; display: flex; align-items: center; justify-content: center; min-height: 100vh; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; display: flex; align-items: center; justify-content: center; min-height: 100dvh; box-sizing: border-box; }
     .card { max-width: 560px; width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08); }
     h1 { font-size: 22px; margin: 0 0 8px; }
     p { font-size: 14px; color: #475569; line-height: 1.6; margin: 0 0 18px; }

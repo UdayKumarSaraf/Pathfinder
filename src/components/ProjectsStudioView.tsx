@@ -205,6 +205,9 @@ export function ProjectsStudioView({
     initialProjectId || null
   );
   const [editorTab, setEditorTab] = useState<EditorTab>('overview');
+  const [overviewMobilePane, setOverviewMobilePane] = useState<'spec' | 'extras'>('spec');
+  const [codeMobilePane, setCodeMobilePane] = useState<'files' | 'editor' | 'readme'>('files');
+  const [gitMobilePane, setGitMobilePane] = useState<'config' | 'cli'>('config');
   const [activeFileIdx, setActiveFileIdx] = useState<number>(0);
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -584,7 +587,7 @@ export function ProjectsStudioView({
       : [];
 
     return (
-      <div className="space-y-6">
+      <div className="space-y-6 cq-panel">
         {statusNotice && (
           <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
             <span>{statusNotice}</span>
@@ -614,7 +617,7 @@ export function ProjectsStudioView({
             </button>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 truncate">
+                <h1 className="font-display fluid-h2 font-bold text-slate-900 dark:text-slate-100 break-words">
                   {selectedProject.title}
                 </h1>
                 {sourceBaseTemplate && (
@@ -693,7 +696,7 @@ export function ProjectsStudioView({
         </div>
 
         {/* Sub-page tabs */}
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-fit max-w-full">
           {(
             [
               { id: 'overview', label: 'Customize Spec & Case Study', icon: <Layers className="w-3.5 h-3.5" /> },
@@ -719,12 +722,50 @@ export function ProjectsStudioView({
 
         {/* Tab 1: Customize Spec & Portfolio Case Study */}
         {editorTab === 'overview' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Project Identity & Portfolio Details
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-4">
+            <div
+              role="tablist"
+              aria-label="Project specification panels"
+              className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={overviewMobilePane === 'spec'}
+                onClick={() => setOverviewMobilePane('spec')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                  overviewMobilePane === 'spec'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Project Spec
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={overviewMobilePane === 'extras'}
+                onClick={() => setOverviewMobilePane('extras')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                  overviewMobilePane === 'extras'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Stack &amp; Resume Bullets
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div
+                className={`lg:col-span-7 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 ${
+                  overviewMobilePane === 'spec' ? 'block' : 'hidden lg:block'
+                }`}
+              >
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Project Identity & Portfolio Details
+                </h2>
+                <div className="auto-grid-sm gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                     Project Title
@@ -842,7 +883,11 @@ export function ProjectsStudioView({
               </div>
             </div>
 
-            <div className="lg:col-span-5 space-y-4">
+            <div
+              className={`lg:col-span-5 min-w-0 space-y-4 ${
+                overviewMobilePane === 'extras' ? 'block' : 'hidden lg:block'
+              }`}
+            >
               {/* Stack */}
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
                 <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -1067,36 +1112,91 @@ export function ProjectsStudioView({
                     </button>
                   )}
                 </div>
-              </div>
             </div>
+          </div>
+          </div>
           </div>
         )}
 
         {/* Tab 2: Multi-File Code Editor & README */}
         {editorTab === 'code' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* File Sidebar */}
-            <div className="lg:col-span-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Project Files
-                </h3>
-                <span className="text-[11px] font-mono-num text-slate-500">
-                  {selectedProject.files.length} files
-                </span>
-              </div>
+          <div className="space-y-4">
+            <div
+              role="tablist"
+              aria-label="Code workspace panels"
+              className="lg:hidden grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={codeMobilePane === 'files'}
+                onClick={() => setCodeMobilePane('files')}
+                className={`px-2 py-2 text-xs font-semibold rounded-lg transition-colors truncate ${
+                  codeMobilePane === 'files'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Files ({selectedProject.files.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={codeMobilePane === 'editor'}
+                onClick={() => setCodeMobilePane('editor')}
+                className={`px-2 py-2 text-xs font-semibold rounded-lg transition-colors truncate ${
+                  codeMobilePane === 'editor'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Editor
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={codeMobilePane === 'readme'}
+                onClick={() => setCodeMobilePane('readme')}
+                className={`px-2 py-2 text-xs font-semibold rounded-lg transition-colors truncate ${
+                  codeMobilePane === 'readme'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                README
+              </button>
+            </div>
 
-              <div className="space-y-1">
-                {selectedProject.files.map((file, idx) => (
-                  <div
-                    key={`${file.filename}-${idx}`}
-                    className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs cursor-pointer transition-colors ${
-                      activeFileIdx === idx
-                        ? 'accent-soft-bg accent-text font-semibold'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-                    }`}
-                    onClick={() => setActiveFileIdx(idx)}
-                  >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* File Sidebar */}
+              <div
+                className={`lg:col-span-4 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4 ${
+                  codeMobilePane === 'files' ? 'block' : 'hidden lg:block'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Project Files
+                  </h3>
+                  <span className="text-[11px] font-mono-num text-slate-500">
+                    {selectedProject.files.length} files
+                  </span>
+                </div>
+
+                <div className="space-y-1">
+                  {selectedProject.files.map((file, idx) => (
+                    <div
+                      key={`${file.filename}-${idx}`}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs cursor-pointer transition-colors ${
+                        activeFileIdx === idx
+                          ? 'accent-soft-bg accent-text font-semibold'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                      }`}
+                      onClick={() => {
+                        setActiveFileIdx(idx);
+                        setCodeMobilePane('editor');
+                      }}
+                    >
                     <span className="inline-flex items-center gap-1.5 truncate font-mono">
                       <FileCode2 className="w-3.5 h-3.5 shrink-0" />
                       {file.filename}
@@ -1163,6 +1263,7 @@ export function ProjectsStudioView({
                         ],
                       }));
                       setActiveFileIdx(nextIdx);
+                      setCodeMobilePane('editor');
                       setNewFilename('');
                     }}
                     className="px-2.5 py-1.5 text-xs font-medium text-white accent-bg rounded-lg whitespace-nowrap shrink-0"
@@ -1183,9 +1284,17 @@ export function ProjectsStudioView({
             </div>
 
             {/* Code Editor + README */}
-            <div className="lg:col-span-8 space-y-4">
+            <div
+              className={`lg:col-span-8 min-w-0 space-y-4 ${
+                codeMobilePane === 'files' ? 'hidden lg:block' : 'block'
+              }`}
+            >
               {activeFile && (
-                <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+                <div
+                  className={`bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3 ${
+                    codeMobilePane === 'readme' ? 'hidden lg:block' : 'block'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">
                       {activeFile.filename}
@@ -1236,7 +1345,11 @@ export function ProjectsStudioView({
                 </div>
               )}
 
-              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+              <div
+                className={`bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3 ${
+                  codeMobilePane === 'editor' ? 'hidden lg:block' : 'block'
+                }`}
+              >
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                     README.md (Editable)
@@ -1270,6 +1383,7 @@ export function ProjectsStudioView({
               </div>
             </div>
           </div>
+          </div>
         )}
 
         {/* Tab 3: Deploy into Version Control Tools (Optional, Resettable & Removable) */}
@@ -1297,47 +1411,85 @@ export function ProjectsStudioView({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-                <div className="flex items-start justify-between gap-2">
+            <div className="space-y-4">
+              <div
+                role="tablist"
+                aria-label="Version control workspace panels"
+                className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={gitMobilePane === 'config'}
+                  onClick={() => setGitMobilePane('config')}
+                  className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                    gitMobilePane === 'config'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Git Config
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={gitMobilePane === 'cli'}
+                  onClick={() => setGitMobilePane('cli')}
+                  className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                    gitMobilePane === 'cli'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  CLI &amp; Deploy
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div
+                  className={`lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 ${
+                    gitMobilePane === 'config' ? 'block' : 'hidden lg:block'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                        Version Control Configuration
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Configure your target Git platform, reset to defaults, or remove Version Control from your project data.
+                      </p>
+                    </div>
+                  </div>
+
                   <div>
-                    <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                      Version Control Configuration
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Configure your target Git platform, reset to defaults, or remove Version Control from your project data.
-                    </p>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                      Git Hosting Platform
+                    </label>
+                    <div className="auto-grid-sm gap-2">
+                      {GIT_PROVIDERS.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() =>
+                            updateProject(selectedProject.id, (proj) => ({
+                              ...proj,
+                              gitConfig: { ...(proj.gitConfig || gitCfg), provider: p.id },
+                            }))
+                          }
+                          className={`px-3 py-2 text-xs font-medium rounded-lg border text-left transition-colors ${
+                            gitCfg.provider === p.id
+                              ? 'accent-border accent-soft-bg accent-text'
+                              : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Git Hosting Platform
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {GIT_PROVIDERS.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() =>
-                          updateProject(selectedProject.id, (proj) => ({
-                            ...proj,
-                            gitConfig: { ...(proj.gitConfig || gitCfg), provider: p.id },
-                          }))
-                        }
-                        className={`px-3 py-2 text-xs font-medium rounded-lg border text-left transition-colors ${
-                          gitCfg.provider === p.id
-                            ? 'accent-border accent-soft-bg accent-text'
-                            : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
+                  <div className="auto-grid-sm gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                       Username / Org
@@ -1373,7 +1525,7 @@ export function ProjectsStudioView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="auto-grid-sm gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                       Default Branch
@@ -1495,7 +1647,11 @@ export function ProjectsStudioView({
                 </div>
               </div>
 
-              <div className="lg:col-span-7 space-y-4">
+              <div
+                className={`lg:col-span-7 min-w-0 space-y-4 ${
+                  gitMobilePane === 'cli' ? 'block' : 'hidden lg:block'
+                }`}
+              >
                 <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1570,6 +1726,7 @@ export function ProjectsStudioView({
                 </div>
               </div>
             </div>
+            </div>
           )
         )}
       </div>
@@ -1578,10 +1735,10 @@ export function ProjectsStudioView({
 
   // ==================== MAIN PROJECTS STUDIO HUB ====================
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="min-w-0">
+          <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
             Project Studio & Version Control
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
@@ -1743,11 +1900,11 @@ export function ProjectsStudioView({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="auto-grid gap-4">
                 {projects.map((proj) => (
                   <div
                     key={proj.id}
-                    className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
+                    className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-3">
@@ -1901,13 +2058,13 @@ export function ProjectsStudioView({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="auto-grid gap-4">
             {filteredTemplates.map((tpl) => {
               const userCopyCount = projects.filter((p) => p.sourceTemplateId === tpl.id).length;
               return (
                 <div
                   key={tpl.id}
-                  className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
+                  className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -1965,7 +2122,7 @@ export function ProjectsStudioView({
           </div>
 
           {/* Build Mode Selector */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="auto-grid-sm gap-3">
             <button
               type="button"
               onClick={() => setCustomMode('ai-assisted')}
@@ -2003,7 +2160,7 @@ export function ProjectsStudioView({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="auto-grid-sm gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Project Title

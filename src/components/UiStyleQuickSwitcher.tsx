@@ -207,7 +207,7 @@ export function UiStyleQuickSwitcher({
       const top = Math.min(Math.round(rect.bottom + 8), Math.max(16, vh - 340));
       const idealLeft = Math.round(rect.right - width);
       const left = Math.max(12, Math.min(idealLeft, vw - width - 12));
-      const maxHeight = Math.max(300, Math.min(640, vh - top - 16));
+      const maxHeight = Math.min(Math.round(vh * 0.88), Math.max(260, Math.min(640, vh - top - 16)));
       setDesktopBox({ top, left, width, maxHeight });
     }
   }, []);
@@ -293,7 +293,7 @@ export function UiStyleQuickSwitcher({
         onTouchStart={isMobileViewport ? handleTouchStart : undefined}
         onTouchMove={isMobileViewport ? handleTouchMove : undefined}
         onTouchEnd={isMobileViewport ? handleTouchEnd : undefined}
-        className="shrink-0 px-4 pt-2.5 sm:pt-3.5 pb-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a]"
+        className="shrink-0 sticky top-0 z-10 px-4 pt-2.5 sm:pt-3.5 pb-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a]"
       >
         {isMobileViewport && (
           <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-3" />
@@ -430,7 +430,7 @@ export function UiStyleQuickSwitcher({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="auto-grid-sm gap-2.5">
             {CURATED_UI_DESIGN_SYSTEMS.map((style) => {
               const selected = style.id === uiDesignStyle;
               const swatchAccent =
@@ -513,7 +513,7 @@ export function UiStyleQuickSwitcher({
       </div>
 
       {/* Sticky Footer Actions */}
-      <div className="shrink-0 px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 flex items-center justify-between gap-2.5">
+      <div className="shrink-0 sticky bottom-0 z-10 px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] flex items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={() => {
@@ -572,7 +572,7 @@ export function UiStyleQuickSwitcher({
               />
               <div
                 ref={panelRef}
-                className="relative z-10 w-full max-h-[calc(100dvh-1rem)] bg-white dark:bg-[#0f172a] rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-sheet-up pb-safe pl-safe pr-safe"
+                className="relative z-10 w-full max-h-[88dvh] bg-white dark:bg-[#0f172a] rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-sheet-up pb-safe pl-safe pr-safe"
                 style={
                   dragOffsetY > 0
                     ? { transform: `translateY(${dragOffsetY}px)`, transition: 'none' }

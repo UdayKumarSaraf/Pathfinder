@@ -224,9 +224,9 @@ export function CustomRoadmapGeneratorModal({
           if (e.target === e.currentTarget && !loading) onClose();
         }}
       >
-        <div className="w-full max-w-3xl max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="w-full max-w-3xl max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
           {/* Header */}
-          <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+          <div className="shrink-0 sticky top-0 z-10 bg-white dark:bg-[#111827] px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 text-xs font-mono-num accent-text">
                 <span>Role &amp; Skill Gap Architect</span>
@@ -248,13 +248,13 @@ export function CustomRoadmapGeneratorModal({
             </button>
           </div>
 
-          <form onSubmit={handleGenerate} className="flex-1 min-h-0 p-4 sm:p-6 space-y-5 overflow-y-auto overscroll-contain">
+          <form id="custom-roadmap-form" onSubmit={handleGenerate} className="flex-1 min-h-0 p-4 sm:p-6 space-y-5 overflow-y-auto overscroll-contain">
           {/* Quick Role Starting Points */}
           <div className="space-y-2">
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Quick role templates (optional — click to prefill, then customize freely)
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            <div className="auto-grid-sm gap-2">
               {ROLE_QUICK_PRESETS.map((preset) => {
                 const isActive = targetRole.trim().toLowerCase() === preset.role.toLowerCase();
                 return (
@@ -285,7 +285,7 @@ export function CustomRoadmapGeneratorModal({
 
           {/* Core Role + Timeline + Level */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-            <div className="sm:col-span-6">
+            <div className="sm:col-span-6 min-w-0">
               <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 <Target className="w-3.5 h-3.5 accent-text" />
                 Target Role / Goal Track <span className="text-red-500">*</span>
@@ -300,7 +300,7 @@ export function CustomRoadmapGeneratorModal({
               />
             </div>
 
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-3 min-w-0">
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Target Level
               </label>
@@ -317,7 +317,7 @@ export function CustomRoadmapGeneratorModal({
               </select>
             </div>
 
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-3 min-w-0">
               <div className="flex items-center justify-between gap-1 mb-1">
                 <label className="flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300">
                   <Clock className="w-3.5 h-3.5 text-slate-400" />
@@ -381,7 +381,7 @@ export function CustomRoadmapGeneratorModal({
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="auto-grid-sm gap-2">
                 {deadlineSuggestion.options.map((opt) => {
                   const selected =
                     timeline.trim().toLowerCase() === opt.timeframe.trim().toLowerCase();
@@ -414,8 +414,8 @@ export function CustomRoadmapGeneratorModal({
           )}
 
           {/* Current Skills vs Target Skills to Bridge */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-slate-200 dark:border-slate-800">
-            <div>
+          <div className="auto-grid-sm gap-3.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="min-w-0">
               <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 <Wrench className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 Your Existing Skills (comma-separated)
@@ -479,7 +479,7 @@ export function CustomRoadmapGeneratorModal({
             <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
               How should this custom roadmap be applied to your workspace?
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div className="auto-grid-sm gap-2 text-xs">
               {(
                 [
                   {
@@ -532,13 +532,15 @@ export function CustomRoadmapGeneratorModal({
             </div>
           )}
 
-          {/* Footer */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          </form>
+
+          {/* Sticky Footer */}
+          <div className="shrink-0 sticky bottom-0 z-10 px-4 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-slate-500 dark:text-slate-400">
               Custom-generated from your exact role, existing stack, and skill gaps.
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
                 onClick={onClose}
@@ -549,6 +551,7 @@ export function CustomRoadmapGeneratorModal({
               </button>
               <button
                 type="submit"
+                form="custom-roadmap-form"
                 disabled={loading || !targetRole.trim()}
                 className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white accent-bg rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
               >
@@ -566,7 +569,6 @@ export function CustomRoadmapGeneratorModal({
               </button>
             </div>
           </div>
-        </form>
         </div>
       </div>
     </ModalPortal>

@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { FIREBASE_PROJECT_ID } from '../firebase';
+import { AppLayout } from './AppLayout';
+import { BrandLogo } from './branding/BrandLogo';
 
 export type AuthPageMode = 'login' | 'signup' | 'reset';
 
@@ -163,25 +165,26 @@ export function AuthPage({
     }
   };
 
-  return (
-    <div className="app-shell min-h-dvh bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
-      {/* Minimal Top Bar */}
-      <header className="pt-safe pl-safe pr-safe border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-        <div className="landscape-compact-header h-[52px] sm:h-14 px-4 sm:px-6 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap truncate">
-            PathFinder Studio
-          </span>
+  const authHeader = (
+    <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md">
+      <div className="landscape-compact-header max-w-[1440px] w-full mx-auto min-h-[52px] sm:h-14 px-3 min-[380px]:px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2">
+        <div className="flex items-center min-w-0 overflow-hidden">
+          <div className="hidden md:flex items-center">
+            <BrandLogo layout="horizontal" size="md" href="/" />
+          </div>
+          <div className="flex md:hidden items-center min-w-0">
+            <BrandLogo layout="horizontal" size="sm" collapseBelow360 href="/" />
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1 min-[380px]:gap-2 sm:gap-3 shrink-0">
           {onBackToApp && (
             <button
               type="button"
               onClick={onBackToApp}
-              className="inline-flex items-center gap-1.5 min-h-[38px] text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
+              className="inline-flex items-center gap-1 min-h-[44px] md:min-h-[38px] px-1.5 text-[11px] min-[380px]:text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Back to Workspace</span>
               <span className="sm:hidden">Back</span>
             </button>
@@ -190,7 +193,7 @@ export function AuthPage({
             <button
               type="button"
               onClick={() => switchMode('login')}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] md:min-h-[34px] px-2 min-[380px]:px-3 py-1 rounded-lg text-[11px] min-[380px]:text-xs font-medium transition-colors whitespace-nowrap ${
                 mode === 'login'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400'
@@ -201,7 +204,7 @@ export function AuthPage({
             <button
               type="button"
               onClick={() => switchMode('signup')}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] md:min-h-[34px] px-2 min-[380px]:px-3 py-1 rounded-lg text-[11px] min-[380px]:text-xs font-medium transition-colors whitespace-nowrap ${
                 mode === 'signup'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400'
@@ -211,88 +214,61 @@ export function AuthPage({
             </button>
           </div>
         </div>
+      </div>
+    </header>
+  );
+
+  return (
+    <AppLayout variant="public" header={authHeader}>
+      {/* Responsive Grid: Mobile/Tablet (<1024px) stacks Headline -> Auth Card -> Features; Desktop (>=1024px) splits Hero+Features (left) and Auth Card (right) */}
+      <main className="relative flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 lg:pt-10 pb-8 sm:pb-10 lg:pb-12 grid grid-cols-1 lg:grid-cols-12 gap-y-4 sm:gap-y-6 lg:gap-y-7 lg:gap-x-10 xl:gap-x-14 items-start lg:items-center">
+        {/* Subtle Ambient Framing Glow Behind Desktop Hero & Form */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 overflow-hidden -z-0 opacity-65 dark:opacity-50"
+        >
+          <div className="hidden md:block absolute -top-24 left-[8%] w-[36vw] max-w-[520px] aspect-square rounded-full bg-indigo-400/12 dark:bg-indigo-500/15 blur-3xl" />
+          <div className="hidden md:block absolute -bottom-24 right-[6%] w-[34vw] max-w-[480px] aspect-square rounded-full bg-sky-400/12 dark:bg-sky-500/12 blur-3xl" />
         </div>
-      </header>
 
-      {/* Main Split Body (Auth Card first on mobile for immediate above-the-fold sign-in) */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pl-safe pr-safe py-5 sm:py-10 lg:py-14 pb-safe grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-        {/* Left Editorial Column (Desktop Left, Mobile Below Auth Card) */}
-        <section className="order-2 lg:order-1 lg:col-span-6 space-y-5 sm:space-y-6">
-          <div className="space-y-3">
-            <p className="text-xs font-medium accent-text">
-              Focused Career, Learning &amp; Project Execution
-            </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight text-balance">
-              {mode === 'signup'
-                ? 'Create your personal execution workspace'
-                : 'Welcome back to PathFinder Studio'}
-            </h1>
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
-              Every capability lives on its own uncluttered page — from custom role &amp; skill mind
-              maps and deep-dive study pages to hands-on courses, customizable portfolio projects,
-              Git deployment, and real-time scenario interviews.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-            {[
-              {
-                icon: <BookOpen className="w-4 h-4 accent-text" />,
-                title: 'Courses & Deep Mind Maps',
-                desc: 'Structured lessons, interactive node study pages, and free AI or self-coded projects.',
-              },
-              {
-                icon: <GitBranch className="w-4 h-4 accent-text" />,
-                title: 'Project Studio & Git Deploy',
-                desc: 'Customize templates, edit code files, sync to portfolio, and push to GitHub/GitLab.',
-              },
-              {
-                icon: <Mic className="w-4 h-4 accent-text" />,
-                title: 'Real-Time Scenario Interviews',
-                desc: 'Live incident and stakeholder simulations with timers, escalations, and STAR debriefs.',
-              },
-              {
-                icon: <ShieldCheck className="w-4 h-4 accent-text" />,
-                title: 'Private Cloud & Local Sync',
-                desc: 'Sign in with Google or Email to sync across devices, or start immediately as a guest.',
-              },
-            ].map((feat) => (
-              <div
-                key={feat.title}
-                className="p-4 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-1.5"
-              >
-                <div className="flex items-center gap-2">
-                  {feat.icon}
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {feat.title}
-                  </h2>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {feat.desc}
-                </p>
-              </div>
-            ))}
-          </div>
+        {/* 1. Hero Headline & Subtitle (First everywhere; top-left on Desktop >=1024px) */}
+        <section className="no-card-surface cq-panel relative z-10 order-1 lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-end min-w-0 space-y-2 sm:space-y-3 max-w-2xl">
+          <p className="text-xs font-semibold tracking-wide accent-text">
+            Focused Career, Learning &amp; Project Execution
+          </p>
+          <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 text-balance break-words">
+            {mode === 'signup'
+              ? 'Create your personal execution workspace'
+              : 'Welcome back to PathFinder Studio'}
+          </h1>
+          <p className="fluid-body text-slate-600 dark:text-slate-400 break-words">
+            Every capability lives on its own uncluttered page — from custom role &amp; skill mind
+            maps and deep-dive study pages to hands-on courses, customizable portfolio projects,
+            Git deployment, and real-time scenario interviews.
+          </p>
         </section>
 
-        {/* Right Authentication Card (Mobile First) */}
-        <section className="order-1 lg:order-2 lg:col-span-6 max-w-md w-full mx-auto">
+        {/* 2. Authentication Card (Directly below Hero on Mobile & Tablet <1024px; centered right column on Desktop >=1024px) */}
+        <section className="no-card-surface relative z-10 order-2 lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-2 lg:self-center min-w-0 max-w-[480px] w-full mx-auto lg:ml-auto lg:mr-0">
           <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-8 space-y-5 sm:space-y-6">
-            <div>
-              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
-                {mode === 'login'
-                  ? 'Sign in to your account'
-                  : mode === 'signup'
-                    ? 'Create a free account'
-                    : 'Reset your password'}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {mode === 'login'
-                  ? 'Choose Google, Email & Password, or instant Guest access.'
-                  : mode === 'signup'
-                    ? 'Start syncing workspaces, projects, courses, and interview reports.'
-                    : 'Enter your email and we will send a password reset link.'}
-              </p>
+            <div className="flex flex-col items-center text-center gap-3">
+              <BrandLogo layout="icon-only" size="lg" />
+              <div>
+                <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
+                  {mode === 'login'
+                    ? 'Sign in to your account'
+                    : mode === 'signup'
+                      ? 'Create a free account'
+                      : 'Reset your password'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  {mode === 'login'
+                    ? 'Choose Google, Email & Password, or instant Guest access.'
+                    : mode === 'signup'
+                      ? 'Start syncing workspaces, projects, courses, and interview reports.'
+                      : 'Enter your email and we will send a password reset link.'}
+                </p>
+              </div>
             </div>
 
             {mode !== 'reset' && (
@@ -372,7 +348,7 @@ export function AuthPage({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Alex Morgan"
-                      className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                      className="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                     />
                   </div>
                 </div>
@@ -391,7 +367,7 @@ export function AuthPage({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                    className="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                   />
                 </div>
               </div>
@@ -406,7 +382,7 @@ export function AuthPage({
                       <button
                         type="button"
                         onClick={() => switchMode('reset')}
-                        className="text-xs font-medium accent-text hover:underline"
+                        className="min-h-[44px] md:min-h-0 inline-flex items-center px-1 -my-2 md:my-0 text-xs font-medium accent-text hover:underline"
                       >
                         Forgot password?
                       </button>
@@ -421,13 +397,13 @@ export function AuthPage({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Minimum 6 characters"
-                      className="w-full pl-9 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                      className="w-full min-h-[44px] pl-9 pr-11 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((s) => !s)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -449,7 +425,7 @@ export function AuthPage({
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter your password"
-                      className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                      className="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                     />
                   </div>
                 </div>
@@ -470,7 +446,7 @@ export function AuthPage({
                             <button
                               type="button"
                               onClick={handleCopyDomain}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800 text-[11px] font-semibold text-red-700 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/40"
+                              className="min-h-[44px] md:min-h-[28px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800 text-[11px] font-semibold text-red-700 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/40"
                             >
                               {copiedDomain ? (
                                 <>
@@ -491,7 +467,7 @@ export function AuthPage({
                             href={consoleDomainsUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 underline font-semibold"
+                            className="min-h-[44px] md:min-h-0 inline-flex items-center gap-1 underline font-semibold"
                           >
                             Open Firebase Authorized Domains →
                           </a>
@@ -499,7 +475,7 @@ export function AuthPage({
                             type="button"
                             onClick={handleGuest}
                             disabled={loadingMethod !== null}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-semibold"
+                            className="min-h-[44px] md:min-h-[28px] inline-flex items-center gap-1 px-3 md:px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-semibold"
                           >
                             <Compass className="w-3 h-3" />
                             <span>Continue as Guest Now</span>
@@ -512,7 +488,7 @@ export function AuthPage({
                         href={consoleAuthUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 underline font-medium"
+                        className="min-h-[44px] md:min-h-0 inline-flex items-center gap-1 underline font-medium"
                       >
                         Open Firebase Auth Providers →
                       </a>
@@ -561,7 +537,7 @@ export function AuthPage({
                   <button
                     type="button"
                     onClick={() => switchMode('signup')}
-                    className="font-semibold accent-text hover:underline"
+                    className="min-h-[44px] md:min-h-0 inline-flex items-center px-1 font-semibold accent-text hover:underline"
                   >
                     Create an account
                   </button>
@@ -572,7 +548,7 @@ export function AuthPage({
                   <button
                     type="button"
                     onClick={() => switchMode('login')}
-                    className="font-semibold accent-text hover:underline"
+                    className="min-h-[44px] md:min-h-0 inline-flex items-center px-1 font-semibold accent-text hover:underline"
                   >
                     Sign in
                   </button>
@@ -581,12 +557,76 @@ export function AuthPage({
             </div>
           </div>
 
-          <p className="mt-4 text-[11px] text-center text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 accent-text" />
-            Sign in with Google or Email for cloud sync across devices, or start instantly as a guest.
-          </p>
+          <div className="mt-4 w-full px-4 flex items-start sm:items-center justify-center gap-2 text-[11px] text-left sm:text-center text-slate-500 dark:text-slate-400">
+            <Sparkles className="w-3.5 h-3.5 accent-text shrink-0 mt-0.5 sm:mt-0" />
+            <span className="min-w-0 leading-relaxed">
+              Sign in with Google or Email for cloud sync across devices, or start instantly as a guest.
+            </span>
+          </div>
+        </section>
+
+        {/* 3. Feature Showcase Grid & 01–04 Workflow Steps (Below Auth Card on Mobile & Tablet <1024px; Bottom-Left on Desktop >=1024px) */}
+        <section className="no-card-surface cq-panel relative z-10 order-3 lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:self-start min-w-0 space-y-5 sm:space-y-6">
+          <div className="auto-grid gap-3 md:gap-4 xl:gap-5">
+            {[
+              {
+                icon: <BookOpen className="w-4 h-4 accent-text shrink-0" />,
+                title: 'Courses & Deep Mind Maps',
+                desc: 'Structured lessons, interactive node study pages, and free AI or self-coded projects.',
+              },
+              {
+                icon: <GitBranch className="w-4 h-4 accent-text shrink-0" />,
+                title: 'Project Studio & Git Deploy',
+                desc: 'Customize templates, edit code files, sync to portfolio, and push to GitHub/GitLab.',
+              },
+              {
+                icon: <Mic className="w-4 h-4 accent-text shrink-0" />,
+                title: 'Real-Time Scenario Interviews',
+                desc: 'Live incident and stakeholder simulations with timers, escalations, and STAR debriefs.',
+              },
+              {
+                icon: <ShieldCheck className="w-4 h-4 accent-text shrink-0" />,
+                title: 'Private Cloud & Local Sync',
+                desc: 'Sign in with Google or Email to sync across devices, or start immediately as a guest.',
+              },
+            ].map((feat) => (
+              <div
+                key={feat.title}
+                className="p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-1.5 min-w-0"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {feat.icon}
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 break-words">
+                    {feat.title}
+                  </h2>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed break-words">
+                  {feat.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Unboxed Architectural Stage Sequence Strip (2x2 on Mobile & Tablet; 4 columns on Desktop >=1024px) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-4 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+            {[
+              { step: '01. Plan & Map', detail: 'Goal Radar & Mind Map' },
+              { step: '02. Learn & Drill', detail: 'Courses & Security Labs' },
+              { step: '03. Ship Work', detail: 'Projects & Portfolio' },
+              { step: '04. Interview', detail: 'ATS, Workspace & Voice' },
+            ].map((stage) => (
+              <div key={stage.step} className="space-y-0.5 min-w-0">
+                <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                  {stage.step}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug break-words">
+                  {stage.detail}
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
       </main>
-    </div>
+    </AppLayout>
   );
 }

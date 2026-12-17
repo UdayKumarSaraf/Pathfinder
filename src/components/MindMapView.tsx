@@ -167,6 +167,7 @@ export function MindMapView({
   const [selectedId, setSelectedId] = useState<string | null>(nodes[0]?.id ?? null);
   const [detailPageNodeId, setDetailPageNodeId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<'brief' | 'edit'>('brief');
+  const [mindMapMobilePane, setMindMapMobilePane] = useState<'canvas' | 'brief'>('canvas');
   const [autoBriefOnClick, setAutoBriefOnClick] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [zoom, setZoom] = useState(0.88);
@@ -218,6 +219,16 @@ export function MindMapView({
     startClientY: number;
     origPanX: number;
     origPanY: number;
+  } | null>(null);
+
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{
+    dist: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+    midX: number;
+    midY: number;
   } | null>(null);
 
   // Inspector edit states
@@ -407,6 +418,30 @@ export function MindMapView({
     setInitializedCenter(false);
   }, [profile.id, layoutMode]);
 
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let lastW = Math.round(el.getBoundingClientRect().width);
+    let timerId: number | null = null;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const nextW = Math.round(entry.contentRect.width);
+      if (Math.abs(nextW - lastW) > 24 && nextW > 0) {
+        lastW = nextW;
+        if (timerId !== null) window.clearTimeout(timerId);
+        timerId = window.setTimeout(() => {
+          centerView();
+        }, 120);
+      }
+    });
+    ro.observe(el);
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      ro.disconnect();
+    };
+  }, [centerView]);
+
   const generateNodeDetail = useCallback(
     async (targetNode: MindMapNode) => {
       if (loadingDetailNodeId === targetNode.id) return;
@@ -518,8 +553,32 @@ export function MindMapView({
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('[data-zoom-toolbar="true"]')) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2 && containerRef.current) {
+      const [p1, p2] = Array.from(activePointersRef.current.values());
+      const rect = containerRef.current.getBoundingClientRect();
+      const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      pinchStartRef.current = {
+        dist,
+        zoom,
+        panX: pan.x,
+        panY: pan.y,
+        midX: (p1.x + p2.x) / 2 - rect.left,
+        midY: (p1.y + p2.y) / 2 - rect.top,
+      };
+      setDraggingNode(null);
+      setPanning(null);
+      return;
+    }
+
     if ((e.target as HTMLElement).closest('[data-node-card="true"]')) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore pointer capture failure on synthetic/touch events
+    }
     setPanning({
       startClientX: e.clientX,
       startClientY: e.clientY,
@@ -529,12 +588,18 @@ export function MindMapView({
   };
 
   const handleNodePointerDown = (e: React.PointerEvent<HTMLDivElement>, node: MindMapNode) => {
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointersRef.current.size >= 2) return;
     e.stopPropagation();
     if (layoutMode === 'notebook') {
       handleSelectNodeAndBrief(node);
       return;
     }
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
     handleSelectNodeAndBrief(node);
     setDraggingNode({
       id: node.id,
@@ -547,6 +612,28 @@ export function MindMapView({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (activePointersRef.current.size >= 2 && pinchStartRef.current && containerRef.current) {
+      const [p1, p2] = Array.from(activePointersRef.current.values()).slice(0, 2);
+      const rect = containerRef.current.getBoundingClientRect();
+      const curDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const curMidX = (p1.x + p2.x) / 2 - rect.left;
+      const curMidY = (p1.y + p2.y) / 2 - rect.top;
+      const start = pinchStartRef.current;
+      const nextZoom = Math.max(0.35, Math.min(2, start.zoom * (curDist / start.dist)));
+      const worldAnchorX = (start.midX - start.panX) / start.zoom;
+      const worldAnchorY = (start.midY - start.panY) / start.zoom;
+      setZoom(nextZoom);
+      setPan({
+        x: curMidX - worldAnchorX * nextZoom,
+        y: curMidY - worldAnchorY * nextZoom,
+      });
+      return;
+    }
+
     if (draggingNode && layoutMode === 'free') {
       const dx = (e.clientX - draggingNode.startClientX) / zoom;
       const dy = (e.clientY - draggingNode.startClientY) / zoom;
@@ -571,7 +658,15 @@ export function MindMapView({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e?: React.PointerEvent<HTMLDivElement>) => {
+    if (e) {
+      activePointersRef.current.delete(e.pointerId);
+    } else {
+      activePointersRef.current.clear();
+    }
+    if (activePointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
     setDraggingNode(null);
     setPanning(null);
   };
@@ -1051,12 +1146,12 @@ export function MindMapView({
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 cq-panel">
       {/* Header Bar */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
               Interactive Mind Map Studio
             </h1>
             <span className="text-xs font-mono-num text-slate-500 dark:text-slate-400">
@@ -1491,7 +1586,40 @@ export function MindMapView({
       </div>
 
       {/* ==================== MAIN SPLIT WORKSPACE: CANVAS (LEFT) + NOTEBOOKLM BRIEFING & COURSE BRIDGE (RIGHT) ==================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+      <div
+        role="tablist"
+        aria-label="Mind map workspace panels"
+        className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mindMapMobilePane === 'canvas'}
+          onClick={() => setMindMapMobilePane('canvas')}
+          className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+            mindMapMobilePane === 'canvas'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          Mind Map Canvas
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mindMapMobilePane === 'brief'}
+          onClick={() => setMindMapMobilePane('brief')}
+          className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors truncate ${
+            mindMapMobilePane === 'brief'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          Deep Brief &amp; Edit
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Interactive Canvas */}
         <div
           ref={containerRef}
@@ -1499,22 +1627,28 @@ export function MindMapView({
           onPointerDown={handleCanvasPointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
           onWheel={handleWheel}
-          className="xl:col-span-7 relative h-[520px] sm:h-[600px] bg-slate-50/90 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden select-none cursor-grab active:cursor-grabbing"
+          className={`lg:col-span-7 min-w-0 relative h-[calc(100dvh-64px)] min-h-[300px] max-h-[760px] touch-none bg-slate-50/90 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden select-none cursor-grab active:cursor-grabbing ${
+            mindMapMobilePane === 'canvas' ? 'block' : 'hidden lg:block'
+          }`}
           style={{
             backgroundImage:
               'radial-gradient(circle, rgba(148,163,184,0.22) 1px, transparent 1px)',
             backgroundSize: '24px 24px',
           }}
         >
-          {/* Floating Zoom & Fit Controls */}
-          <div className="absolute top-3 right-3 z-20 flex items-center gap-1 bg-white/95 dark:bg-[#111827]/95 border border-slate-200 dark:border-slate-800 rounded-lg p-1 backdrop-blur-xs">
+          {/* Floating Zoom & Fit Controls (bottom-right docked) */}
+          <div
+            data-zoom-toolbar="true"
+            className="absolute bottom-3 right-3 z-20 flex items-center gap-1 bg-white/95 dark:bg-[#111827]/95 border border-slate-200 dark:border-slate-800 rounded-lg p-1 backdrop-blur-xs shadow-sm"
+          >
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.35, z * 0.86))}
               title="Zoom out"
               aria-label="Zoom out"
-              className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+              className="touch-exempt p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -1526,7 +1660,7 @@ export function MindMapView({
               onClick={() => setZoom((z) => Math.min(2, z * 1.15))}
               title="Zoom in"
               aria-label="Zoom in"
-              className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+              className="touch-exempt p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -1535,18 +1669,31 @@ export function MindMapView({
               onClick={centerView}
               title="Fit to screen"
               aria-label="Fit to screen"
-              className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+              className="touch-exempt p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Subtle Bottom Hint */}
-          <div className="absolute bottom-3 left-3 z-20 px-2.5 py-1 rounded-lg bg-white/90 dark:bg-[#111827]/90 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 pointer-events-none">
-            Click any node for detailed study briefing &amp; course continuation
-            {layoutMode === 'notebook' && notebookLayout.hiddenCount > 0
-              ? ` · ${notebookLayout.hiddenCount} collapsed`
-              : ''}
+          {/* Subtle Bottom-Left Hint + Mobile Brief Trigger */}
+          <div className="absolute bottom-3 left-3 z-20 flex items-center gap-2 max-w-[calc(100%-175px)]">
+            <div className="hidden sm:block px-2.5 py-1 rounded-lg bg-white/90 dark:bg-[#111827]/90 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 pointer-events-none truncate">
+              Pinch or scroll to zoom · click node for study brief
+              {layoutMode === 'notebook' && notebookLayout.hiddenCount > 0
+                ? ` · ${notebookLayout.hiddenCount} collapsed`
+                : ''}
+            </div>
+            {selectedNode && (
+              <button
+                type="button"
+                data-zoom-toolbar="true"
+                onClick={() => setMindMapMobilePane('brief')}
+                className="lg:hidden touch-exempt inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg accent-bg text-white text-[11px] font-semibold shadow-sm truncate max-w-full"
+              >
+                <span className="truncate">Brief: {selectedNode.label}</span>
+                <ArrowRight className="w-3 h-3 shrink-0" />
+              </button>
+            )}
           </div>
 
           {/* Empty State */}
@@ -1738,7 +1885,11 @@ export function MindMapView({
         </div>
 
         {/* ==================== RIGHT PANEL: INSTANT NODE DEEP-DIVE + COURSE CONTINUATION ==================== */}
-        <aside className="xl:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4 max-h-[600px] overflow-y-auto">
+        <aside
+          className={`lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex-col justify-between gap-4 lg:max-h-[calc(100dvh-64px)] lg:overflow-y-auto ${
+            mindMapMobilePane === 'brief' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
           {selectedNode ? (
             <div className="space-y-4">
               {/* Node Header + Inspector Tab Switcher */}
@@ -2226,7 +2377,7 @@ export function MindMapView({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="auto-grid gap-3">
             {importanceCounts.mustKnow.map((node) => (
               <button
                 key={node.id}
@@ -2234,8 +2385,9 @@ export function MindMapView({
                 onClick={() => {
                   focusNodeOnCanvas(node);
                   handleSelectNodeAndBrief(node);
+                  setMindMapMobilePane('canvas');
                 }}
-                className={`p-3 rounded-xl border text-left transition-colors ${
+                className={`min-w-0 p-3 rounded-xl border text-left transition-colors ${
                   selectedId === node.id
                     ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-500'
                     : 'bg-slate-50/70 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700'
@@ -2266,14 +2418,14 @@ export function MindMapView({
               if (e.target === e.currentTarget) setReportOpen(false);
             }}
           >
-            <div className="w-full max-w-4xl max-h-[90dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="w-full max-w-4xl max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
               {/* Modal Header */}
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="shrink-0 sticky top-0 z-10 px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
                     {reportTitle}
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                     Complete structured study document covering all {nodes.length} nodes, sources &amp; connected course continuations.
                   </p>
                 </div>
@@ -2281,14 +2433,89 @@ export function MindMapView({
                   type="button"
                   onClick={() => setReportOpen(false)}
                   aria-label="Close report document"
-                  className="p-1.5 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-lg"
+                  className="p-1.5 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-lg shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Action Strip */}
-              <div className="px-5 py-3 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              {reportAiError && (
+                <div className="mx-5 mt-3 p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 shrink-0">
+                  {reportAiError}
+                </div>
+              )}
+
+              {/* Report Body */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-sans">
+                {reportMarkdown.split('\n').map((line, i) => {
+                  const trimmed = line.trim();
+                  if (!trimmed) return <div key={i} className="h-2" />;
+                  if (trimmed === '---') {
+                    return <hr key={i} className="my-3 border-slate-200 dark:border-slate-800" />;
+                  }
+                  if (trimmed.startsWith('# ')) {
+                    return (
+                      <h1
+                        key={i}
+                        className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 pb-1 border-b border-slate-200 dark:border-slate-800"
+                      >
+                        {trimmed.slice(2)}
+                      </h1>
+                    );
+                  }
+                  if (trimmed.startsWith('## ')) {
+                    return (
+                      <h2
+                        key={i}
+                        className="font-display text-base font-bold text-slate-900 dark:text-slate-100 pt-3"
+                      >
+                        {trimmed.slice(3)}
+                      </h2>
+                    );
+                  }
+                  if (trimmed.startsWith('### ')) {
+                    return (
+                      <h3
+                        key={i}
+                        className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 pt-2"
+                      >
+                        {trimmed.slice(4)}
+                      </h3>
+                    );
+                  }
+                  if (trimmed.startsWith('> ')) {
+                    return (
+                      <div
+                        key={i}
+                        className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400"
+                      >
+                        {trimmed.slice(2).replace(/\*\*/g, '')}
+                      </div>
+                    );
+                  }
+                  if (/^[-*]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed)) {
+                    const indent = line.search(/\S/);
+                    return (
+                      <div
+                        key={i}
+                        style={{ paddingLeft: Math.min(36, Math.max(0, indent * 6)) }}
+                        className="flex items-start gap-2 text-xs sm:text-sm"
+                      >
+                        <span className="accent-text font-bold mt-0.5">•</span>
+                        <span>{trimmed.replace(/^([-*]|\d+\.)\s+/, '').replace(/\*\*/g, '')}</span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <p key={i} className="text-xs sm:text-sm">
+                      {trimmed.replace(/\*\*/g, '')}
+                    </p>
+                  );
+                })}
+              </div>
+
+              {/* Sticky Footer Actions */}
+              <div className="shrink-0 sticky bottom-0 z-10 px-5 py-3 bg-slate-50 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   disabled={reportAiLoading}
@@ -2356,81 +2583,6 @@ export function MindMapView({
                     Export Printable Doc (.html)
                   </button>
                 </div>
-              </div>
-
-              {reportAiError && (
-                <div className="mx-5 mt-3 p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300">
-                  {reportAiError}
-                </div>
-              )}
-
-              {/* Report Body */}
-              <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-sans">
-                {reportMarkdown.split('\n').map((line, i) => {
-                  const trimmed = line.trim();
-                  if (!trimmed) return <div key={i} className="h-2" />;
-                  if (trimmed === '---') {
-                    return <hr key={i} className="my-3 border-slate-200 dark:border-slate-800" />;
-                  }
-                  if (trimmed.startsWith('# ')) {
-                    return (
-                      <h1
-                        key={i}
-                        className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 pb-1 border-b border-slate-200 dark:border-slate-800"
-                      >
-                        {trimmed.slice(2)}
-                      </h1>
-                    );
-                  }
-                  if (trimmed.startsWith('## ')) {
-                    return (
-                      <h2
-                        key={i}
-                        className="font-display text-base font-bold text-slate-900 dark:text-slate-100 pt-3"
-                      >
-                        {trimmed.slice(3)}
-                      </h2>
-                    );
-                  }
-                  if (trimmed.startsWith('### ')) {
-                    return (
-                      <h3
-                        key={i}
-                        className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 pt-2"
-                      >
-                        {trimmed.slice(4)}
-                      </h3>
-                    );
-                  }
-                  if (trimmed.startsWith('> ')) {
-                    return (
-                      <div
-                        key={i}
-                        className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400"
-                      >
-                        {trimmed.slice(2).replace(/\*\*/g, '')}
-                      </div>
-                    );
-                  }
-                  if (/^[-*]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed)) {
-                    const indent = line.search(/\S/);
-                    return (
-                      <div
-                        key={i}
-                        style={{ paddingLeft: Math.min(36, Math.max(0, indent * 6)) }}
-                        className="flex items-start gap-2 text-xs sm:text-sm"
-                      >
-                        <span className="accent-text font-bold mt-0.5">•</span>
-                        <span>{trimmed.replace(/^([-*]|\d+\.)\s+/, '').replace(/\*\*/g, '')}</span>
-                      </div>
-                    );
-                  }
-                  return (
-                    <p key={i} className="text-xs sm:text-sm">
-                      {trimmed.replace(/\*\*/g, '')}
-                    </p>
-                  );
-                })}
               </div>
             </div>
           </div>

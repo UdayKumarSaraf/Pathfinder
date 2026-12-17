@@ -233,11 +233,11 @@ export function PriorityMatrixView({ profile, onUpdateProfile }: PriorityMatrixV
   const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
 
   return (
-    <div className="space-y-5">
+    <div className="cq-panel space-y-5">
       {/* Header & Controls */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-slate-100">
+        <div className="min-w-0">
+          <h1 className="fluid-h2 font-semibold text-slate-900 dark:text-slate-100 break-words">
             Smart Priority Matrix
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono-num">
@@ -380,13 +380,13 @@ export function PriorityMatrixView({ profile, onUpdateProfile }: PriorityMatrixV
       </div>
 
       {/* Matrix Buckets */}
-      <div className={framework === '1-3-5' ? 'space-y-4' : 'grid grid-cols-1 lg:grid-cols-2 gap-4'}>
+      <div className={framework === '1-3-5' ? 'space-y-4' : 'auto-grid-lg gap-4'}>
         {buckets.map((bucket) => {
           const activeInBucket = bucket.tasks.filter((t) => !t.completed).length;
           return (
             <section
               key={bucket.id}
-              className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col"
+              className="cq-panel bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col min-w-0"
             >
               <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
                 <div>
@@ -609,9 +609,9 @@ function TaskEditorModal({
       >
         <form
           onSubmit={handleSubmit}
-          className="w-full max-w-lg max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden"
+          className="w-full max-w-lg max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden"
         >
-          <div className="shrink-0 flex items-center justify-between px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="sticky top-0 z-10 shrink-0 flex items-center justify-between px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-sm">
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {isNew ? 'Add Task' : 'Edit Task'}
             </h3>
@@ -773,7 +773,7 @@ function TaskEditorModal({
           </div>
         </div>
 
-        <div className="shrink-0 flex items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+        <div className="sticky bottom-0 z-10 shrink-0 flex items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-sm">
           <button
             type="button"
             onClick={onClose}

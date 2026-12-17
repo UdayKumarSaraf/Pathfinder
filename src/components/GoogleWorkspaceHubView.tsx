@@ -247,6 +247,7 @@ export function GoogleWorkspaceHubView({
   const [guestPreview, setGuestPreview] = useState(() => loadGuestPreviewState());
   const [guestChecklistInput, setGuestChecklistInput] = useState('');
 
+  const [wsSplitPane, setWsSplitPane] = useState<'primary' | 'secondary'>('primary');
   // ==================== TASKS & NOTES STATE ====================
   const [taskLists, setTaskLists] = useState<GoogleTaskListItem[]>([]);
   const [selectedTaskListId, setSelectedTaskListId] = useState('@default');
@@ -1985,12 +1986,12 @@ export function GoogleWorkspaceHubView({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       {/* Unified Header */}
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
               Google Workspace Suite
             </h1>
             <button
@@ -2127,7 +2128,10 @@ export function GoogleWorkspaceHubView({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => {
+                  setActiveTab(t.id);
+                  setWsSplitPane('primary');
+                }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
@@ -2187,7 +2191,7 @@ export function GoogleWorkspaceHubView({
           )}
 
           {/* Tool Launch Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="auto-grid">
             {[
               {
                 tab: 'tasks-notes' as WorkspaceHubTab,
@@ -2387,9 +2391,42 @@ export function GoogleWorkspaceHubView({
 
       {/* ==================== TAB 2: TASKS & KEEP NOTES ==================== */}
       {activeTab === 'tasks-notes' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Left: Google Tasks (or Guest Local Checklist) */}
-          <div className="lg:col-span-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+        <div className="space-y-4">
+          <div
+            role="tablist"
+            aria-label="Tasks and Notes view switcher"
+            className="lg:hidden grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={wsSplitPane === 'primary'}
+              onClick={() => setWsSplitPane('primary')}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                wsSplitPane === 'primary'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Google Tasks
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={wsSplitPane === 'secondary'}
+              onClick={() => setWsSplitPane('secondary')}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                wsSplitPane === 'secondary'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Keep &amp; Cloud Notes
+            </button>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Left: Google Tasks (or Guest Local Checklist) */}
+            <div className={`${wsSplitPane === 'primary' ? 'block' : 'hidden'} lg:block lg:col-span-6 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -2556,7 +2593,7 @@ export function GoogleWorkspaceHubView({
                     No active tasks found in this Google Tasks list.
                   </p>
                 ) : (
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[380px] overflow-y-auto">
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[clamp(220px,42dvh,420px)] overflow-y-auto">
                     {googleTasks.map((t) => {
                       const done = t.status === 'completed';
                       return (
@@ -2598,7 +2635,7 @@ export function GoogleWorkspaceHubView({
           </div>
 
           {/* Right: Keep & Cloud Notes + Smart Task Extractor */}
-          <div className="lg:col-span-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <div className={`${wsSplitPane === 'secondary' ? 'block' : 'hidden'} lg:block lg:col-span-6 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -2785,6 +2822,7 @@ export function GoogleWorkspaceHubView({
             )}
           </div>
         </div>
+        </div>
       )}
 
       {/* ==================== TAB 3: DOCS & SLIDES STUDIO ==================== */}
@@ -2825,9 +2863,42 @@ export function GoogleWorkspaceHubView({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="space-y-4">
+              <div
+                role="tablist"
+                aria-label="Docs and Slides workspace switcher"
+                className="lg:hidden grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={wsSplitPane === 'primary'}
+                  onClick={() => setWsSplitPane('primary')}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                    wsSplitPane === 'primary'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Drive &amp; Generator
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={wsSplitPane === 'secondary'}
+                  onClick={() => setWsSplitPane('secondary')}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                    wsSplitPane === 'secondary'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Document Viewer
+                </button>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Left: Link / Generate / Drive Picker */}
-              <div className="lg:col-span-5 space-y-4">
+              <div className={`${wsSplitPane === 'primary' ? 'block' : 'hidden'} lg:block lg:col-span-5 min-w-0 space-y-4`}>
                 {/* Auto-Populate Docs & Slides (Pro / B2B) */}
                 <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -3018,7 +3089,7 @@ export function GoogleWorkspaceHubView({
               </div>
 
               {/* Right: Embedded Viewer / Live Co-Editor */}
-              <div className="lg:col-span-7 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col min-h-[540px]">
+              <div className={`${wsSplitPane === 'secondary' ? 'flex' : 'hidden'} lg:flex lg:col-span-7 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex-col min-h-[var(--canvas-h)]`}>
                 {selectedDocPreview ? (
                   <>
                     <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
@@ -3077,7 +3148,7 @@ export function GoogleWorkspaceHubView({
                           ? selectedDocPreview.editEmbedUrl
                           : selectedDocPreview.previewEmbedUrl
                       }
-                      className="w-full flex-1 min-h-[480px] border-0 bg-white"
+                      className="w-full flex-1 min-h-[clamp(300px,50dvh,680px)] border-0 bg-white"
                       allow="clipboard-write"
                     />
                   </>
@@ -3116,6 +3187,7 @@ export function GoogleWorkspaceHubView({
                   </div>
                 )}
               </div>
+              </div>
             </div>
           )}
         </div>
@@ -3123,9 +3195,42 @@ export function GoogleWorkspaceHubView({
 
       {/* ==================== TAB 4: MEET & CHAT COLLABORATION ==================== */}
       {activeTab === 'meet-chat' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Left: Google Meet Hub */}
-          <div className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+        <div className="space-y-4">
+          <div
+            role="tablist"
+            aria-label="Meet and Chat view switcher"
+            className="lg:hidden grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={wsSplitPane === 'primary'}
+              onClick={() => setWsSplitPane('primary')}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                wsSplitPane === 'primary'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Google Meet
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={wsSplitPane === 'secondary'}
+              onClick={() => setWsSplitPane('secondary')}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                wsSplitPane === 'secondary'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Google Chat
+            </button>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Left: Google Meet Hub */}
+            <div className={`${wsSplitPane === 'primary' ? 'block' : 'hidden'} lg:block lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4`}>
             <div>
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Video className="w-4 h-4 accent-text" />
@@ -3245,7 +3350,7 @@ export function GoogleWorkspaceHubView({
           </div>
 
           {/* Right: Google Chat Incoming Webhooks & B2B REST Spaces */}
-          <div className="lg:col-span-7 space-y-5">
+          <div className={`${wsSplitPane === 'secondary' ? 'block' : 'hidden'} lg:block lg:col-span-7 min-w-0 space-y-5`}>
             {/* Incoming Webhooks */}
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3449,6 +3554,7 @@ export function GoogleWorkspaceHubView({
             </div>
           </div>
         </div>
+        </div>
       )}
 
       {/* ==================== TAB 5: GMAIL (PRESERVED) ==================== */}
@@ -3519,10 +3625,43 @@ export function GoogleWorkspaceHubView({
               </form>
             </div>
 
+            <div
+              role="tablist"
+              aria-label="Gmail view switcher"
+              className="lg:hidden grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={wsSplitPane === 'primary'}
+                onClick={() => setWsSplitPane('primary')}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  wsSplitPane === 'primary'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Inbox &amp; Drafts
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={wsSplitPane === 'secondary'}
+                onClick={() => setWsSplitPane('secondary')}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  wsSplitPane === 'secondary'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Reader &amp; Compose
+              </button>
+            </div>
+
             {/* Main Split Grid: Inbox List + Reader + Compose */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Left: Messages or Drafts List */}
-              <div className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col max-h-[560px]">
+              <div className={`${wsSplitPane === 'primary' ? 'flex' : 'hidden'} lg:flex lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex-col max-h-[var(--panel-max-h)]`}>
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-900 dark:text-slate-100 capitalize">
                     {gmailFilter === 'recruiters' ? 'Recruiter & Job Threads' : gmailFilter}
@@ -3615,7 +3754,7 @@ export function GoogleWorkspaceHubView({
               </div>
 
               {/* Right: Reader + Compose */}
-              <div className="lg:col-span-7 space-y-5">
+              <div className={`${wsSplitPane === 'secondary' ? 'block' : 'hidden'} lg:block lg:col-span-7 min-w-0 space-y-5`}>
                 <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 min-h-[220px]">
                   {detailLoading ? (
                     <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
@@ -3902,9 +4041,41 @@ export function GoogleWorkspaceHubView({
           )
         ) : (
           <div className="space-y-6">
+            <div
+              role="tablist"
+              aria-label="Google Sheets view switcher"
+              className="lg:hidden grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={wsSplitPane === 'primary'}
+                onClick={() => setWsSplitPane('primary')}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  wsSplitPane === 'primary'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Workbooks List
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={wsSplitPane === 'secondary'}
+                onClick={() => setWsSplitPane('secondary')}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  wsSplitPane === 'secondary'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Sheet Sync &amp; Preview
+              </button>
+            </div>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Left: Drive Spreadsheet List & Create */}
-              <div className="lg:col-span-4 space-y-4">
+              <div className={`${wsSplitPane === 'primary' ? 'block' : 'hidden'} lg:block lg:col-span-4 min-w-0 space-y-4`}>
                 <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
                   <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
                     Create PathFinder Workbook
@@ -3929,7 +4100,7 @@ export function GoogleWorkspaceHubView({
                   </button>
                 </div>
 
-                <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col max-h-[420px]">
+                <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col max-h-[clamp(260px,46dvh,520px)]">
                   <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -4009,7 +4180,7 @@ export function GoogleWorkspaceHubView({
               </div>
 
               {/* Right: Active Spreadsheet Inspector & Two-Way Sync */}
-              <div className="lg:col-span-8 space-y-4">
+              <div className={`${wsSplitPane === 'secondary' ? 'block' : 'hidden'} lg:block lg:col-span-8 min-w-0 space-y-4`}>
                 {sheetMeta ? (
                   <>
                     <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
@@ -4146,7 +4317,7 @@ export function GoogleWorkspaceHubView({
                           This tab is currently empty. Use &ldquo;Sync Tab&rdquo; above to export your PathFinder data here.
                         </div>
                       ) : (
-                        <div className="overflow-x-auto max-h-[300px]">
+                        <div className="overflow-x-auto max-h-[clamp(220px,38dvh,460px)]">
                           <table className="w-full text-left border-collapse text-xs">
                             <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
                               <tr>

@@ -128,7 +128,7 @@ export function MobileBottomSheet({
   return (
     <ModalPortal onEscape={onClose}>
       <div
-        className="fixed inset-0 z-[100] flex flex-col justify-end"
+        className="fixed inset-0 z-[100] flex flex-col justify-end md:flex-row md:justify-start md:items-center md:p-3"
         role="dialog"
         aria-modal="true"
         aria-label="Mobile navigation and workspace menu"
@@ -139,23 +139,23 @@ export function MobileBottomSheet({
           onClick={onClose}
         />
 
-        {/* Bottom Sheet Panel */}
+        {/* Slide-Over Drawer (Tablet/Landscape) & Bottom Sheet (Mobile Portrait) */}
         <div
-          className="relative z-10 w-full max-h-[calc(100dvh-0.75rem)] bg-white dark:bg-[#111827] rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-sheet-up pb-safe pl-safe pr-safe"
+          className="relative z-10 w-full max-h-[88dvh] md:max-w-sm md:h-full bg-white dark:bg-[#111827] rounded-t-3xl md:rounded-2xl border-t md:border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-sheet-up md:animate-none pb-safe pl-safe pr-safe"
           style={
             dragOffsetY > 0
               ? { transform: `translateY(${dragOffsetY}px)`, transition: 'none' }
               : undefined
           }
         >
-        {/* Swipe Drag Handle + Header */}
+        {/* Sticky Swipe Drag Handle + Header */}
         <div
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="px-4 pt-2.5 pb-3 border-b border-slate-200 dark:border-slate-800 shrink-0"
+          className="sticky top-0 z-10 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-sm px-4 pt-2.5 pb-3 border-b border-slate-200 dark:border-slate-800 shrink-0"
         >
-          <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-3" />
+          <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-3 md:hidden" />
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -179,7 +179,7 @@ export function MobileBottomSheet({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close mobile menu"
+              aria-label="Close navigation menu"
               className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <X className="w-5 h-5" />
@@ -188,7 +188,7 @@ export function MobileBottomSheet({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-5">
           {/* Quick Controls Row: Guided/Pro + Theme + Plans */}
           <div className="flex flex-wrap items-center gap-2">
             <div
@@ -378,8 +378,8 @@ export function MobileBottomSheet({
           </div>
         </div>
 
-        {/* Pinned Bottom Utility Actions */}
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2 shrink-0">
+        {/* Sticky Bottom Utility Actions */}
+        <div className="sticky bottom-0 z-10 px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-sm space-y-2 shrink-0">
           {!isInstalled && (
             <button
               type="button"

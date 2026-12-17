@@ -464,10 +464,10 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="min-w-0">
+          <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
             Global ATS Scanner & Outreach Studio
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
@@ -683,7 +683,7 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
           </form>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col gap-4">
+            <div className="lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col gap-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -824,11 +824,11 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
               )}
             </div>
 
-            <div className="lg:col-span-7 space-y-4">
+            <div className="lg:col-span-7 min-w-0 space-y-4">
               {atsVault ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                    <span>
+                    <span className="min-w-0 break-words">
                       Active Vault: <strong className="text-slate-800 dark:text-slate-200">{atsVault.role}</strong> · {atsVault.region}
                     </span>
                     <button
@@ -839,14 +839,14 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
                           .join('\n');
                         downloadTextFile('ats-keyword-vault.txt', text);
                       }}
-                      className="inline-flex items-center gap-1 accent-text hover:underline font-medium"
+                      className="inline-flex items-center gap-1 accent-text hover:underline font-medium shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Export Keywords
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="auto-grid">
                     {renderCategorySection('1. Core Technical & Tooling', atsVault.coreTechnical || [])}
                     {renderCategorySection('2. Architecture & Frameworks', atsVault.architectureFrameworks || [])}
                     {renderCategorySection('3. Business Impact & Ownership', atsVault.businessImpact || [])}
@@ -885,7 +885,7 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form
             onSubmit={handleGenerateOutreach}
-            className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 h-fit"
+            className="lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 h-fit"
           >
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -913,7 +913,7 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Outreach Format
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="auto-grid-sm">
                 {AUDIENCE_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -973,7 +973,7 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
             </button>
           </form>
 
-          <div className="lg:col-span-7 space-y-4">
+          <div className="lg:col-span-7 min-w-0 space-y-4">
             {outreachResult ? (
               <>
                 <div className="flex items-center justify-between gap-2">
@@ -1169,8 +1169,8 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
               if (e.target === e.currentTarget) setGmailModalOpen(false);
             }}
           >
-            <div className="w-full max-w-lg max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
-              <div className="shrink-0 px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div className="w-full max-w-lg max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
+              <div className="sticky top-0 z-10 shrink-0 px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Mail className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                   <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -1242,7 +1242,7 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
             </div>
 
             {hasGoogleWorkspaceAccess && (
-              <div className="shrink-0 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-end gap-2">
+              <div className="sticky bottom-0 z-10 shrink-0 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-xs flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => requestGmailSendOrDraft('draft')}

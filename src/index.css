@@ -7,6 +7,20 @@
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
+    /* Proportional 1–2mm viewport breathing room scaling with viewport size & screen density */
+    --edge-breathe-y: clamp(4px, calc(0.45dvh + 0.3vmin), 10px);
+    /* Dynamic device-adaptive layout tokens */
+    --gutter-x: clamp(1rem, 2.5dvw, 2rem);
+    --canvas-h: clamp(320px, calc(100dvh - 14rem), 760px);
+    --panel-max-h: clamp(260px, 52dvh, 660px);
+    --content-max-w: min(90rem, 100%);
+    --mobile-header-h: 52px;
+    --mobile-tabbar-h: 56px;
+    --text-fluid-h1: clamp(1.45rem, 1.15rem + 1.5vw, 2.35rem);
+    --text-fluid-h2: clamp(1.15rem, 1.02rem + 0.65vw, 1.5rem);
+    --text-fluid-h3: clamp(0.95rem, 0.9rem + 0.3vw, 1.15rem);
+    --text-fluid-body: clamp(0.875rem, 0.84rem + 0.15vw, 0.975rem);
+
     /* Default Indigo accent (Light) */
     --accent-primary: #4338ca;
     --accent-hover: #3730a3;
@@ -15,6 +29,18 @@
     --accent-text: #3730a3;
     --accent-border: #c7d2fe;
     --accent-ring: rgba(67, 56, 202, 0.25);
+  }
+
+  @media (min-resolution: 1.5dppx) {
+    :root {
+      --edge-breathe-y: clamp(5px, calc(0.52dvh + 0.36vmin), 12px);
+    }
+  }
+
+  @media (min-resolution: 2.5dppx) {
+    :root {
+      --edge-breathe-y: clamp(6px, calc(0.6dvh + 0.42vmin), 14px);
+    }
   }
 
   .dark {
@@ -109,6 +135,8 @@
 
   html {
     font-family: var(--font-sans);
+    scroll-padding-top: calc(env(safe-area-inset-top, 0px) + var(--edge-breathe-y) + 56px);
+    scroll-padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--edge-breathe-y) + 56px);
   }
 
   h1, h2, h3, .font-display {
@@ -157,6 +185,27 @@
 }
 
 /* ============================================================================
+   ADAPTIVE STUDIO CANVAS BACKDROP (Scales cleanly across Phones, Laptops & PC)
+   Eliminates empty solid voids on wide displays while maintaining WCAG AA contrast
+   ============================================================================ */
+.app-shell {
+  background-image:
+    radial-gradient(ellipse 68% 54% at 8% 6%, rgba(99, 102, 241, 0.08) 0%, transparent 62%),
+    radial-gradient(ellipse 62% 52% at 92% 92%, rgba(14, 165, 233, 0.07) 0%, transparent 64%),
+    radial-gradient(circle, rgba(100, 116, 139, 0.13) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, clamp(24px, 2vw, 34px) clamp(24px, 2vw, 34px);
+  background-attachment: fixed;
+}
+.dark .app-shell {
+  background-image:
+    radial-gradient(ellipse 68% 54% at 10% 8%, rgba(99, 102, 241, 0.14) 0%, transparent 62%),
+    radial-gradient(ellipse 62% 52% at 90% 90%, rgba(56, 189, 248, 0.09) 0%, transparent 64%),
+    radial-gradient(circle, rgba(148, 163, 184, 0.1) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, clamp(24px, 2vw, 34px) clamp(24px, 2vw, 34px);
+  background-attachment: fixed;
+}
+
+/* ============================================================================
    CURATED UI/UX DESIGN SYSTEMS (Selected from Top 22 UI/UX Designs)
    Applies to .app-shell, aside, header, banners, main cards, inputs, & CTA buttons
    while preserving 4.5:1 WCAG AA readability, modals, tables, & SVG mind maps.
@@ -180,19 +229,19 @@ html.dark[data-ui-style="glass"] .app-shell {
     radial-gradient(at 86% 18%, rgba(168, 85, 247, 0.22) 0px, transparent 44%),
     radial-gradient(at 48% 92%, rgba(56, 189, 248, 0.16) 0px, transparent 48%);
 }
-html[data-ui-style="glass"] .app-shell > aside,
+html[data-ui-style="glass"] .app-shell aside,
 html[data-ui-style="glass"] .app-shell header {
   background-color: rgba(255, 255, 255, 0.64);
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   border-color: rgba(255, 255, 255, 0.88);
 }
-html.dark[data-ui-style="glass"] .app-shell > aside,
+html.dark[data-ui-style="glass"] .app-shell aside,
 html.dark[data-ui-style="glass"] .app-shell header {
   background-color: rgba(15, 23, 42, 0.62);
   border-color: rgba(255, 255, 255, 0.14);
 }
-html[data-ui-style="glass"] .app-shell main section,
+html[data-ui-style="glass"] .app-shell main section:not(.no-card-surface),
 html[data-ui-style="glass"] .app-shell main .rounded-xl.border,
 html[data-ui-style="glass"] .app-shell main .rounded-2xl.border,
 html[data-ui-style="glass"] .app-shell > div > div > .rounded-xl.border {
@@ -202,7 +251,7 @@ html[data-ui-style="glass"] .app-shell > div > div > .rounded-xl.border {
   border-color: rgba(255, 255, 255, 0.92);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 12px 32px -14px rgba(30, 41, 59, 0.18);
 }
-html.dark[data-ui-style="glass"] .app-shell main section,
+html.dark[data-ui-style="glass"] .app-shell main section:not(.no-card-surface),
 html.dark[data-ui-style="glass"] .app-shell main .rounded-xl.border,
 html.dark[data-ui-style="glass"] .app-shell main .rounded-2xl.border,
 html.dark[data-ui-style="glass"] .app-shell > div > div > .rounded-xl.border {
@@ -226,19 +275,31 @@ html.dark[data-ui-style="glass"] .app-shell main select {
 html[data-ui-style="neomorphism"] body,
 html[data-ui-style="neomorphism"] .app-shell {
   background-color: #e6e9ef;
+  background-image:
+    radial-gradient(ellipse 68% 58% at 12% 10%, rgba(255, 255, 255, 0.62) 0%, transparent 58%),
+    radial-gradient(ellipse 64% 58% at 88% 88%, rgba(255, 94, 77, 0.06) 0%, transparent 62%),
+    radial-gradient(circle, rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, clamp(26px, 2.1vw, 36px) clamp(26px, 2.1vw, 36px);
+  background-attachment: fixed;
 }
 html.dark[data-ui-style="neomorphism"] body,
 html.dark[data-ui-style="neomorphism"] .app-shell {
   background-color: #141923;
+  background-image:
+    radial-gradient(ellipse 68% 58% at 12% 10%, rgba(99, 102, 241, 0.12) 0%, transparent 58%),
+    radial-gradient(ellipse 64% 58% at 88% 88%, rgba(255, 94, 77, 0.08) 0%, transparent 62%),
+    radial-gradient(circle, rgba(148, 163, 184, 0.09) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, clamp(26px, 2.1vw, 36px) clamp(26px, 2.1vw, 36px);
+  background-attachment: fixed;
 }
-html[data-ui-style="neomorphism"] .app-shell > aside,
+html[data-ui-style="neomorphism"] .app-shell aside,
 html[data-ui-style="neomorphism"] .app-shell header,
 html[data-ui-style="neomorphism"] nav[aria-label="Mobile quick navigation"] {
   background-color: #ebeef3;
   border-color: rgba(255, 255, 255, 0.78);
   box-shadow: 5px 5px 14px rgba(163, 173, 189, 0.32), -4px -4px 12px rgba(255, 255, 255, 0.85);
 }
-html.dark[data-ui-style="neomorphism"] .app-shell > aside,
+html.dark[data-ui-style="neomorphism"] .app-shell aside,
 html.dark[data-ui-style="neomorphism"] .app-shell header,
 html.dark[data-ui-style="neomorphism"] nav[aria-label="Mobile quick navigation"] {
   background-color: #19202e;
@@ -246,8 +307,8 @@ html.dark[data-ui-style="neomorphism"] nav[aria-label="Mobile quick navigation"]
   box-shadow: 5px 5px 14px rgba(3, 6, 12, 0.55);
 }
 /* Extruded Soft UI Cards, Sections, Panels, Popovers & Modals */
-html[data-ui-style="neomorphism"] .app-shell main section,
-html[data-ui-style="neomorphism"] .app-shell main article,
+html[data-ui-style="neomorphism"] .app-shell main section:not(.no-card-surface),
+html[data-ui-style="neomorphism"] .app-shell main article:not(.no-card-surface),
 html[data-ui-style="neomorphism"] .app-shell main .rounded-xl.border:not(.neo-dark-card),
 html[data-ui-style="neomorphism"] .app-shell main .rounded-2xl.border:not(.neo-dark-card),
 html[data-ui-style="neomorphism"] .app-shell > div > div > .rounded-xl.border,
@@ -258,8 +319,8 @@ html[data-ui-style="neomorphism"] [role="menu"] {
   border-radius: 18px;
   box-shadow: 7px 7px 16px rgba(163, 173, 189, 0.44), -7px -7px 16px rgba(255, 255, 255, 0.96);
 }
-html.dark[data-ui-style="neomorphism"] .app-shell main section,
-html.dark[data-ui-style="neomorphism"] .app-shell main article,
+html.dark[data-ui-style="neomorphism"] .app-shell main section:not(.no-card-surface),
+html.dark[data-ui-style="neomorphism"] .app-shell main article:not(.no-card-surface),
 html.dark[data-ui-style="neomorphism"] .app-shell main .rounded-xl.border:not(.neo-dark-card),
 html.dark[data-ui-style="neomorphism"] .app-shell main .rounded-2xl.border:not(.neo-dark-card),
 html.dark[data-ui-style="neomorphism"] .app-shell > div > div > .rounded-xl.border,
@@ -409,22 +470,32 @@ html[data-ui-style="neomorphism"] .neo-dashed-divider > * + * {
 html[data-ui-style="skeuomorphic"] body,
 html[data-ui-style="skeuomorphic"] .app-shell {
   background-color: #e0e8f3;
+  background-image:
+    radial-gradient(ellipse 70% 54% at 15% 8%, rgba(255, 255, 255, 0.55) 0%, transparent 60%),
+    radial-gradient(circle, rgba(100, 116, 139, 0.14) 1px, transparent 1px);
+  background-size: 100% 100%, clamp(24px, 2vw, 32px) clamp(24px, 2vw, 32px);
+  background-attachment: fixed;
 }
 html.dark[data-ui-style="skeuomorphic"] body,
 html.dark[data-ui-style="skeuomorphic"] .app-shell {
   background-color: #0f1521;
+  background-image:
+    radial-gradient(ellipse 70% 54% at 15% 8%, rgba(99, 102, 241, 0.12) 0%, transparent 60%),
+    radial-gradient(circle, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 100% 100%, clamp(24px, 2vw, 32px) clamp(24px, 2vw, 32px);
+  background-attachment: fixed;
 }
-html[data-ui-style="skeuomorphic"] .app-shell > aside,
+html[data-ui-style="skeuomorphic"] .app-shell aside,
 html[data-ui-style="skeuomorphic"] .app-shell header {
   background-image: linear-gradient(180deg, #ffffff 0%, #eef4fb 100%);
   border-color: #c8d5e4;
 }
-html.dark[data-ui-style="skeuomorphic"] .app-shell > aside,
+html.dark[data-ui-style="skeuomorphic"] .app-shell aside,
 html.dark[data-ui-style="skeuomorphic"] .app-shell header {
   background-image: linear-gradient(180deg, #192232 0%, #121824 100%);
   border-color: #2b3850;
 }
-html[data-ui-style="skeuomorphic"] .app-shell main section,
+html[data-ui-style="skeuomorphic"] .app-shell main section:not(.no-card-surface),
 html[data-ui-style="skeuomorphic"] .app-shell main .rounded-xl.border,
 html[data-ui-style="skeuomorphic"] .app-shell main .rounded-2xl.border,
 html[data-ui-style="skeuomorphic"] .app-shell > div > div > .rounded-xl.border {
@@ -436,7 +507,7 @@ html[data-ui-style="skeuomorphic"] .app-shell > div > div > .rounded-xl.border {
     0 10px 22px -12px rgba(15, 23, 42, 0.18),
     0 2px 5px rgba(15, 23, 42, 0.06);
 }
-html.dark[data-ui-style="skeuomorphic"] .app-shell main section,
+html.dark[data-ui-style="skeuomorphic"] .app-shell main section:not(.no-card-surface),
 html.dark[data-ui-style="skeuomorphic"] .app-shell main .rounded-xl.border,
 html.dark[data-ui-style="skeuomorphic"] .app-shell main .rounded-2xl.border,
 html.dark[data-ui-style="skeuomorphic"] .app-shell > div > div > .rounded-xl.border {
@@ -461,22 +532,32 @@ html[data-ui-style="skeuomorphic"] .app-shell main button.accent-bg {
 html[data-ui-style="brutalism"] body,
 html[data-ui-style="brutalism"] .app-shell {
   background-color: #faf9f5;
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
+  background-size: clamp(28px, 2.5vw, 42px) clamp(28px, 2.5vw, 42px);
+  background-attachment: fixed;
 }
 html.dark[data-ui-style="brutalism"] body,
 html.dark[data-ui-style="brutalism"] .app-shell {
   background-color: #09090b;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: clamp(28px, 2.5vw, 42px) clamp(28px, 2.5vw, 42px);
+  background-attachment: fixed;
 }
-html[data-ui-style="brutalism"] .app-shell > aside,
+html[data-ui-style="brutalism"] .app-shell aside,
 html[data-ui-style="brutalism"] .app-shell header {
   background-color: #ffffff;
   border-color: #0f172a;
 }
-html.dark[data-ui-style="brutalism"] .app-shell > aside,
+html.dark[data-ui-style="brutalism"] .app-shell aside,
 html.dark[data-ui-style="brutalism"] .app-shell header {
   background-color: #111115;
   border-color: #475569;
 }
-html[data-ui-style="brutalism"] .app-shell main section,
+html[data-ui-style="brutalism"] .app-shell main section:not(.no-card-surface),
 html[data-ui-style="brutalism"] .app-shell main .rounded-xl.border,
 html[data-ui-style="brutalism"] .app-shell main .rounded-2xl.border,
 html[data-ui-style="brutalism"] .app-shell > div > div > .rounded-xl.border {
@@ -485,7 +566,7 @@ html[data-ui-style="brutalism"] .app-shell > div > div > .rounded-xl.border {
   border-radius: 4px;
   box-shadow: 3px 3px 0px #0f172a;
 }
-html.dark[data-ui-style="brutalism"] .app-shell main section,
+html.dark[data-ui-style="brutalism"] .app-shell main section:not(.no-card-surface),
 html.dark[data-ui-style="brutalism"] .app-shell main .rounded-xl.border,
 html.dark[data-ui-style="brutalism"] .app-shell main .rounded-2xl.border,
 html.dark[data-ui-style="brutalism"] .app-shell > div > div > .rounded-xl.border {
@@ -501,7 +582,7 @@ html[data-ui-style="brutalism"] .app-shell main button.accent-bg {
 }
 
 /* 5. Asymmetrical Editorial (#15 + #9 + #22) */
-html[data-ui-style="asymmetrical"] .app-shell main section,
+html[data-ui-style="asymmetrical"] .app-shell main section:not(.no-card-surface),
 html[data-ui-style="asymmetrical"] .app-shell main > div > .rounded-xl.border,
 html[data-ui-style="asymmetrical"] .app-shell > div > div > .rounded-xl.border {
   border-radius: 18px 4px 18px 4px;
@@ -532,9 +613,15 @@ html.dark[data-ui-style="monochrome"] button.accent-bg {
 }
 html[data-ui-style="monochrome"] .app-shell {
   background-color: #f4f4f5;
+  background-image: radial-gradient(circle, rgba(24, 24, 27, 0.11) 1px, transparent 1px);
+  background-size: clamp(24px, 2vw, 32px) clamp(24px, 2vw, 32px);
+  background-attachment: fixed;
 }
 html.dark[data-ui-style="monochrome"] .app-shell {
   background-color: #09090b;
+  background-image: radial-gradient(circle, rgba(244, 244, 245, 0.08) 1px, transparent 1px);
+  background-size: clamp(24px, 2vw, 32px) clamp(24px, 2vw, 32px);
+  background-attachment: fixed;
 }
 html[data-ui-style="monochrome"] .app-shell main {
   filter: saturate(0.15);
@@ -547,24 +634,34 @@ html[data-ui-style="minimal-vintage"] {
 html[data-ui-style="minimal-vintage"] body,
 html[data-ui-style="minimal-vintage"] .app-shell {
   background-color: #f6f1e6;
+  background-image:
+    radial-gradient(ellipse 68% 58% at 15% 12%, rgba(255, 251, 242, 0.6) 0%, transparent 60%),
+    radial-gradient(circle, rgba(120, 100, 74, 0.13) 1px, transparent 1px);
+  background-size: 100% 100%, clamp(26px, 2.2vw, 34px) clamp(26px, 2.2vw, 34px);
+  background-attachment: fixed;
   color: #1f1b16;
 }
 html.dark[data-ui-style="minimal-vintage"] body,
 html.dark[data-ui-style="minimal-vintage"] .app-shell {
   background-color: #161310;
+  background-image:
+    radial-gradient(ellipse 68% 58% at 15% 12%, rgba(180, 130, 80, 0.08) 0%, transparent 60%),
+    radial-gradient(circle, rgba(214, 198, 174, 0.07) 1px, transparent 1px);
+  background-size: 100% 100%, clamp(26px, 2.2vw, 34px) clamp(26px, 2.2vw, 34px);
+  background-attachment: fixed;
   color: #efe9dc;
 }
-html[data-ui-style="minimal-vintage"] .app-shell > aside,
+html[data-ui-style="minimal-vintage"] .app-shell aside,
 html[data-ui-style="minimal-vintage"] .app-shell header {
   background-color: #faf5ea;
   border-color: #cfc3ad;
 }
-html.dark[data-ui-style="minimal-vintage"] .app-shell > aside,
+html.dark[data-ui-style="minimal-vintage"] .app-shell aside,
 html.dark[data-ui-style="minimal-vintage"] .app-shell header {
   background-color: #1c1813;
   border-color: #3b3228;
 }
-html[data-ui-style="minimal-vintage"] .app-shell main section,
+html[data-ui-style="minimal-vintage"] .app-shell main section:not(.no-card-surface),
 html[data-ui-style="minimal-vintage"] .app-shell main .rounded-xl.border,
 html[data-ui-style="minimal-vintage"] .app-shell main .rounded-2xl.border,
 html[data-ui-style="minimal-vintage"] .app-shell > div > div > .rounded-xl.border {
@@ -574,7 +671,7 @@ html[data-ui-style="minimal-vintage"] .app-shell > div > div > .rounded-xl.borde
   border-radius: 10px;
   box-shadow: 0 2px 0 rgba(28, 25, 23, 0.08);
 }
-html.dark[data-ui-style="minimal-vintage"] .app-shell main section,
+html.dark[data-ui-style="minimal-vintage"] .app-shell main section:not(.no-card-surface),
 html.dark[data-ui-style="minimal-vintage"] .app-shell main .rounded-xl.border,
 html.dark[data-ui-style="minimal-vintage"] .app-shell main .rounded-2xl.border,
 html.dark[data-ui-style="minimal-vintage"] .app-shell > div > div > .rounded-xl.border {
@@ -607,11 +704,11 @@ a,
 }
 
 .pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: calc(env(safe-area-inset-top, 0px) + var(--edge-breathe-y));
 }
 
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--edge-breathe-y));
 }
 
 .pl-safe {
@@ -620,6 +717,10 @@ a,
 
 .pr-safe {
   padding-right: env(safe-area-inset-right, 0px);
+}
+
+.viewport-frame-y {
+  padding-block: var(--edge-breathe-y);
 }
 
 .no-scrollbar {
@@ -645,8 +746,115 @@ a,
   animation: sheetSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Compact chrome on rotated phones (landscape with short viewport height) */
+/* ============================================================================
+   CONTAINER QUERIES, INTRINSIC GRIDS & FLUID TYPOGRAPHY
+   ============================================================================ */
+.cq-panel {
+  container-type: inline-size;
+  container-name: panel;
+  min-width: 0;
+}
+
+.cq-panel > *,
+.auto-grid > *,
+.auto-grid-sm > *,
+.auto-grid-lg > * {
+  min-width: 0;
+}
+
+.auto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: clamp(0.75rem, 1.5vw, 1.25rem);
+}
+
+.auto-grid-sm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: clamp(0.625rem, 1.2vw, 1rem);
+}
+
+.auto-grid-lg {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: clamp(0.875rem, 1.8vw, 1.5rem);
+}
+
+@container panel (max-width: 540px) {
+  .cq-stack {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .cq-split-2 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@container panel (min-width: 541px) {
+  .cq-split-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fluid-h1 {
+  font-size: var(--text-fluid-h1);
+  line-height: 1.15;
+}
+
+.fluid-h2 {
+  font-size: var(--text-fluid-h2);
+  line-height: 1.22;
+}
+
+.fluid-h3 {
+  font-size: var(--text-fluid-h3);
+  line-height: 1.3;
+}
+
+.fluid-body {
+  font-size: var(--text-fluid-body);
+  line-height: 1.55;
+}
+
+/* Portrait bottom navigation bar hides automatically on tablet/desktop or short landscape */
+.portrait-bottom-nav {
+  display: block;
+}
+@media (min-width: 768px) {
+  .portrait-bottom-nav {
+    display: none;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .portrait-bottom-nav {
+    display: none;
+  }
+}
+
+/* Compact chrome on shorter viewports & rotated phones (landscape with short height) */
+@media (max-width: 380px) {
+  :root {
+    --gutter-x: 1rem;
+    --canvas-h: clamp(280px, calc(100dvh - 11rem), 460px);
+  }
+}
+
+@media (max-height: 640px) {
+  :root {
+    --canvas-h: clamp(250px, calc(100dvh - 9rem), 420px);
+    --panel-max-h: clamp(220px, 48dvh, 380px);
+    --mobile-header-h: 48px;
+    --mobile-tabbar-h: 50px;
+  }
+}
+
 @media (max-height: 500px) and (orientation: landscape) {
+  :root {
+    --canvas-h: clamp(220px, calc(100dvh - 7.5rem), 380px);
+    --panel-max-h: clamp(200px, 58dvh, 340px);
+    --mobile-header-h: 44px;
+    --mobile-tabbar-h: 46px;
+  }
   .landscape-compact-header {
     height: 44px !important;
   }
@@ -659,7 +867,23 @@ a,
     gap: 0.3rem !important;
   }
   .landscape-compact-fab {
-    bottom: calc(3.25rem + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px) + var(--edge-breathe-y)) !important;
+  }
+}
+
+/* Ergonomic 44x44px minimum touch targets automatically enforced on coarse pointers */
+@media (pointer: coarse) {
+  .touch-target-auto,
+  .app-shell button:not(.touch-exempt),
+  .app-shell [role="tab"]:not(.touch-exempt),
+  .app-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.touch-exempt),
+  .app-shell select:not(.touch-exempt),
+  [role="dialog"] button:not(.touch-exempt),
+  [role="dialog"] [role="tab"]:not(.touch-exempt),
+  [role="dialog"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.touch-exempt),
+  [role="dialog"] select:not(.touch-exempt) {
+    min-height: 44px;
+    min-width: 44px;
   }
 }
 

@@ -264,8 +264,8 @@ export function OnboardingWizard({
         aria-modal="true"
         aria-labelledby="wizard-title"
       >
-        <div className="w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
-          <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="w-full max-w-2xl max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
+          <div className="shrink-0 sticky top-0 z-10 bg-white dark:bg-[#111827] flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
             <div>
               <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">
                 Step {step} of 3 · New Custom Workspace
@@ -328,7 +328,7 @@ export function OnboardingWizard({
                 <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-2">
                   Select a goal preset
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="auto-grid-sm gap-2.5">
                   {(Object.keys(DOMAIN_META) as DomainPreset[]).map((key) => {
                     const active = domain === key;
                     return (
@@ -352,7 +352,7 @@ export function OnboardingWizard({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="auto-grid-sm gap-3.5">
                 <div>
                   <label htmlFor="ws-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Workspace name
@@ -435,7 +435,7 @@ export function OnboardingWizard({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="auto-grid-sm gap-2">
                     {deadlineSuggestion.options.map((opt) => {
                       const selected =
                         targetDeadline.trim().toLowerCase() === opt.timeframe.trim().toLowerCase();
@@ -480,7 +480,7 @@ export function OnboardingWizard({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div className="auto-grid-sm gap-3.5">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Current role
@@ -519,7 +519,7 @@ export function OnboardingWizard({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="auto-grid-sm gap-3.5">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Core skills (comma-separated)
@@ -580,7 +580,7 @@ export function OnboardingWizard({
                 <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-2">
                   Experience level
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="auto-grid-sm gap-2.5">
                   <button
                     type="button"
                     onClick={() => setExperienceLevel('beginner')}
@@ -688,7 +688,7 @@ export function OnboardingWizard({
                 <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-2.5">
                   Accent theme
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="auto-grid-sm gap-2.5">
                   {(Object.keys(ACCENT_META) as AccentTheme[]).map((theme) => {
                     const active = accentTheme === theme;
                     return (
@@ -717,7 +717,7 @@ export function OnboardingWizard({
                 <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-2.5">
                   Appearance mode
                 </label>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="auto-grid-sm gap-3">
                   <button
                     type="button"
                     onClick={() => setColorMode('light')}
@@ -749,7 +749,7 @@ export function OnboardingWizard({
                 <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-2.5">
                   Default landing view
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="auto-grid-sm gap-2.5">
                   {LANDING_VIEWS.map((view) => {
                     const active = defaultView === view;
                     return (
@@ -784,7 +784,7 @@ export function OnboardingWizard({
         </div>
 
         {/* Footer */}
-        <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+        <div className="shrink-0 sticky bottom-0 z-10 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
           {step > 1 ? (
             <button
               type="button"

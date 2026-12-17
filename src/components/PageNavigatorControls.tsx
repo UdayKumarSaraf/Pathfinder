@@ -86,7 +86,7 @@ export function HeaderPageNavigator({
             aria-label={`${backTarget.isHistory ? 'Go back to' : 'Previous page'} ${
               VIEW_META[backTarget.view]?.label || backLabel
             }`}
-            className="min-h-[34px] min-w-[34px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center rounded-md transition-all text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 active:scale-95"
+            className="min-h-[44px] min-w-[40px] md:min-h-[30px] md:min-w-[30px] inline-flex items-center justify-center rounded-md transition-all text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 active:scale-95"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -120,7 +120,7 @@ export function HeaderPageNavigator({
                 }`
               : 'At last page'
           }
-          className={`min-h-[34px] min-w-[34px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center rounded-md transition-all ${
+          className={`min-h-[44px] min-w-[40px] md:min-h-[30px] md:min-w-[30px] inline-flex items-center justify-center rounded-md transition-all ${
             forwardTarget
               ? 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 active:scale-95'
               : 'text-slate-300 dark:text-slate-700 cursor-not-allowed'
@@ -134,7 +134,7 @@ export function HeaderPageNavigator({
         <div
           role="dialog"
           aria-label="Page sequence and history"
-          className="fixed sm:absolute left-3 right-3 sm:left-0 sm:right-auto top-[58px] sm:top-full sm:mt-2 w-auto sm:w-72 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] shadow-xl z-50 p-3 space-y-3"
+          className="fixed sm:absolute left-3 right-3 sm:left-0 sm:right-auto top-[calc(env(safe-area-inset-top,0px)+var(--edge-breathe-y)+var(--mobile-header-h)+6px)] sm:top-full sm:mt-2 w-auto sm:w-72 max-w-[calc(100dvw-1.5rem)] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] shadow-xl z-50 p-3 space-y-3"
         >
           <div className="flex items-center justify-between text-xs border-b border-slate-100 dark:border-slate-800 pb-2">
             <span className="font-semibold text-slate-900 dark:text-slate-100">

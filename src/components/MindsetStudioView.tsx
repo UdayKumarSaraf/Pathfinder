@@ -801,11 +801,11 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
       Boolean(mindset.calmResetScript.trim()));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="min-w-0">
+          <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
             Mindset, Affirmations & Visualization Studio
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
@@ -1073,7 +1073,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
           </div>
 
           {/* Right: Dual-Layer Audio Mixer (Language + Native Voice + Web Audio Soundscape + Timer) */}
-          <div className="lg:col-span-7 space-y-5 lg:border-l lg:border-slate-200 lg:dark:border-slate-800 lg:pl-6">
+          <div className="lg:col-span-7 min-w-0 space-y-5 lg:border-l lg:border-slate-200 lg:dark:border-slate-800 lg:pl-6">
             {/* Session Timer */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
@@ -1125,7 +1125,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                 ) : null}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="auto-grid-sm">
                 {/* Strict Spoken Language Selector */}
                 <div>
                   <label
@@ -1179,7 +1179,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="auto-grid-sm pt-1">
                 <div>
                   <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                     <span>Calm Pace (0.85x–0.95x recommended)</span>
@@ -1256,7 +1256,7 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              <div className="auto-grid-sm">
                 {SOUNDSCAPE_PRESETS.map((p) => {
                   const active = mindset.preferredPreset === p.id;
                   const disabled = p.id === 'local-file' && !localFileUrl;
@@ -1362,10 +1362,10 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
       {/* ================= LOWER TWO-COLUMN: AFFIRMATIONS & 2-MIN VISUALIZATION ================= */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Grounded Confidence Affirmations */}
-        <div className="lg:col-span-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
+        <div className="lg:col-span-6 min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="font-display fluid-h2 font-bold text-slate-900 dark:text-slate-100">
                 Grounded Confidence Affirmations
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1549,10 +1549,10 @@ export function MindsetStudioView({ profile, onUpdateProfile }: MindsetStudioVie
         </div>
 
         {/* Right: Editable 2-Minute Guided Visualization Script + Saved Favorites */}
-        <div className="lg:col-span-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
+        <div className="lg:col-span-6 min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="font-display fluid-h2 font-bold text-slate-900 dark:text-slate-100">
                 2-Minute Guided Visualization Script
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">

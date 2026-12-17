@@ -234,7 +234,7 @@ export function MindMapNodeDetailPage({
   const completedChecks = checklist.filter((c) => c.done).length;
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
+    <div className="space-y-6 max-w-5xl mx-auto cq-panel">
       {/* Top Navigation & Breadcrumb */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div className="space-y-1.5 min-w-0">
@@ -339,7 +339,7 @@ export function MindMapNodeDetailPage({
           )}
         </div>
 
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 text-balance">
+        <h1 className="font-display fluid-h1 font-bold text-slate-900 dark:text-slate-100 text-balance break-words">
           {node.label}
         </h1>
 
@@ -392,11 +392,11 @@ export function MindMapNodeDetailPage({
           )}
 
           {connectedCourses.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="auto-grid gap-3">
               {connectedCourses.map((match) => (
                 <div
                   key={`${match.course.id}-${match.lesson.id}`}
-                  className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3"
+                  className="min-w-0 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3"
                 >
                   <div className="space-y-1">
                     <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -541,8 +541,8 @@ export function MindMapNodeDetailPage({
           )}
 
           {/* 3. Prerequisites & Pitfalls */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+          <div className="auto-grid gap-5">
+            <section className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <ListChecks className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 Prerequisites
@@ -556,7 +556,7 @@ export function MindMapNodeDetailPage({
               </ul>
             </section>
 
-            <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+            <section className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 Common Production Pitfalls
@@ -715,7 +715,7 @@ export function MindMapNodeDetailPage({
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 06. Curated Free Documentation &amp; Guides
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="auto-grid gap-3">
                 {node.detail.resources.map((res, idx) => {
                   const safeUrl = toSafeExternalUrl(res.url);
                   if (!safeUrl) {
@@ -777,9 +777,9 @@ export function MindMapNodeDetailPage({
 
       {/* Connected Child & Sibling Topics */}
       {(childNodes.length > 0 || siblingNodes.length > 0) && (
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <section className="no-card-surface auto-grid gap-5">
           {childNodes.length > 0 && (
-            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                 Sub-Topics Under This Branch ({childNodes.length})
               </h3>
@@ -802,7 +802,7 @@ export function MindMapNodeDetailPage({
           )}
 
           {siblingNodes.length > 0 && (
-            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                 Related Sibling Topics ({siblingNodes.length})
               </h3>

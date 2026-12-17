@@ -250,9 +250,9 @@ export function PWAInstallButton({
               if (e.target === e.currentTarget) closeGuide();
             }}
           >
-            <div className="w-full sm:max-w-lg max-h-[calc(100dvh-0.75rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#111827] border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl animate-sheet-up sm:animate-none">
+            <div className="w-full sm:max-w-lg max-h-[88dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#111827] border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl animate-sheet-up sm:animate-none">
               {/* Pinned Header (Always visible in portrait & landscape) */}
-              <div className="shrink-0 px-4 sm:px-6 pt-2.5 sm:pt-4 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="shrink-0 sticky top-0 z-10 bg-white dark:bg-[#111827] px-4 sm:px-6 pt-2.5 sm:pt-4 pb-3 border-b border-slate-200 dark:border-slate-800">
                 <div className="sm:hidden w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-2.5" />
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -473,7 +473,7 @@ export function PWAInstallButton({
               </div>
 
               {/* Pinned Footer Actions (Always reachable in portrait & landscape) */}
-              <div className="shrink-0 px-4 sm:px-6 py-3 pb-safe border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 flex items-center gap-2">
+              <div className="shrink-0 sticky bottom-0 z-10 px-4 sm:px-6 py-3 pb-safe border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleCopyUrl}

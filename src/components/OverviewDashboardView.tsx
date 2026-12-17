@@ -762,9 +762,9 @@ export function OverviewDashboardView({
   return (
     <div className="space-y-6">
       {/* ==================== TOP HEADER & VIEW SWITCHER ==================== */}
-      <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
+      <section className="cq-panel bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-start sm:items-center gap-5 min-w-0">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5 min-w-0">
             <RadialProgressGauge
               value={scopeMode === 'all' ? rollupTotals.avgGoalScore : goalAudit.overallPct}
               label="Goal Ready"
@@ -785,7 +785,7 @@ export function OverviewDashboardView({
                 <span aria-hidden="true">·</span>
                 <span>{COACH_TONE_META[profile.preferences.coachTone].shortLabel} Coach</span>
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+              <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
                 {scopeMode === 'all'
                   ? `All Workspaces Rollup (${allProfiles.length})`
                   : profile.name}
@@ -1073,22 +1073,22 @@ export function OverviewDashboardView({
         <div className="space-y-6">
           {/* 4-Stage Closed-Loop Execution Funnel (Core Idea of PathFinder Studio) */}
           {scopeMode === 'active' && (
-            <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+            <section className="cq-panel bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                <div className="min-w-0">
+                  <h2 className="font-display fluid-h3 font-bold text-slate-900 dark:text-slate-100">
                     The 4-Stage Path to 100% Goal Execution
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
                     How PathFinder Studio converts ambition into outcomes — click any stage to inspect its exact module checklist.
                   </p>
                 </div>
-                <span className="font-mono-num text-xs font-semibold accent-text">
+                <span className="font-mono-num text-xs font-semibold accent-text shrink-0">
                   Overall: {goalAudit.overallPct}% Ready
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="auto-grid-sm gap-3">
                 {goalAudit.stages.map((stage) => (
                   <button
                     key={stage.id}
@@ -1098,9 +1098,9 @@ export function OverviewDashboardView({
                       setLedgerStatusFilter('all');
                       setDashboardTab('status-ledger');
                     }}
-                    className="text-left p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-700 transition-colors flex flex-col justify-between gap-3"
+                    className="text-left p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-700 transition-colors flex flex-col justify-between gap-3 min-w-0"
                   >
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 min-w-0">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-mono-num font-semibold accent-text">
                           {stage.orderLabel}
@@ -1109,10 +1109,10 @@ export function OverviewDashboardView({
                           {stage.progressPct}%
                         </span>
                       </div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100 break-words">
                         {stage.title}
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed break-words">
                         {stage.purpose}
                       </p>
                     </div>
@@ -1142,7 +1142,7 @@ export function OverviewDashboardView({
           )}
 
           {/* 4-Card Live KPI Row (All clickable to route to respective module) */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <section className="cq-panel auto-grid-sm gap-4">
             <button
               type="button"
               onClick={() => onNavigateView('matrix')}
@@ -1272,9 +1272,9 @@ export function OverviewDashboardView({
           </section>
 
           {/* 12-Col Main Analytics + Actionable Self-Monitoring Grid */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <section className="cq-panel grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT 7 COLS: Pillar Health + Roadmap Phase Progress + Matrix Load */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-7 min-w-0 space-y-6">
               {/* 6-Pillar Execution Health Chart */}
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
@@ -1404,7 +1404,7 @@ export function OverviewDashboardView({
                     {metrics.totalTasks - metrics.completedTasks} remaining
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="auto-grid-sm gap-3">
                   {matrixDistribution.map((q) => (
                     <div
                       key={q.label}
@@ -1416,7 +1416,7 @@ export function OverviewDashboardView({
                           {q.count}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-tight break-words">
                         {q.label}
                       </div>
                     </div>
@@ -1426,7 +1426,7 @@ export function OverviewDashboardView({
             </div>
 
             {/* RIGHT 5 COLS: Interactive Quick-Check Focus Queue + Attention Radar + Interview History */}
-            <div className="lg:col-span-5 space-y-6">
+            <div className="lg:col-span-5 min-w-0 space-y-6">
               {/* Interactive Quick Focus Check-off */}
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
@@ -2445,34 +2445,34 @@ export function OverviewDashboardView({
       {dashboardTab === 'directory' && (
         <div className="space-y-7">
           {groups.map((group) => (
-            <section key={group.title} className="space-y-3">
+            <section key={group.title} className="cq-panel space-y-3">
               <div>
-                <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="font-display fluid-h3 font-bold text-slate-900 dark:text-slate-100">
                   {group.title}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{group.subtitle}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 break-words">{group.subtitle}</p>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="auto-grid gap-4">
                 {group.items.map((item) => (
                   <button
                     key={item.view}
                     type="button"
                     onClick={() => onNavigateView(item.view)}
-                    className="group bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-5 text-left flex flex-col justify-between gap-4 transition-colors"
+                    className="group bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-5 text-left flex flex-col justify-between gap-4 transition-colors min-w-0"
                   >
-                    <div className="space-y-2.5">
+                    <div className="space-y-2.5 min-w-0">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="p-2 rounded-lg accent-soft-bg accent-text">
+                        <span className="p-2 rounded-lg accent-soft-bg accent-text shrink-0">
                           {item.icon}
                         </span>
-                        <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                        <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400 truncate">
                           {item.metric}
                         </span>
                       </div>
-                      <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 break-words">
                         {item.title}
                       </h3>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed break-words">
                         {item.description}
                       </p>
                       <div className="h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">

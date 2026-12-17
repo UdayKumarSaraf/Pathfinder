@@ -290,6 +290,8 @@ export function MockInterviewerView({
   }, []);
 
   const [mode, setMode] = useState<'setup' | 'session' | 'scenario-live' | 'report'>('setup');
+  const [setupMobilePane, setSetupMobilePane] = useState<'configure' | 'reports'>('configure');
+  const [liveMobilePane, setLiveMobilePane] = useState<'prompt' | 'signals'>('prompt');
   const [track, setTrack] = useState<InterviewTrack>('recruiter');
   const [difficulty, setDifficulty] = useState<InterviewDifficulty>(
     isGuided ? 'beginner' : 'senior'
@@ -763,11 +765,11 @@ export function MockInterviewerView({
   const currentScenarioTurnNum = Math.min(TOTAL_SCENARIO_TURNS, scenarioTurns.length + 1);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="min-w-0">
+          <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
             Real-Time Scenario Interviews & STAR Coach
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
@@ -871,126 +873,130 @@ export function MockInterviewerView({
               if (e.target === e.currentTarget) closeCalmReset();
             }}
           >
-            <div className="w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold accent-text">
-                <Wind className="w-4 h-4" />
-                60-Second Pre-Interview Calm Reset
+            <div className="w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl">
+              <div className="shrink-0 sticky top-0 z-10 px-5 sm:px-6 pt-5 pb-3 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs font-semibold accent-text">
+                  <Wind className="w-4 h-4 shrink-0" />
+                  60-Second Pre-Interview Calm Reset
+                </div>
+                <button
+                  type="button"
+                  onClick={closeCalmReset}
+                  aria-label="Close calm reset"
+                  className="p-1.5 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={closeCalmReset}
-                aria-label="Close calm reset"
-                className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="relative w-40 h-40 mx-auto flex items-center justify-center">
-              <div
-                className="absolute inset-2 rounded-full accent-soft-bg border accent-border transition-transform ease-in-out"
-                style={{
-                  transform: `scale(${
-                    !calmRunning ? 1 : calmBreathTick < 6 ? 1.22 : 0.92
-                  })`,
-                  transitionDuration: calmRunning ? '3000ms' : '400ms',
-                }}
-              />
-              <div className="relative z-10 w-28 h-28 rounded-full bg-white dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
-                <span className="font-display text-2xl font-bold font-mono-num text-slate-900 dark:text-slate-100">
-                  00:{String(calmSeconds).padStart(2, '0')}
-                </span>
-                <span className="text-[11px] font-medium accent-text mt-0.5">
-                  {calmSeconds === 0
-                    ? 'Grounded & Ready'
-                    : !calmRunning
-                      ? 'Paused'
-                      : calmBreathTick < 4
-                        ? 'Inhale (4s)'
-                        : calmBreathTick < 6
-                          ? 'Hold (2s)'
-                          : 'Exhale (6s)'}
-                </span>
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-4 space-y-4 text-center">
+                <div className="relative w-40 h-40 mx-auto flex items-center justify-center">
+                  <div
+                    className="absolute inset-2 rounded-full accent-soft-bg border accent-border transition-transform ease-in-out"
+                    style={{
+                      transform: `scale(${
+                        !calmRunning ? 1 : calmBreathTick < 6 ? 1.22 : 0.92
+                      })`,
+                      transitionDuration: calmRunning ? '3000ms' : '400ms',
+                    }}
+                  />
+                  <div className="relative z-10 w-28 h-28 rounded-full bg-white dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
+                    <span className="font-display text-2xl font-bold font-mono-num text-slate-900 dark:text-slate-100">
+                      00:{String(calmSeconds).padStart(2, '0')}
+                    </span>
+                    <span className="text-[11px] font-medium accent-text mt-0.5">
+                      {calmSeconds === 0
+                        ? 'Grounded & Ready'
+                        : !calmRunning
+                          ? 'Paused'
+                          : calmBreathTick < 4
+                            ? 'Inhale (4s)'
+                            : calmBreathTick < 6
+                              ? 'Hold (2s)'
+                              : 'Exhale (6s)'}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {profile.mindset?.calmResetScript ||
+                    'Drop your shoulders, breathe in for 4 seconds, hold gently, and exhale for 6 seconds. Speak calmly and clearly—you have earned this seat.'}
+                </p>
               </div>
-            </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              {profile.mindset?.calmResetScript ||
-                'Drop your shoulders, breathe in for 4 seconds, hold gently, and exhale for 6 seconds. Speak calmly and clearly—you have earned this seat.'}
-            </p>
+              <div className="shrink-0 sticky bottom-0 z-10 px-5 sm:px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#111827] flex flex-col items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-center gap-2 w-full">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (calmRunning) {
+                        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                          window.speechSynthesis.pause();
+                        }
+                        calmAmbienceRef.current?.pause();
+                        setCalmRunning(false);
+                      } else if (calmSeconds === 0) {
+                        startCalmReset();
+                      } else {
+                        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                          window.speechSynthesis.resume();
+                        }
+                        calmAmbienceRef.current?.resume();
+                        setCalmRunning(true);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white accent-bg rounded-lg"
+                  >
+                    {calmRunning ? (
+                      <>
+                        <Pause className="w-3.5 h-3.5" />
+                        Pause
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5" />
+                        {calmSeconds === 0 ? 'Restart 60s' : 'Resume'}
+                      </>
+                    )}
+                  </button>
 
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (calmRunning) {
-                    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                      window.speechSynthesis.pause();
-                    }
-                    calmAmbienceRef.current?.pause();
-                    setCalmRunning(false);
-                  } else if (calmSeconds === 0) {
-                    startCalmReset();
-                  } else {
-                    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                      window.speechSynthesis.resume();
-                    }
-                    calmAmbienceRef.current?.resume();
-                    setCalmRunning(true);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white accent-bg rounded-lg"
-              >
-                {calmRunning ? (
-                  <>
-                    <Pause className="w-3.5 h-3.5" />
-                    Pause
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3.5 h-3.5" />
-                    {calmSeconds === 0 ? 'Restart 60s' : 'Resume'}
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextMuted = !calmMuted;
+                      setCalmMuted(nextMuted);
+                      calmAmbienceRef.current?.setVolume(
+                        nextMuted ? 0 : (profile.mindset?.ambienceVolume ?? 0.35)
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    {calmMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                    {calmMuted ? 'Unmute Pad' : 'Mute Pad'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={closeCalmReset}
+                    className="px-3.5 py-2 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    I&apos;m Ready
+                  </button>
+                </div>
+
+                {onOpenMindset && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeCalmReset();
+                      onOpenMindset();
+                    }}
+                    className="text-xs font-medium accent-text hover:underline"
+                  >
+                    Open Full Mindset &amp; 2-Min Visualization Studio →
+                  </button>
                 )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const nextMuted = !calmMuted;
-                  setCalmMuted(nextMuted);
-                  calmAmbienceRef.current?.setVolume(
-                    nextMuted ? 0 : (profile.mindset?.ambienceVolume ?? 0.35)
-                  );
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                {calmMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                {calmMuted ? 'Unmute Pad' : 'Mute Pad'}
-              </button>
-
-              <button
-                type="button"
-                onClick={closeCalmReset}
-                className="px-3.5 py-2 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                I&apos;m Ready
-              </button>
-            </div>
-
-            {onOpenMindset && (
-              <button
-                type="button"
-                onClick={() => {
-                  closeCalmReset();
-                  onOpenMindset();
-                }}
-                className="text-xs font-medium accent-text hover:underline"
-              >
-                Open Full Mindset &amp; 2-Min Visualization Studio →
-              </button>
-            )}
+              </div>
             </div>
           </div>
         </ModalPortal>
@@ -998,10 +1004,48 @@ export function MockInterviewerView({
 
       {/* ================= MODE 1: SETUP & HISTORY ================= */}
       {mode === 'setup' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 space-y-5">
-            {/* Format Switcher */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-4">
+          <div
+            role="tablist"
+            aria-label="Interview setup panels"
+            className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={setupMobilePane === 'configure'}
+              onClick={() => setSetupMobilePane('configure')}
+              className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                setupMobilePane === 'configure'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Interview Setup
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={setupMobilePane === 'reports'}
+              onClick={() => setSetupMobilePane('reports')}
+              className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                setupMobilePane === 'reports'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Saved Reports ({(profile.interviewReports || []).length})
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div
+              className={`lg:col-span-7 min-w-0 space-y-5 ${
+                setupMobilePane === 'configure' ? 'block' : 'hidden lg:block'
+              }`}
+            >
+              {/* Format Switcher */}
+              <div className="auto-grid-sm gap-3">
               <button
                 type="button"
                 onClick={() => setInterviewFormat('scenario')}
@@ -1190,7 +1234,7 @@ export function MockInterviewerView({
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="auto-grid-sm gap-3">
                   {TRACK_OPTIONS.map((t) => {
                     const selected = track === t.id;
                     return (
@@ -1280,7 +1324,11 @@ export function MockInterviewerView({
           </div>
 
           {/* Saved Interview Reports */}
-          <div className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 h-fit">
+          <div
+            className={`lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 h-fit ${
+              setupMobilePane === 'reports' ? 'block' : 'hidden lg:block'
+            }`}
+          >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Award className="w-4 h-4 accent-text" />
@@ -1352,13 +1400,52 @@ export function MockInterviewerView({
               </div>
             )}
           </div>
+          </div>
         </div>
       )}
 
       {/* ================= MODE 2A: LIVE REAL-TIME SCENARIO SIMULATOR ================= */}
       {mode === 'scenario-live' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 space-y-4">
+        <div className="space-y-4">
+          <div
+            role="tablist"
+            aria-label="Live scenario panels"
+            className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={liveMobilePane === 'prompt'}
+              onClick={() => setLiveMobilePane('prompt')}
+              className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                liveMobilePane === 'prompt'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Live Escalation
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={liveMobilePane === 'signals'}
+              onClick={() => setLiveMobilePane('signals')}
+              className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                liveMobilePane === 'signals'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Signals &amp; Brief
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div
+              className={`lg:col-span-8 min-w-0 space-y-4 ${
+                liveMobilePane === 'prompt' ? 'block' : 'hidden lg:block'
+              }`}
+            >
             {/* Live Telemetry & Timer Bar */}
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
               <div className="min-w-0">
@@ -1552,7 +1639,11 @@ export function MockInterviewerView({
           </div>
 
           {/* Right Column: Live 4-Axis Signal Meter + Scenario Brief */}
-          <div className="lg:col-span-4 space-y-4">
+          <div
+            className={`lg:col-span-4 min-w-0 space-y-4 ${
+              liveMobilePane === 'signals' ? 'block' : 'hidden lg:block'
+            }`}
+          >
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
               <div className="flex items-center gap-2">
                 <Activity className="w-4 h-4 accent-text" />
@@ -1600,6 +1691,7 @@ export function MockInterviewerView({
                 {activeScenarioBrief}
               </p>
             </div>
+          </div>
           </div>
         </div>
       )}
@@ -1862,8 +1954,8 @@ export function MockInterviewerView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+          <div className="auto-grid gap-6">
+            <div className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 What Landed Well
@@ -1913,7 +2005,7 @@ export function MockInterviewerView({
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="auto-grid-sm gap-3 text-xs">
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <div className="font-semibold text-slate-900 dark:text-slate-100 mb-1">
                       Situation

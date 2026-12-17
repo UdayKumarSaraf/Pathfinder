@@ -154,6 +154,8 @@ export function CoursesHubView({
 
   const [activeCourseId, setActiveCourseId] = useState<string | null>(null);
   const [readerTab, setReaderTab] = useState<CourseReaderTab>('lessons');
+  const [lessonsMobilePane, setLessonsMobilePane] = useState<'syllabus' | 'reader'>('reader');
+  const [mapMobilePane, setMapMobilePane] = useState<'mindmap' | 'roadmap'>('mindmap');
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [quizSelection, setQuizSelection] = useState<Record<string, number>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -201,6 +203,7 @@ export function CoursesHubView({
         setShowGenerator(false);
         setActiveCourseId(targetCourse.id);
         setReaderTab('lessons');
+        setLessonsMobilePane('reader');
         const allCourseLessons = targetCourse.modules.flatMap((m) => m.lessons);
         const targetLesson =
           (initialLessonId && allCourseLessons.find((l) => l.id === initialLessonId)) ||
@@ -845,7 +848,7 @@ export function CoursesHubView({
     );
 
     return (
-      <div className="space-y-6">
+      <div className="space-y-6 cq-panel">
         {/* Course Header */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-start gap-3 min-w-0">
@@ -869,13 +872,13 @@ export function CoursesHubView({
                 <span>·</span>
                 <span className="font-mono-num">{activeCourse.estimatedHours}</span>
               </div>
-              <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+              <h1 className="font-display fluid-h2 font-bold text-slate-900 dark:text-slate-100 mt-0.5 break-words">
                 {activeCourse.title}
               </h1>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 shrink-0 max-w-full">
             <div className="text-right">
               <div className="text-xs font-mono-num font-semibold text-slate-900 dark:text-slate-100">
                 {progress.pct}% completed ({progress.done}/{progress.total})
@@ -888,7 +891,7 @@ export function CoursesHubView({
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-full">
               <button
                 type="button"
                 onClick={() => setReaderTab('lessons')}
@@ -964,9 +967,46 @@ export function CoursesHubView({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div
+              role="tablist"
+              aria-label="Course map and roadmap views"
+              className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mapMobilePane === 'mindmap'}
+                onClick={() => setMapMobilePane('mindmap')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                  mapMobilePane === 'mindmap'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Course Mind Map
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mapMobilePane === 'roadmap'}
+                onClick={() => setMapMobilePane('roadmap')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                  mapMobilePane === 'roadmap'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Roadmap Timeline
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Left: Visual Mind Map Tree */}
-              <div className="xl:col-span-7 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+              <div
+                className={`lg:col-span-7 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 ${
+                  mapMobilePane === 'mindmap' ? 'block' : 'hidden lg:block'
+                }`}
+              >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Network className="w-4 h-4 accent-text" />
@@ -1036,7 +1076,7 @@ export function CoursesHubView({
                           )}
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="auto-grid-sm gap-2">
                           {mod.lessons.map((les) => {
                             const isDone = completedLessonIds.includes(les.id);
                             return (
@@ -1046,6 +1086,7 @@ export function CoursesHubView({
                                 onClick={() => {
                                   setActiveLessonId(les.id);
                                   setReaderTab('lessons');
+                                  setLessonsMobilePane('reader');
                                 }}
                                 className={`flex items-start gap-2 p-2.5 rounded-lg border text-left transition-colors ${
                                   isDone
@@ -1075,7 +1116,11 @@ export function CoursesHubView({
               </div>
 
               {/* Right: Execution Roadmap Timeline */}
-              <div className="xl:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+              <div
+                className={`lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 ${
+                  mapMobilePane === 'roadmap' ? 'block' : 'hidden lg:block'
+                }`}
+              >
                 <div className="flex items-center gap-2">
                   <Map className="w-4 h-4 accent-text" />
                   <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -1139,75 +1184,120 @@ export function CoursesHubView({
 
         {/* TAB 1: DETAILED LEARNING MATERIALS */}
         {readerTab === 'lessons' && currentLesson && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Syllabus Outline */}
-            <aside className="lg:col-span-4 space-y-4">
-              {activeCourse.modules.map((mod) => (
-                <div
-                  key={mod.id}
-                  className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2.5"
-                >
-                  <div>
-                    <h3 className="font-display text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      {mod.title}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      {mod.objective}
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    {mod.lessons.map((les) => {
-                      const isDone = completedLessonIds.includes(les.id);
-                      const isCurrent = currentLesson.id === les.id;
-                      return (
-                        <button
-                          key={les.id}
-                          type="button"
-                          onClick={() => setActiveLessonId(les.id)}
-                          className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors ${
-                            isCurrent
-                              ? 'accent-soft-bg accent-text font-semibold'
-                              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                          }`}
-                        >
-                          {isDone ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                          ) : (
-                            <Circle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs leading-snug">{les.title}</div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
-                              {les.duration}
+          <div className="space-y-4">
+            <div
+              role="tablist"
+              aria-label="Course reader panels"
+              className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={lessonsMobilePane === 'syllabus'}
+                onClick={() => setLessonsMobilePane('syllabus')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                  lessonsMobilePane === 'syllabus'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Syllabus ({flattenedLessons.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={lessonsMobilePane === 'reader'}
+                onClick={() => setLessonsMobilePane('reader')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors truncate ${
+                  lessonsMobilePane === 'reader'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Lesson Reader
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Syllabus Outline */}
+              <aside
+                className={`lg:col-span-4 min-w-0 space-y-4 ${
+                  lessonsMobilePane === 'syllabus' ? 'block' : 'hidden lg:block'
+                }`}
+              >
+                {activeCourse.modules.map((mod) => (
+                  <div
+                    key={mod.id}
+                    className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2.5"
+                  >
+                    <div>
+                      <h3 className="font-display text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        {mod.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {mod.objective}
+                      </p>
+                    </div>
+                    <div className="space-y-1">
+                      {mod.lessons.map((les) => {
+                        const isDone = completedLessonIds.includes(les.id);
+                        const isCurrent = currentLesson.id === les.id;
+                        return (
+                          <button
+                            key={les.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveLessonId(les.id);
+                              setLessonsMobilePane('reader');
+                            }}
+                            className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors ${
+                              isCurrent
+                                ? 'accent-soft-bg accent-text font-semibold'
+                                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                            }`}
+                          >
+                            {isDone ? (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                            ) : (
+                              <Circle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs leading-snug">{les.title}</div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
+                                {les.duration}
+                              </div>
                             </div>
-                          </div>
-                        </button>
-                      );
-                    })}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+                ))}
+
+                <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+                  <h4 className="font-display text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Ready to Build & Ship?
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Apply this course immediately by building a hands-on project (using Free AI tools or your own coding skills) and deploying to Git.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setReaderTab('projects')}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white accent-bg rounded-lg"
+                  >
+                    <GitBranch className="w-3.5 h-3.5" />
+                    Open Course Projects & Git Deploy
+                  </button>
                 </div>
-              ))}
+              </aside>
 
-              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
-                <h4 className="font-display text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  Ready to Build & Ship?
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Apply this course immediately by building a hands-on project (using Free AI tools or your own coding skills) and deploying to Git.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setReaderTab('projects')}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white accent-bg rounded-lg"
-                >
-                  <GitBranch className="w-3.5 h-3.5" />
-                  Open Course Projects & Git Deploy
-                </button>
-              </div>
-            </aside>
-
-            {/* Lesson Body */}
-            <article className="lg:col-span-8 space-y-5">
+              {/* Lesson Body */}
+              <article
+                className={`lg:col-span-8 min-w-0 space-y-5 ${
+                  lessonsMobilePane === 'reader' ? 'block' : 'hidden lg:block'
+                }`}
+              >
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
                   <div>
@@ -1380,6 +1470,7 @@ export function CoursesHubView({
                 </div>
               </div>
             </article>
+            </div>
           </div>
         )}
 
@@ -1440,14 +1531,14 @@ export function CoursesHubView({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="auto-grid gap-4">
                 {activeCourse.projects.map((idea: CourseProjectIdea) => {
                   const aiBusy = launchingIdeaId === `${idea.id}_ai-assisted`;
                   const selfBusy = launchingIdeaId === `${idea.id}_self-coded`;
                   return (
                     <div
                       key={idea.id}
-                      className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
+                      className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -1482,7 +1573,7 @@ export function CoursesHubView({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                      <div className="auto-grid-sm gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                         <button
                           type="button"
                           disabled={Boolean(launchingIdeaId)}
@@ -1573,7 +1664,7 @@ export function CoursesHubView({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="auto-grid-sm gap-3">
                 <input
                   type="text"
                   required
@@ -1650,10 +1741,10 @@ export function CoursesHubView({
 
   // ==================== COURSES CATALOG PAGE ====================
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="min-w-0">
+          <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
             Courses & Hands-On Learning Hub
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
@@ -1755,7 +1846,7 @@ export function CoursesHubView({
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               1. Pick a Researched Future Role Blueprint (or customize from scratch below)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            <div className="auto-grid-sm gap-2">
               {FUTURE_ROLE_BLUEPRINTS.map((bp) => {
                 const selected = selectedBlueprintId === bp.id;
                 return (
@@ -1862,7 +1953,7 @@ export function CoursesHubView({
 
             {customizerMode === 'mindmap' ? (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="auto-grid gap-3">
                   {customBranches.map((br) => (
                     <div
                       key={br.id}
@@ -2141,13 +2232,13 @@ export function CoursesHubView({
           </button>
         </div>
       ) : (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="auto-grid gap-4">
         {filteredCourses.map((course) => {
           const prog = getCourseProgress(course);
           return (
             <div
               key={course.id}
-              className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
+              className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">

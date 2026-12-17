@@ -146,7 +146,7 @@ export function CareerLexiconHubPanel({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       {/* Header + Sub-Tab Strip */}
       <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -278,7 +278,7 @@ export function CareerLexiconHubPanel({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="auto-grid">
                   {cat.verbs.map((entry) => (
                     <div
                       key={entry.verb}
@@ -392,7 +392,7 @@ export function CareerLexiconHubPanel({
       {subTab === 'analyzer' && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="lg:col-span-6 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -421,7 +421,7 @@ export function CareerLexiconHubPanel({
                 className="w-full px-3 py-2.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
               />
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+              <div className="auto-grid-sm pt-1">
                 <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <div className="text-[10px] uppercase tracking-wider text-slate-400">Comm Score</div>
                   <div className="font-mono-num text-base font-bold text-slate-900 dark:text-slate-100">
@@ -449,7 +449,7 @@ export function CareerLexiconHubPanel({
               </div>
             </div>
 
-            <div className="lg:col-span-6 space-y-4">
+            <div className="lg:col-span-6 min-w-0 space-y-4">
               {/* Top Diagnostic Fixes */}
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
@@ -506,13 +506,13 @@ export function CareerLexiconHubPanel({
           </div>
 
           {/* Complete Weak-to-Strong Upgrade Reference + Cliche Blocklist */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="auto-grid-lg">
             <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 text-amber-500" />
                 Weak & Passive Openers → Harvard OCS Upgrades ({WEAK_VERB_REPLACEMENTS.length})
               </h3>
-              <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+              <div className="space-y-3 max-h-[var(--panel-max-h)] overflow-y-auto pr-1">
                 {WEAK_VERB_REPLACEMENTS.map((item) => (
                   <div
                     key={item.id}
@@ -542,7 +542,7 @@ export function CareerLexiconHubPanel({
                 <ShieldCheck className="w-4 h-4 text-rose-500" />
                 Banned AI & Corporate Clichés ({CLICHE_BLOCKLIST.length})
               </h3>
-              <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+              <div className="space-y-3 max-h-[var(--panel-max-h)] overflow-y-auto pr-1">
                 {CLICHE_BLOCKLIST.map((item) => (
                   <div
                     key={item.id}
@@ -611,7 +611,7 @@ export function CareerLexiconHubPanel({
               {activePack.synonyms.join(' · ')}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="auto-grid">
               {(
                 [
                   { label: 'Core Technical & Tooling', items: activePack.coreTechnical },
@@ -683,7 +683,7 @@ export function CareerLexiconHubPanel({
               <Globe className="w-4 h-4 accent-text" />
               Global Regional ATS Rules & Portal Tokens
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="auto-grid">
               {REGIONAL_ATS_PLAYBOOKS.map((reg) => (
                 <div
                   key={reg.id}
@@ -709,7 +709,7 @@ export function CareerLexiconHubPanel({
           </section>
 
           {/* WMU Management & IT Terms and Processes Explorer */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="auto-grid-lg">
             {DOMAIN_PROCESS_KEYWORD_BANKS.map((bank) => (
               <section
                 key={bank.id}
@@ -767,7 +767,7 @@ export function CareerLexiconHubPanel({
       {/* ==================== TAB 4: UNIFIED WRITING PLAYBOOKS & AUTHORITIES ==================== */}
       {subTab === 'playbooks' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="auto-grid">
             {UNIFIED_CONTENT_PLAYBOOKS.map((guide) => (
               <div
                 key={guide.id}
@@ -801,7 +801,7 @@ export function CareerLexiconHubPanel({
               <FileText className="w-4 h-4 accent-text" />
               Authoritative Standards Indexed Across AI Prompts & Live Scanners
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="auto-grid">
               {INSTITUTIONAL_LEXICON_AUTHORITIES.map((auth) => (
                 <div
                   key={auth.id}
@@ -825,7 +825,7 @@ export function CareerLexiconHubPanel({
               <ShieldCheck className="w-4 h-4 accent-text" />
               Recruiter Screening Benchmarks (Ted Rogers 2025 · Goldman Sachs · PwC)
             </h3>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+            <div className="auto-grid">
               {RECRUITER_FIELD_BENCHMARKS.map((bench) => (
                 <div
                   key={bench.id}

@@ -277,11 +277,11 @@ export function RoadmapView({ profile, onUpdateProfile }: RoadmapViewProps) {
   return (
     <div className="space-y-6">
       {/* Header & Overall Progress */}
-      <section className="pb-5 border-b border-slate-200 dark:border-slate-800 space-y-4">
+      <section className="cq-panel pb-5 border-b border-slate-200 dark:border-slate-800 space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-slate-100">
+              <h1 className="fluid-h2 font-semibold text-slate-900 dark:text-slate-100 break-words">
                 Detailed Execution Roadmap
               </h1>
               {profile.customRoadmapMeta?.targetRole && (
@@ -376,7 +376,7 @@ export function RoadmapView({ profile, onUpdateProfile }: RoadmapViewProps) {
 
       {/* ================= SEPARATE MUST-KNOW ESSENTIALS CHECKLIST ================= */}
       {mustKnowEssentials.length > 0 && (
-        <section className="bg-white dark:bg-[#111827] border border-amber-300/80 dark:border-amber-700/60 rounded-xl p-5 space-y-4">
+        <section className="cq-panel bg-white dark:bg-[#111827] border border-amber-300/80 dark:border-amber-700/60 rounded-xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -392,11 +392,11 @@ export function RoadmapView({ profile, onUpdateProfile }: RoadmapViewProps) {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="auto-grid gap-3">
             {mustKnowEssentials.map(({ phaseId, phaseTimeframe, milestone }) => (
               <div
                 key={`mk-${milestone.id}`}
-                className="p-3 rounded-xl bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 flex items-start gap-2.5"
+                className="p-3 rounded-xl bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 flex items-start gap-2.5 min-w-0"
               >
                 <button
                   type="button"

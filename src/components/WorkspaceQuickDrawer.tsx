@@ -453,10 +453,10 @@ export function WorkspaceQuickDrawer({
       >
         <aside
           aria-label="Google Workspace Quick Drawer"
-          className="w-full max-w-md h-full bg-white dark:bg-[#111827] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col"
+          className="w-full max-w-md h-[100dvh] max-h-[100dvh] bg-white dark:bg-[#111827] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Drawer Header */}
-          <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="shrink-0 sticky top-0 z-10 bg-white dark:bg-[#111827] px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -522,7 +522,7 @@ export function WorkspaceQuickDrawer({
           </div>
 
           {/* Drawer Body */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
             {tab === 'tasks' && (
               <>
                 {isGuest ? (
@@ -935,7 +935,7 @@ export function WorkspaceQuickDrawer({
           </div>
 
           {/* Drawer Footer */}
-          <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between text-xs">
+          <div className="shrink-0 sticky bottom-0 z-10 px-4 py-3 pb-safe border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between text-xs">
             <button
               type="button"
               onClick={() => {

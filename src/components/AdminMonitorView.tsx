@@ -390,12 +390,12 @@ export function AdminMonitorView() {
   const metrics = overview?.metrics;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display fluid-h1 font-bold text-slate-900 dark:text-slate-100 break-words">
               Admin & System Monitor
             </h1>
             {sys && (
@@ -495,7 +495,7 @@ export function AdminMonitorView() {
       {activeTab === 'live' && (
         <div className="space-y-6">
           {/* 4-Card KPI Summary Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="auto-grid-sm gap-4">
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4">
               <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                 <span>Server Uptime</span>
@@ -568,7 +568,7 @@ export function AdminMonitorView() {
                 Model: {sys?.modelName || '—'}
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="auto-grid-sm gap-3 text-xs">
               {[
                 {
                   label: 'GEMINI_API_KEY',
@@ -767,7 +767,7 @@ export function AdminMonitorView() {
       {activeTab === 'telemetry' && (
         <div className="space-y-6">
           {/* Aggregate Workspace KPIs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="auto-grid-sm gap-4">
             {[
               { label: 'Active Sessions', value: overview?.workspaceAggregates.sessions ?? 0 },
               { label: 'Workspaces Tracked', value: overview?.workspaceAggregates.totalProfiles ?? 0 },
@@ -792,9 +792,9 @@ export function AdminMonitorView() {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="auto-grid-lg gap-6">
             {/* Route Popularity */}
-            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+            <div className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Route Navigation Telemetry
@@ -837,7 +837,7 @@ export function AdminMonitorView() {
             </div>
 
             {/* Client Runtime Errors */}
-            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+            <div className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">
                 Client Runtime Error Stream ({overview?.clientErrors.length ?? 0})
               </h2>
@@ -1098,7 +1098,7 @@ export function AdminMonitorView() {
             </div>
 
             {/* Suite Breakdown Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="auto-grid-sm gap-4">
               {suiteCounts.map((s) => {
                 const pct = s.total > 0 ? Math.round((s.passed / s.total) * 100) : 100;
                 return (
@@ -1212,12 +1212,12 @@ export function AdminMonitorView() {
             </div>
 
             {/* User Stories & Scenarios Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="auto-grid-lg gap-6">
+              <div className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   User Stories ({QA_USER_STORIES.length})
                 </h3>
-                <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                <div className="space-y-3 max-h-[var(--panel-max-h)] overflow-y-auto pr-1">
                   {QA_USER_STORIES.map((story) => (
                     <div
                       key={story.id}
@@ -1240,11 +1240,11 @@ export function AdminMonitorView() {
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+              <div className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Test Scenarios ({QA_TEST_SCENARIOS.length})
                 </h3>
-                <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+                <div className="space-y-2.5 max-h-[var(--panel-max-h)] overflow-y-auto pr-1">
                   {QA_TEST_SCENARIOS.map((sc) => (
                     <div
                       key={sc.id}

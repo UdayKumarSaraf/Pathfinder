@@ -598,12 +598,12 @@ export function SupportAgentWidget({
             onClick={() => setOpen(false)}
           />
           <div
-            className="fixed inset-x-0 bottom-0 md:inset-auto md:bottom-4 md:right-5 z-[95] w-full md:w-[420px] max-w-[100vw] h-[min(86dvh,calc(100dvh-0.75rem))] md:h-[min(560px,calc(100dvh-2rem))] bg-white dark:bg-[#111827] border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col overflow-hidden pb-safe pl-safe pr-safe animate-sheet-up md:animate-none"
+            className="fixed inset-x-0 bottom-0 md:inset-auto md:bottom-4 md:right-5 z-[95] w-full md:w-[420px] max-w-[100vw] max-h-[88dvh] h-[88dvh] md:h-[min(560px,88dvh)] bg-white dark:bg-[#111827] border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col overflow-hidden pb-safe pl-safe pr-safe animate-sheet-up md:animate-none"
             role="dialog"
             aria-label="AI Support and Google AI Mode"
           >
             {/* Drawer Top Bar + Mode Switcher */}
-            <div className="shrink-0 px-4 pt-2.5 md:pt-3 pb-2.5 bg-slate-900 dark:bg-slate-950 text-white space-y-2.5">
+            <div className="shrink-0 sticky top-0 z-10 px-4 pt-2.5 md:pt-3 pb-2.5 bg-slate-900 dark:bg-slate-950 text-white space-y-2.5">
               <div className="md:hidden w-10 h-1.5 rounded-full bg-slate-700 mx-auto mb-1" />
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -756,7 +756,7 @@ export function SupportAgentWidget({
                 </div>
               )}
 
-              <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/70 dark:bg-[#0B0F19]">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3 bg-slate-50/70 dark:bg-[#0B0F19]">
                 {messages.map((msg) => (
                   <div
                     key={msg.id}
@@ -842,7 +842,7 @@ export function SupportAgentWidget({
                   e.preventDefault();
                   handleSendSupport();
                 }}
-                className="p-2.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center gap-2"
+                className="shrink-0 sticky bottom-0 z-10 p-2.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center gap-2"
               >
                 <input
                   type="text"
@@ -902,7 +902,7 @@ export function SupportAgentWidget({
               </div>
 
               {/* Grounded Chat Thread */}
-              <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5 bg-slate-50/70 dark:bg-[#0B0F19]">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3.5 bg-slate-50/70 dark:bg-[#0B0F19]">
                 {aiMessages.map((msg) => (
                   <div
                     key={msg.id}
@@ -1056,7 +1056,7 @@ export function SupportAgentWidget({
                   e.preventDefault();
                   handleSendAiMode();
                 }}
-                className="p-2.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center gap-2"
+                className="shrink-0 sticky bottom-0 z-10 p-2.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center gap-2"
               >
                 <input
                   type="text"
@@ -1222,7 +1222,7 @@ export function SupportAgentWidget({
               </div>
 
               {/* Reports List */}
-              <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-slate-50/70 dark:bg-[#0B0F19]">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2.5 bg-slate-50/70 dark:bg-[#0B0F19]">
                 {activeChannelHistory.length === 0 ? (
                   <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center space-y-2.5">
                     <FileText className="w-7 h-7 text-slate-400 mx-auto" />

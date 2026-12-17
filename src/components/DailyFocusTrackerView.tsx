@@ -392,12 +392,12 @@ export function DailyFocusTrackerView({
   const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 cq-panel">
       {/* Section 1: Today's Top 3 Priorities */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-slate-100">
+          <div className="min-w-0">
+            <h1 className="fluid-h1 font-semibold text-slate-900 dark:text-slate-100 break-words">
               Daily Focus & Smart Tracker
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono-num">
@@ -497,7 +497,7 @@ export function DailyFocusTrackerView({
                     >
                       {task.completed && <Check className="w-3 h-3" />}
                     </span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 break-words">
                       <p
                         className={`text-sm font-medium ${
                           task.completed
@@ -833,7 +833,7 @@ export function DailyFocusTrackerView({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3.5">
+          <div className="auto-grid-sm">
             {kanbanLanes.map((lane) => {
               const laneRows = filteredRows.filter(
                 (r) => (r.values[statusColumn.key] || 'Queued').trim() === lane
@@ -841,7 +841,7 @@ export function DailyFocusTrackerView({
               return (
                 <div
                   key={lane}
-                  className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col min-h-[240px]"
+                  className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col min-h-[240px] min-w-0"
                 >
                   <div className="px-3.5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                     <div className="flex items-baseline gap-2">
@@ -944,8 +944,8 @@ export function DailyFocusTrackerView({
               if (e.target === e.currentTarget) setShowColumnModal(false);
             }}
           >
-            <div className="w-full max-w-md max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
-              <div className="shrink-0 flex items-center justify-between px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+            <div className="w-full max-w-md max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
+              <div className="sticky top-0 z-10 shrink-0 flex items-center justify-between px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Customize Tracker Columns
                 </h3>
@@ -1040,7 +1040,7 @@ export function DailyFocusTrackerView({
               </form>
             </div>
 
-            <div className="shrink-0 flex justify-end px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+            <div className="sticky bottom-0 z-10 shrink-0 flex justify-end px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-xs">
               <button
                 type="button"
                 onClick={() => setShowColumnModal(false)}

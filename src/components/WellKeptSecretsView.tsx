@@ -61,6 +61,7 @@ export function WellKeptSecretsView({
   const [activeStandalonePlayground, setActiveStandalonePlayground] =
     useState<SecurityPlaygroundId>('hash');
   const [mindMapAddedNotice, setMindMapAddedNotice] = useState<string | null>(null);
+  const [mobileSection, setMobileSection] = useState<'nav' | 'content'>('content');
 
   const completedSet = useMemo(
     () => new Set(profile.completedSecretLessonIds || []),
@@ -272,12 +273,12 @@ export function WellKeptSecretsView({
   }, [activeStep.packetState]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 cq-panel">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2 break-words">
               <Shield className="w-5 h-5 accent-text shrink-0" />
               Well-Kept Secrets · Visual Security Lab
             </h1>
@@ -353,49 +354,103 @@ export function WellKeptSecretsView({
       )}
 
       {mode === 'playgrounds' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-4 space-y-2">
-            {PLAYGROUND_DIRECTORY.map((pg) => (
-              <button
-                key={pg.id}
-                type="button"
-                onClick={() => setActiveStandalonePlayground(pg.id)}
-                className={`w-full p-3.5 rounded-xl border text-left transition-colors ${
-                  activeStandalonePlayground === pg.id
-                    ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-slate-900/60'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    {pg.title}
-                  </span>
-                  <span className="text-[10px] font-mono-num text-slate-500 dark:text-slate-400">
-                    {pg.chapterRef}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                  {pg.subtitle}
-                </p>
-              </button>
-            ))}
+        <div className="space-y-4">
+          <div className="lg:hidden grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setMobileSection('nav')}
+              className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                mobileSection === 'nav'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              7 Playgrounds
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileSection('content')}
+              className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                mobileSection === 'content'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Active Sandbox
+            </button>
           </div>
-          <div className="lg:col-span-8 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-            <div>
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                {PLAYGROUND_DIRECTORY.find((p) => p.id === activeStandalonePlayground)?.title}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {PLAYGROUND_DIRECTORY.find((p) => p.id === activeStandalonePlayground)?.subtitle}
-              </p>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className={`lg:col-span-4 min-w-0 space-y-2 ${mobileSection === 'nav' ? 'block' : 'hidden lg:block'}`}>
+              {PLAYGROUND_DIRECTORY.map((pg) => (
+                <button
+                  key={pg.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveStandalonePlayground(pg.id);
+                    setMobileSection('content');
+                  }}
+                  className={`w-full p-3.5 rounded-xl border text-left transition-colors ${
+                    activeStandalonePlayground === pg.id
+                      ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-slate-900/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {pg.title}
+                    </span>
+                    <span className="text-[10px] font-mono-num text-slate-500 dark:text-slate-400 shrink-0">
+                      {pg.chapterRef}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                    {pg.subtitle}
+                  </p>
+                </button>
+              ))}
             </div>
-            <WellKeptSecretsPlayground playgroundId={activeStandalonePlayground} />
+            <div className={`lg:col-span-8 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 ${mobileSection === 'content' ? 'block' : 'hidden lg:block'}`}>
+              <div>
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {PLAYGROUND_DIRECTORY.find((p) => p.id === activeStandalonePlayground)?.title}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {PLAYGROUND_DIRECTORY.find((p) => p.id === activeStandalonePlayground)?.subtitle}
+                </p>
+              </div>
+              <WellKeptSecretsPlayground playgroundId={activeStandalonePlayground} />
+            </div>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="space-y-4">
+          <div className="lg:hidden grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setMobileSection('nav')}
+              className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                mobileSection === 'nav'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              14 Chapters
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileSection('content')}
+              className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                mobileSection === 'content'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Lesson & Lab
+            </button>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Rail: 14-Chapter / 80-Lesson Navigator */}
-          <aside className="lg:col-span-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3 lg:sticky lg:top-20 max-h-[78vh] flex flex-col">
+          <aside className={`lg:col-span-4 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-10rem)] flex-col ${mobileSection === 'nav' ? 'flex' : 'hidden lg:flex'}`}>
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -478,7 +533,10 @@ export function WellKeptSecretsView({
                             <button
                               key={lesson.id}
                               type="button"
-                              onClick={() => selectLesson(ch.id, lesson.id)}
+                              onClick={() => {
+                                selectLesson(ch.id, lesson.id);
+                                setMobileSection('content');
+                              }}
                               className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-xs transition-colors ${
                                 active
                                   ? 'bg-indigo-600/10 dark:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 font-semibold'
@@ -506,7 +564,7 @@ export function WellKeptSecretsView({
           </aside>
 
           {/* Main Interactive Lesson Canvas */}
-          <main className="lg:col-span-8 space-y-5 min-w-0">
+          <main className={`lg:col-span-8 space-y-5 min-w-0 ${mobileSection === 'content' ? 'block' : 'hidden lg:block'}`}>
             {/* Lesson Hero Card */}
             <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -538,8 +596,8 @@ export function WellKeptSecretsView({
                 </div>
               </div>
 
-              <div>
-                <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
+              <div className="min-w-0">
+                <h2 className="font-display fluid-h2 font-bold text-slate-900 dark:text-slate-100 break-words">
                   {currentLesson.title}
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">
@@ -700,7 +758,7 @@ export function WellKeptSecretsView({
             </section>
 
             {/* Core Mechanism / Attack / Defense Breakdown */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="auto-grid-sm">
               <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
                 <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                   <Cpu className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
@@ -855,6 +913,7 @@ export function WellKeptSecretsView({
               </button>
             </div>
           </main>
+          </div>
         </div>
       )}
     </div>

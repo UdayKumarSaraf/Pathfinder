@@ -95,7 +95,7 @@ export function ResumeInterlinkStrip({
   return (
     <section
       aria-label={`Resume-linked suggestions for ${featureLabel}`}
-      className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
+      className="cq-panel bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
     >
       {/* Compact Header Bar */}
       <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
@@ -159,7 +159,7 @@ export function ResumeInterlinkStrip({
       {expanded && (
         <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3 bg-slate-50/50 dark:bg-slate-900/30">
           {items.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div className="auto-grid">
               {items.map((item) => (
                 <div
                   key={item.id}

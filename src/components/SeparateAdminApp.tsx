@@ -98,7 +98,7 @@ export function SeparateAdminApp({
       </header>
 
       {/* Main Standalone Admin Application Workspace */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-12">
+      <main className="flex-1 w-full max-w-[var(--content-max-w)] mx-auto px-[var(--gutter-x)] pl-safe pr-safe pt-[calc(1.5rem+var(--edge-breathe-y))] pb-[calc(3rem+env(safe-area-inset-bottom,0px)+var(--edge-breathe-y))]">
         <AdminMonitorView />
       </main>
     </div>

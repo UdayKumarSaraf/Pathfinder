@@ -217,9 +217,9 @@ export function WorkspaceSettingsModal({
       >
         <form
           onSubmit={handleSubmit}
-          className="w-full max-w-xl max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden"
+          className="w-full max-w-xl max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden"
         >
-          <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="shrink-0 sticky top-0 z-10 bg-white dark:bg-[#111827] flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
             <div>
               <h2
                 id="settings-modal-title"
@@ -242,7 +242,7 @@ export function WorkspaceSettingsModal({
           </div>
 
           <div className="flex-1 min-h-0 p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="auto-grid-sm gap-3.5">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Workspace name
@@ -327,7 +327,7 @@ export function WorkspaceSettingsModal({
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="auto-grid-sm gap-2">
                 {deadlineSuggestion.options.map((opt) => {
                   const selected =
                     targetDeadline.trim().toLowerCase() === opt.timeframe.trim().toLowerCase();
@@ -372,7 +372,7 @@ export function WorkspaceSettingsModal({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="auto-grid-sm gap-3.5">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Current role
@@ -432,7 +432,7 @@ export function WorkspaceSettingsModal({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="auto-grid-sm gap-3.5">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Domain preset
@@ -480,7 +480,7 @@ export function WorkspaceSettingsModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="auto-grid-sm gap-3.5">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 AI Coach tone
@@ -515,7 +515,7 @@ export function WorkspaceSettingsModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="auto-grid-sm gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
                 Accent theme
@@ -591,7 +591,7 @@ export function WorkspaceSettingsModal({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="auto-grid-sm gap-2.5">
               {CURATED_UI_DESIGN_SYSTEMS.map((style) => {
                 const selected = uiDesignStyle === style.id;
                 const isDarkPreview = colorMode === 'dark';
@@ -743,7 +743,7 @@ export function WorkspaceSettingsModal({
           </div>
         </div>
 
-        <div className="shrink-0 flex items-center justify-end gap-2.5 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+        <div className="shrink-0 sticky bottom-0 z-10 flex items-center justify-end gap-2.5 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
           <button
             type="button"
             onClick={onClose}

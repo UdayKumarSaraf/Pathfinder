@@ -455,7 +455,7 @@ export function SeparateAdminPortal({
   // ============================================================================
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
+      <div className="min-h-dvh pt-safe pb-safe pl-safe pr-safe bg-slate-950 text-slate-100 flex items-center justify-center">
         <div className="flex items-center gap-2.5 text-sm text-slate-300">
           <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
           <span>Connecting to PathFinder Admin Portal…</span>
@@ -468,8 +468,9 @@ export function SeparateAdminPortal({
     const isFirstRunBootstrap = !authStatus?.envPasscodeConfigured && !authStatus?.hasAccounts;
 
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-        <header className="h-14 px-4 sm:px-8 border-b border-slate-800/80 flex items-center justify-between">
+      <div className="min-h-dvh bg-slate-950 text-slate-100 flex flex-col">
+        <header className="sticky top-0 z-30 pt-safe pl-safe pr-safe border-b border-slate-800/80 bg-slate-950/92 backdrop-blur-md">
+          <div className="h-14 px-4 sm:px-8 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
               <ShieldCheck className="w-4 h-4 text-white" />
@@ -514,9 +515,10 @@ export function SeparateAdminPortal({
               <span className="hidden sm:inline">User App</span>
             </button>
           </div>
+          </div>
         </header>
 
-        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px)+var(--edge-breathe-y))]">
           <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-7 shadow-2xl">
             <div className="mb-5">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-indigo-400">
@@ -843,9 +845,10 @@ export function SeparateAdminPortal({
   });
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden">
+    <div className="min-h-dvh bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
       {/* Standalone Admin Portal Header */}
-      <header className="sticky top-0 z-30 h-15 px-4 sm:px-6 lg:px-8 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 pt-safe pl-safe pr-safe border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md">
+        <div className="h-15 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-4 h-4 text-white" />
@@ -934,11 +937,12 @@ export function SeparateAdminPortal({
             <span className="hidden sm:inline">Logout</span>
           </button>
         </div>
+        </div>
       </header>
 
       {/* Toast / Notice */}
       {notice && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm">
+        <div className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px)+var(--edge-breathe-y))] right-5 z-50 max-w-sm">
           <div
             className={`px-4 py-2.5 rounded-lg border shadow-lg text-xs font-medium ${
               notice.type === 'error'
@@ -952,9 +956,9 @@ export function SeparateAdminPortal({
       )}
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <main className="cq-panel flex-1 max-w-[var(--content-max-w)] w-full mx-auto px-[var(--gutter-x)] pl-safe pr-safe pt-[calc(1.5rem+var(--edge-breathe-y))] pb-[calc(2.5rem+env(safe-area-inset-bottom,0px)+var(--edge-breathe-y))] space-y-6">
         {/* Top Live KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="auto-grid-sm">
           <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4">
             <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
               Active Launch Mode
@@ -1103,7 +1107,7 @@ export function SeparateAdminPortal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="auto-grid">
                 {(
                   [
                     {
@@ -1280,7 +1284,7 @@ export function SeparateAdminPortal({
 
               {/* Adaptive Card Grid — Independent Free & Paid switches per module, zero bottom scroll */}
               {filteredFeatures.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                <div className="auto-grid">
                   {filteredFeatures.map((feat) => {
                     const freeOn = isFreeOn(feat);
                     const paidOn = isPaidOn(feat);
@@ -1428,7 +1432,7 @@ export function SeparateAdminPortal({
 
         {/* TAB 2: QUOTAS & PRICING STUDIO */}
         {activeTab === 'plans' && config && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="auto-grid">
             {(['free', 'pro', 'enterprise'] as PlanTier[]).map((tierKey) => {
               const plan = config.plans[tierKey];
               const setPlanField = <K extends keyof typeof plan>(field: K, value: (typeof plan)[K]) => {
@@ -1670,7 +1674,7 @@ export function SeparateAdminPortal({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <form
               onSubmit={handleAddUserOverride}
-              className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3.5 h-fit"
+              className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3.5 h-fit"
             >
               <h2 className="font-display text-sm font-bold flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-indigo-500" />
@@ -1768,7 +1772,7 @@ export function SeparateAdminPortal({
               </button>
             </form>
 
-            <div className="lg:col-span-2 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="lg:col-span-2 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
               <div className="px-4 sm:px-5 py-4 border-b border-slate-200 dark:border-slate-800">
                 <h2 className="font-display text-sm font-bold">
                   Active User Plan Assignments ({dashboard?.userOverrides.length ?? 0})
@@ -1879,9 +1883,9 @@ export function SeparateAdminPortal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 min-h-[360px]">
+              <div className="grid grid-cols-1 lg:grid-cols-3 min-h-[clamp(260px,42dvh,420px)]">
                 {/* Ticket List */}
-                <div className="border-r border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800 max-h-[460px] overflow-y-auto">
+                <div className="min-w-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800 max-h-[var(--panel-max-h)] overflow-y-auto">
                   {filteredTickets.map((t) => (
                     <button
                       key={t.id}
@@ -1924,7 +1928,7 @@ export function SeparateAdminPortal({
                 </div>
 
                 {/* Selected Ticket Thread & Direct Admin Reply */}
-                <div className="lg:col-span-2 flex flex-col">
+                <div className="lg:col-span-2 min-w-0 flex flex-col">
                   {selectedTicket ? (
                     <>
                       <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-900/40">
@@ -1950,7 +1954,7 @@ export function SeparateAdminPortal({
                         </button>
                       </div>
 
-                      <div className="flex-1 p-4 space-y-3 max-h-[300px] overflow-y-auto">
+                      <div className="flex-1 p-4 space-y-3 max-h-[clamp(220px,38dvh,440px)] overflow-y-auto">
                         {selectedTicket.messages.map((m) => (
                           <div
                             key={m.id}
@@ -2026,7 +2030,7 @@ export function SeparateAdminPortal({
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="auto-grid-sm">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-500 mb-1">
                     Agent Display Name
@@ -2263,7 +2267,7 @@ export function SeparateAdminPortal({
                   Loading QA Workbook metadata…
                 </div>
               ) : (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="auto-grid-sm pt-2 border-t border-slate-100 dark:border-slate-800">
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <div className="text-[11px] text-slate-500">Last Updated Date</div>
                     <div className="font-mono-num text-sm font-bold mt-0.5 flex items-center gap-1.5">
@@ -2342,7 +2346,7 @@ export function SeparateAdminPortal({
 
         {/* TAB 6: ADMIN ACCOUNTS */}
         {activeTab === 'accounts' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="auto-grid">
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <h2 className="font-display text-sm font-bold flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-500" />

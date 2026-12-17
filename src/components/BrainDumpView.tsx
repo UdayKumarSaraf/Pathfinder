@@ -1217,9 +1217,9 @@ export function BrainDumpView({
       </section>
 
       {/* ==================== 2. SPLIT INTERACTIVE REFRAMER STUDIO ==================== */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section className="no-card-surface cq-panel grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN (5 cols): Capture Canvas */}
-        <div className="lg:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+        <div className="lg:col-span-5 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
@@ -1408,7 +1408,7 @@ export function BrainDumpView({
         </div>
 
         {/* RIGHT COLUMN (7 cols): Live Strategic Output & Task Staging Deck */}
-        <div className="lg:col-span-7 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-6">
+        <div className="cq-panel lg:col-span-7 min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-6">
           {!activeResult ? (
             <div className="py-10 space-y-6">
               <div className="text-center max-w-md mx-auto space-y-2">
@@ -1423,7 +1423,7 @@ export function BrainDumpView({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="auto-grid-sm gap-3 text-xs">
                 {[
                   {
                     step: '01',
@@ -1523,7 +1523,7 @@ export function BrainDumpView({
               </div>
 
               {/* Before vs. After Diff */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="auto-grid gap-4">
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Before · Raw Thought
@@ -1889,11 +1889,11 @@ export function BrainDumpView({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="auto-grid gap-4">
             {filteredBlindSpots.map((bs) => (
               <div
                 key={bs.id}
-                className={`p-4 sm:p-5 rounded-xl border transition-colors flex flex-col justify-between gap-3 ${
+                className={`p-4 sm:p-5 rounded-xl border transition-colors flex flex-col justify-between gap-3 min-w-0 ${
                   bs.addressed
                     ? 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/70 dark:bg-slate-900/40 opacity-75'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]'

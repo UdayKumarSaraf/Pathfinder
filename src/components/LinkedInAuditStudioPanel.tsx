@@ -229,7 +229,7 @@ export function LinkedInAuditStudioPanel({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cq-panel">
       {/* Header Progress Card */}
       <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -251,7 +251,7 @@ export function LinkedInAuditStudioPanel({
       </div>
 
       {/* Interactive 12-Step Checklist */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="auto-grid">
         {LINKEDIN_12_STEPS.map((step) => {
           const checked = Boolean(checklist[step.id]);
           return (
@@ -315,7 +315,7 @@ export function LinkedInAuditStudioPanel({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="auto-grid-sm">
           <input
             type="text"
             value={targetRole}
@@ -520,7 +520,7 @@ export function LinkedInAuditStudioPanel({
       </div>
 
       {/* Templates, Banner Hooks & Reference Profiles */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="auto-grid">
         <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2.5">
           <h4 className="font-display text-xs font-semibold text-slate-900 dark:text-slate-100">
             Plug-and-Play Banner Hooks

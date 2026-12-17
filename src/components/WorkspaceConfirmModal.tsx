@@ -61,8 +61,8 @@ export function WorkspaceConfirmModal({
           if (e.target === e.currentTarget && !busy) onCancel();
         }}
       >
-        <div className="w-full max-w-lg max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
-          <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+        <div className="w-full max-w-lg max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
+          <div className="shrink-0 sticky top-0 z-10 bg-white dark:bg-[#111827] px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div className="mt-0.5">{headerIcon}</div>
             <div className="min-w-0">
@@ -123,7 +123,7 @@ export function WorkspaceConfirmModal({
           )}
         </div>
 
-        <div className="shrink-0 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-end gap-2.5">
+        <div className="shrink-0 sticky bottom-0 z-10 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-end gap-2.5">
           <button
             type="button"
             disabled={busy}

@@ -62,6 +62,8 @@ import { UI_DESIGN_STYLE_META } from './data/uiDesignSystems';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { WorkspaceSettingsModal } from './components/WorkspaceSettingsModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { AppLayout } from './components/AppLayout';
+import { BrandLogo } from './components/branding/BrandLogo';
 import { MobileBottomSheet } from './components/MobileBottomSheet';
 import {
   HeaderPageNavigator,
@@ -69,6 +71,7 @@ import {
   SwipeGestureEdgeOverlay,
 } from './components/PageNavigatorControls';
 import { usePageSwipeNavigation } from './hooks/usePageSwipeNavigation';
+import { useDeviceViewport } from './hooks/useDeviceViewport';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { AuthPage, AuthPageMode } from './components/AuthPage';
 import { PlansPricingModal } from './components/PlansPricingModal';
@@ -418,13 +421,26 @@ export default function App() {
   const [installGuideTrigger, setInstallGuideTrigger] = useState<number>(0);
   const [styleSwitcherTrigger, setStyleSwitcherTrigger] = useState<number>(0);
 
+  const deviceViewport = useDeviceViewport();
   const [wizardOpen, setWizardOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 768 && window.innerWidth < 1024
+  );
+  const userToggledSidebarRef = useRef(false);
   const [guideDismissed, setGuideDismissed] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+
+  useEffect(() => {
+    if (userToggledSidebarRef.current) return;
+    if (deviceViewport.isTablet) {
+      setSidebarCollapsed(true);
+    } else if (deviceViewport.isDesktop) {
+      setSidebarCollapsed(false);
+    }
+  }, [deviceViewport.isTablet, deviceViewport.isDesktop]);
 
   const lastSyncedHashRef = useRef<string>('');
   const hydratedUidRef = useRef<string | null>(null);
@@ -1183,13 +1199,15 @@ export default function App() {
   // ==================== AUTH SESSION HYDRATION SCREEN ====================
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center gap-3 px-4">
-        <div className="font-display text-xl font-bold tracking-tight">PathFinder Studio</div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <Loader2 className="w-4 h-4 animate-spin accent-text" />
-          <span>Restoring your session…</span>
+      <AppLayout variant="public">
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 px-4 sm:px-6 lg:px-8">
+          <BrandLogo layout="horizontal" size="md" />
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <Loader2 className="w-4 h-4 animate-spin accent-text" />
+            <span>Restoring your session…</span>
+          </div>
         </div>
-      </div>
+      </AppLayout>
     );
   }
 
@@ -1212,25 +1230,29 @@ export default function App() {
   // ==================== OWNER-ONLY SEPARATE ADMIN APPLICATION (/admin, /admin-app) ====================
   if (adminAppRoute && isAppOwner) {
     return (
-      <Suspense fallback={<PageLoader />}>
-        <SeparateAdminApp
-          onBackToApp={() => navigateToView(activeView)}
-          onOpenAdminPortal={navigateToAdminPortal}
-          ownerEmail={user?.email}
-        />
-      </Suspense>
+      <AppLayout variant="public">
+        <Suspense fallback={<PageLoader />}>
+          <SeparateAdminApp
+            onBackToApp={() => navigateToView(activeView)}
+            onOpenAdminPortal={navigateToAdminPortal}
+            ownerEmail={user?.email}
+          />
+        </Suspense>
+      </AppLayout>
     );
   }
 
   // ==================== OWNER-ONLY SEPARATE ADMIN PORTAL (/admin-portal) ====================
   if (adminPortalRoute && isAppOwner) {
     return (
-      <Suspense fallback={<PageLoader />}>
-        <SeparateAdminPortal
-          onBackToApp={() => navigateToView(activeView)}
-          onOpenSystemMonitor={navigateToAdminApp}
-        />
-      </Suspense>
+      <AppLayout variant="public">
+        <Suspense fallback={<PageLoader />}>
+          <SeparateAdminPortal
+            onBackToApp={() => navigateToView(activeView)}
+            onOpenSystemMonitor={navigateToAdminApp}
+          />
+        </Suspense>
+      </AppLayout>
     );
   }
 
@@ -1241,43 +1263,57 @@ export default function App() {
     ? checkFeatureAccess(gatedFeatureKey)
     : { allowed: true };
 
-  return (
-    <div className="app-shell min-h-dvh flex bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 overflow-x-clip">
-      {/* Collapsible Desktop Sidebar with Clean Grouped Pages */}
-      <aside
-        className={`hidden md:flex md:flex-col md:shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] sticky top-0 h-dvh transition-all duration-200 pl-safe ${
-          sidebarCollapsed ? 'md:w-[68px]' : 'md:w-64'
+  const sidebarNode = (
+    <aside
+      data-app-sidebar="true"
+      className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] sticky top-[var(--edge-breathe-y)] h-[calc(100dvh-2*var(--edge-breathe-y))] transition-all duration-200 ${
+        sidebarCollapsed ? 'lg:w-[68px]' : 'lg:w-[268px] 2xl:w-72'
+      }`}
+    >
+      {/* Brand + Collapse Toggle */}
+      <div
+        className={`h-14 flex items-center border-b border-slate-200 dark:border-slate-800 ${
+          sidebarCollapsed ? 'justify-center gap-1 px-1.5' : 'justify-between gap-1.5 px-3'
         }`}
       >
-        {/* Brand + Collapse Toggle */}
-        <div
-          className={`h-14 flex items-center border-b border-slate-200 dark:border-slate-800 ${
-            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
-          }`}
+        {sidebarCollapsed ? (
+          <BrandLogo
+            layout="icon-only"
+            size="sm"
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToView('overview');
+            }}
+          />
+        ) : (
+          <BrandLogo
+            layout="horizontal"
+            size="sm"
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToView('overview');
+            }}
+          />
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            userToggledSidebarRef.current = true;
+            setSidebarCollapsed((c) => !c);
+          }}
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-lg transition-colors shrink-0"
         >
-          {!sidebarCollapsed && (
-            <button
-              type="button"
-              onClick={() => navigateToView('overview')}
-              className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap truncate"
-            >
-              PathFinder Studio
-            </button>
+          {sidebarCollapsed ? (
+            <PanelLeftOpen className="w-4 h-4" />
+          ) : (
+            <PanelLeftClose className="w-4 h-4" />
           )}
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((c) => !c)}
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="p-1.5 text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-lg transition-colors"
-          >
-            {sidebarCollapsed ? (
-              <PanelLeftOpen className="w-4 h-4" />
-            ) : (
-              <PanelLeftClose className="w-4 h-4" />
-            )}
-          </button>
-        </div>
+        </button>
+      </div>
 
         {/* Grouped Navigation Links */}
         <nav className="flex-1 px-2.5 py-3 space-y-4 overflow-y-auto" aria-label="Workspace pages">
@@ -1401,95 +1437,72 @@ export default function App() {
           </button>
         </div>
       </aside>
+  );
 
-      {/* Native Mobile Bottom Sheet Hub */}
-      <MobileBottomSheet
-        open={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-        navGroups={visibleNavGroups}
-        navItems={visibleNavItems.map((item) => {
-          const fKey = GATED_VIEW_FEATURE_MAP[item.id];
-          const fAccess = fKey ? checkFeatureAccess(fKey) : { allowed: true };
-          return {
-            id: item.id,
-            group: item.group,
-            label: item.label,
-            shortLabel: item.shortLabel,
-            icon: item.icon,
-            locked: !fAccess.allowed,
-          };
-        })}
-        activeView={activeView}
-        onNavigateView={navigateToView}
-        onNavigateAdminApp={navigateToAdminApp}
-        onNavigateAdminPortal={navigateToAdminPortal}
-        profiles={appState.profiles}
-        activeProfile={activeProfile}
-        onSelectProfile={handleSelectProfile}
-        onOpenWizard={() => setWizardOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onToggleColorMode={handleToggleColorMode}
-        onSetExperienceLevel={handleSetExperienceLevel}
-        onOpenPricing={() => setPricingModalOpen(true)}
-        onOpenInstallGuide={() => setInstallGuideTrigger((n) => n + 1)}
-        onOpenStyleStudio={() => setStyleSwitcherTrigger((n) => n + 1)}
-        showPricing={platformConfig?.showPricingInApp ?? true}
-        tierLabel={
-          entitlement?.tier === 'enterprise'
-            ? 'Enterprise'
-            : entitlement?.tier === 'pro'
-              ? 'Pro'
-              : platformConfig?.launchMode === 'free-beta'
-                ? 'Free Beta'
-                : 'Plans'
-        }
-        displayName={displayName}
-        isCloudUser={Boolean(user)}
-        isAppOwner={isAppOwner}
-        isInstalled={isInstalled}
-        onLogout={async () => {
-          await logout();
-          navigateToAuth('login');
-          showToast('Signed out');
-        }}
-      />
+  const headerNode = (
+    <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md">
+      <div className="landscape-compact-header h-[var(--mobile-header-h)] sm:h-14 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-1.5 sm:gap-3 w-full">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+            className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 inline-flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-slate-900 rounded-xl active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
 
-      {/* Main Column */}
-      <div className="flex-1 flex flex-col min-w-0" {...gestureHandlers}>
-        {/* Top Bar (Compact 52px mobile header + safe-area top/side padding) */}
-        <header className="sticky top-0 z-30 pt-safe pl-safe pr-safe border-b border-slate-200 dark:border-slate-800 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md">
-          <div className="landscape-compact-header h-[52px] sm:h-14 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3 w-full">
-          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="md:hidden min-h-[44px] min-w-[44px] -ml-2 inline-flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-slate-900 rounded-xl active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+          <HeaderPageNavigator
+            currentView={activeView}
+            orderedViews={orderedViews}
+            historyStack={navTrail.stack}
+            historyCursor={navTrail.cursor}
+            backTarget={backTarget}
+            forwardTarget={forwardTarget}
+            onBackOrPrev={navigateBackOrPrev}
+            onForwardOrNext={navigateForwardOrNext}
+            onSelectView={navigateToView}
+          />
 
-            <HeaderPageNavigator
-              currentView={activeView}
-              orderedViews={orderedViews}
-              historyStack={navTrail.stack}
-              historyCursor={navTrail.cursor}
-              backTarget={backTarget}
-              forwardTarget={forwardTarget}
-              onBackOrPrev={navigateBackOrPrev}
-              onForwardOrNext={navigateForwardOrNext}
-              onSelectView={navigateToView}
-            />
-
-            <div className="flex items-center gap-2 text-sm min-w-0 flex-1 overflow-hidden">
-              <span className="font-display text-base font-bold text-slate-900 dark:text-slate-100 md:hidden whitespace-nowrap truncate">
-                {activeView === 'overview' ? 'PathFinder' : VIEW_META[activeView].shortLabel}
+          <div className="flex items-center gap-2 text-sm min-w-0 flex-1 overflow-hidden">
+            {activeView === 'overview' ? (
+              <>
+                <span className="hidden md:inline-flex lg:hidden items-center">
+                  <BrandLogo
+                    layout="horizontal"
+                    size="sm"
+                    href="/"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToView('overview');
+                    }}
+                  />
+                </span>
+                <span className="inline-flex md:hidden items-center gap-1.5 min-w-0">
+                  <BrandLogo
+                    layout="icon-only"
+                    size="sm"
+                    href="/"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToView('overview');
+                    }}
+                  />
+                  <span className="font-display text-base font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap truncate">
+                    PathFinder
+                  </span>
+                </span>
+              </>
+            ) : (
+              <span className="font-display text-base font-bold text-slate-900 dark:text-slate-100 lg:hidden whitespace-nowrap truncate">
+                {VIEW_META[activeView].shortLabel}
               </span>
-              <span className="hidden md:inline font-semibold text-slate-900 dark:text-slate-100 truncate">
-                {VIEW_META[activeView].label}
-              </span>
-            </div>
+            )}
+            <span className="hidden lg:inline font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {VIEW_META[activeView].label}
+            </span>
           </div>
+        </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
             {/* Quick Google Workspace Drawer Trigger */}
@@ -1589,7 +1602,7 @@ export default function App() {
 
             {/* Account / Login & Signup Controls */}
             {isAuthenticated ? (
-              <div className="hidden md:flex items-center gap-1.5 pl-1.5 border-l border-slate-200 dark:border-slate-800 shrink-0">
+              <div className="hidden lg:flex items-center gap-1.5 pl-1.5 border-l border-slate-200 dark:border-slate-800 shrink-0">
                 <span
                   title={authBadgeLabel}
                   className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-900 rounded-lg whitespace-nowrap"
@@ -1601,7 +1614,7 @@ export default function App() {
                   ) : (
                     <UserCircle2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   )}
-                  <span className="hidden lg:inline max-w-[88px] truncate">{displayName}</span>
+                  <span className="max-w-[88px] truncate">{displayName}</span>
                 </span>
                 <button
                   type="button"
@@ -1618,7 +1631,7 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <div className="hidden md:flex items-center gap-1.5 pl-1 border-l border-slate-200 dark:border-slate-800">
+              <div className="hidden lg:flex items-center gap-1.5 pl-1 border-l border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => navigateToAuth('login')}
@@ -1637,67 +1650,268 @@ export default function App() {
               </div>
             )}
           </div>
-          </div>
-        </header>
+      </div>
+    </header>
+  );
 
-        {/* Guided Mode: Step-by-step Next Best Action Banner */}
-        {!isPro && !guideDismissed && activeView !== 'overview' && activeView !== 'admin' && (
-          <div className="px-4 sm:px-6 lg:px-8 pt-4 max-w-7xl w-full mx-auto">
-            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                <Compass className="w-4 h-4 accent-text shrink-0 mt-0.5 sm:mt-0" />
-                <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    Guided Tip:{' '}
-                  </span>
-                  {VIEW_META[activeView].beginnerHint}
-                </p>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => navigateToView(nextSuggestedView)}
-                  className="inline-flex items-center gap-1 font-semibold accent-text hover:underline whitespace-nowrap"
-                >
-                  Next: {VIEW_META[nextSuggestedView].shortLabel}
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGuideDismissed(true)}
-                  aria-label="Dismiss guided tip"
-                  className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
+  const topBannerNode =
+    !isPro && !guideDismissed && activeView !== 'overview' && activeView !== 'admin' ? (
+      <div className="px-4 sm:px-6 lg:px-8 pt-4 w-full">
+        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <Compass className="w-4 h-4 accent-text shrink-0 mt-0.5 sm:mt-0" />
+            <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                Guided Tip:{' '}
+              </span>
+              {VIEW_META[activeView].beginnerHint}
+            </p>
           </div>
-        )}
-
-        {/* Toast feedback */}
-        {toast && (
-          <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 sm:max-w-sm">
-            <div
-              className={`px-4 py-2.5 rounded-xl border shadow-md text-xs font-medium ${
-                toast.type === 'error'
-                  ? 'bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
-                  : 'bg-slate-900 dark:bg-slate-100 border-slate-800 dark:border-slate-200 text-white dark:text-slate-900'
-              }`}
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigateToView(nextSuggestedView)}
+              className="inline-flex items-center gap-1 font-semibold accent-text hover:underline whitespace-nowrap"
             >
-              {toast.text}
-            </div>
+              Next: {VIEW_META[nextSuggestedView].shortLabel}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setGuideDismissed(true)}
+              aria-label="Dismiss guided tip"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
-        )}
+        </div>
+      </div>
+    ) : null;
 
-        <OfflineIndicator />
+  return (
+    <AppLayout
+      variant="workspace"
+      sidebar={sidebarNode}
+      header={headerNode}
+      topBanner={topBannerNode}
+      mainContainerProps={gestureHandlers}
+      overlays={
+        <>
+          <MobileBottomSheet
+            open={mobileMenuOpen}
+            onClose={() => setMobileMenuOpen(false)}
+            navGroups={visibleNavGroups}
+            navItems={visibleNavItems.map((item) => {
+              const fKey = GATED_VIEW_FEATURE_MAP[item.id];
+              const fAccess = fKey ? checkFeatureAccess(fKey) : { allowed: true };
+              return {
+                id: item.id,
+                group: item.group,
+                label: item.label,
+                shortLabel: item.shortLabel,
+                icon: item.icon,
+                locked: !fAccess.allowed,
+              };
+            })}
+            activeView={activeView}
+            onNavigateView={navigateToView}
+            onNavigateAdminApp={navigateToAdminApp}
+            onNavigateAdminPortal={navigateToAdminPortal}
+            profiles={appState.profiles}
+            activeProfile={activeProfile}
+            onSelectProfile={handleSelectProfile}
+            onOpenWizard={() => setWizardOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onToggleColorMode={handleToggleColorMode}
+            onSetExperienceLevel={handleSetExperienceLevel}
+            onOpenPricing={() => setPricingModalOpen(true)}
+            onOpenInstallGuide={() => setInstallGuideTrigger((n) => n + 1)}
+            onOpenStyleStudio={() => setStyleSwitcherTrigger((n) => n + 1)}
+            showPricing={platformConfig?.showPricingInApp ?? true}
+            tierLabel={
+              entitlement?.tier === 'enterprise'
+                ? 'Enterprise'
+                : entitlement?.tier === 'pro'
+                  ? 'Pro'
+                  : platformConfig?.launchMode === 'free-beta'
+                    ? 'Free Beta'
+                    : 'Plans'
+            }
+            displayName={displayName}
+            isCloudUser={Boolean(user)}
+            isAppOwner={isAppOwner}
+            isInstalled={isInstalled}
+            onLogout={async () => {
+              await logout();
+              navigateToAuth('login');
+              showToast('Signed out');
+            }}
+          />
 
-        {/* Dedicated Route Viewport */}
-        <main
-          className={`flex-1 min-w-0 px-3.5 sm:px-6 lg:px-8 pl-safe pr-safe ${
-            isPro ? 'py-4 sm:py-6' : 'py-4 sm:py-7'
-          } pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] md:pb-24 max-w-7xl w-full mx-auto overflow-x-clip`}
-        >
+          {toast && (
+            <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px)+var(--edge-breathe-y))] md:bottom-[calc(1.25rem+var(--edge-breathe-y))] left-4 right-4 sm:left-auto sm:right-5 z-50 sm:max-w-sm">
+              <div
+                className={`px-4 py-2.5 rounded-xl border shadow-md text-xs font-medium ${
+                  toast.type === 'error'
+                    ? 'bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+                    : 'bg-slate-900 dark:bg-slate-100 border-slate-800 dark:border-slate-200 text-white dark:text-slate-900'
+                }`}
+              >
+                {toast.text}
+              </div>
+            </div>
+          )}
+
+          <OfflineIndicator />
+
+          <SwipeGestureEdgeOverlay
+            swipePreview={swipePreview}
+            backTarget={backTarget}
+            forwardTarget={forwardTarget}
+          />
+
+          {/* Mobile Portrait Bottom Tab Bar (Automatically hidden on tablets, desktops & short landscape) */}
+          <nav
+            aria-label="Mobile quick navigation"
+            className="portrait-bottom-nav fixed bottom-0 inset-x-0 z-30 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe pl-safe pr-safe"
+          >
+            <div className="landscape-compact-tabbar h-[var(--mobile-tabbar-h)] grid grid-cols-5 items-stretch">
+              {MOBILE_PRIMARY_VIEWS.map((viewId) => {
+                const item = NAV_ITEMS.find((n) => n.id === viewId)!;
+                const active = activeView === viewId;
+                return (
+                  <button
+                    key={viewId}
+                    type="button"
+                    onClick={() => navigateToView(viewId)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative min-h-[44px] px-0.5 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold tracking-tight transition-transform active:scale-95 ${
+                      active ? 'accent-text' : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 inset-x-3 h-0.5 rounded-full accent-bg"
+                      />
+                    )}
+                    <span className="[&>svg]:w-[18px] [&>svg]:h-[18px]">{item.icon}</span>
+                    <span className="truncate max-w-full px-1">{item.shortLabel}</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open all tools and settings"
+                className={`relative min-h-[44px] px-0.5 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold tracking-tight transition-transform active:scale-95 ${
+                  !MOBILE_PRIMARY_VIEWS.includes(activeView)
+                    ? 'accent-text'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {!MOBILE_PRIMARY_VIEWS.includes(activeView) && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-3 h-0.5 rounded-full accent-bg"
+                  />
+                )}
+                <Menu className="w-[18px] h-[18px] shrink-0" />
+                <span>Menu</span>
+              </button>
+            </div>
+          </nav>
+
+          {/* Modals & Drawers */}
+          <OnboardingWizard
+            isOpen={wizardOpen}
+            onClose={() => setWizardOpen(false)}
+            onCreated={handleCreateProfile}
+            defaultColorMode={activeProfile.preferences.colorMode}
+          />
+
+          <WorkspaceSettingsModal
+            isOpen={settingsOpen}
+            profile={activeProfile}
+            canDelete={appState.profiles.length > 1}
+            onClose={() => setSettingsOpen(false)}
+            onSave={handleSaveSettings}
+            onDelete={handleDeleteProfile}
+          />
+
+          <PlansPricingModal onOpenSupport={handleOpenSupport} />
+
+          <WorkspaceQuickDrawer
+            isOpen={workspaceDrawerOpen}
+            onClose={() => setWorkspaceDrawerOpen(false)}
+            profile={activeProfile}
+            onUpdateProfile={updateActiveProfile}
+            onNavigateWorkspaceHub={(tab) => {
+              setWorkspaceHubInitialTab(tab);
+              navigateToView('google-workspace');
+            }}
+            onNavigateView={navigateToView}
+            onOpenPricingModal={() => setPricingModalOpen(true)}
+            onShowToast={showToast}
+          />
+
+          <SupportAgentWidget
+            currentRoute={VIEW_META[activeView]?.path || '/'}
+            externalOpenPrompt={supportPromptTrigger}
+            onNavigateView={navigateToView}
+            onTriggerInstallGuide={() => setInstallGuideTrigger((n) => n + 1)}
+            workspaceContext={{
+              name: activeProfile.name,
+              targetRole: activeProfile.targetRole || undefined,
+              skills: activeProfile.skills.slice(0, 8),
+            }}
+            assistantHistory={activeProfile.assistantHistory || []}
+            onAddHistoryEntry={(entry: AssistantHistoryEntry) => {
+              updateActiveProfile((prev) => ({
+                ...prev,
+                assistantHistory: [entry, ...(prev.assistantHistory || [])].slice(0, 120),
+                updatedAt: new Date().toISOString(),
+              }));
+            }}
+            onToggleKeepHistory={(id: string) => {
+              updateActiveProfile((prev) => ({
+                ...prev,
+                assistantHistory: (prev.assistantHistory || []).map((item) =>
+                  item.id === id ? { ...item, kept: !item.kept } : item
+                ),
+                updatedAt: new Date().toISOString(),
+              }));
+            }}
+            onDeleteHistoryEntry={(id: string) => {
+              updateActiveProfile((prev) => ({
+                ...prev,
+                assistantHistory: (prev.assistantHistory || []).filter((item) => item.id !== id),
+                updatedAt: new Date().toISOString(),
+              }));
+            }}
+            onClearHistoryChannel={(channel: 'ai-mode' | 'help', unkeptOnly: boolean) => {
+              updateActiveProfile((prev) => ({
+                ...prev,
+                assistantHistory: (prev.assistantHistory || []).filter((item) => {
+                  if (item.channel !== channel) return true;
+                  return unkeptOnly ? item.kept : false;
+                }),
+                updatedAt: new Date().toISOString(),
+              }));
+            }}
+          />
+        </>
+      }
+    >
+      {/* Dedicated Route Viewport (Fluid container gutters & vertical spacing per device viewport) */}
+      <main
+        className={`flex-1 min-w-0 px-4 sm:px-6 lg:px-8 ${
+          isPro
+            ? 'pt-4 sm:pt-6'
+            : 'pt-4 sm:pt-7'
+        } pb-[calc(var(--mobile-tabbar-h)+4.5rem+env(safe-area-inset-bottom,0px))] md:pb-20 w-full overflow-x-hidden`}
+      >
           <Suspense fallback={<PageLoader />}>
             {!activeFeatureAccess.allowed ? (
               <FeatureGateBanner
@@ -1847,147 +2061,6 @@ export default function App() {
             onForwardOrNext={navigateForwardOrNext}
           />
         </main>
-      </div>
-
-      <SwipeGestureEdgeOverlay
-        swipePreview={swipePreview}
-        backTarget={backTarget}
-        forwardTarget={forwardTarget}
-      />
-
-      {/* Native Mobile Bottom Tab Bar (56px + safe-area inset; compacts cleanly in landscape) */}
-      <nav
-        aria-label="Mobile quick navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe pl-safe pr-safe"
-      >
-        <div className="landscape-compact-tabbar h-14 grid grid-cols-5 items-stretch">
-          {MOBILE_PRIMARY_VIEWS.map((viewId) => {
-            const item = NAV_ITEMS.find((n) => n.id === viewId)!;
-            const active = activeView === viewId;
-            return (
-              <button
-                key={viewId}
-                type="button"
-                onClick={() => navigateToView(viewId)}
-                aria-current={active ? 'page' : undefined}
-                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold tracking-tight transition-transform active:scale-95 ${
-                  active ? 'accent-text' : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-0 inset-x-4 h-0.5 rounded-full accent-bg"
-                  />
-                )}
-                <span className="[&>svg]:w-[19px] [&>svg]:h-[19px]">{item.icon}</span>
-                <span className="truncate max-w-[64px]">{item.shortLabel}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Open all tools and settings"
-            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold tracking-tight transition-transform active:scale-95 ${
-              !MOBILE_PRIMARY_VIEWS.includes(activeView)
-                ? 'accent-text'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            {!MOBILE_PRIMARY_VIEWS.includes(activeView) && (
-              <span
-                aria-hidden="true"
-                className="absolute top-0 inset-x-4 h-0.5 rounded-full accent-bg"
-              />
-            )}
-            <Menu className="w-[19px] h-[19px] shrink-0" />
-            <span>Menu</span>
-          </button>
-        </div>
-      </nav>
-
-      {/* Modals */}
-      <OnboardingWizard
-        isOpen={wizardOpen}
-        onClose={() => setWizardOpen(false)}
-        onCreated={handleCreateProfile}
-        defaultColorMode={activeProfile.preferences.colorMode}
-      />
-
-      <WorkspaceSettingsModal
-        isOpen={settingsOpen}
-        profile={activeProfile}
-        canDelete={appState.profiles.length > 1}
-        onClose={() => setSettingsOpen(false)}
-        onSave={handleSaveSettings}
-        onDelete={handleDeleteProfile}
-      />
-
-      {/* Live Free vs. Paid Plans Modal */}
-      <PlansPricingModal onOpenSupport={handleOpenSupport} />
-
-      {/* Global Google Workspace Quick Drawer */}
-      <WorkspaceQuickDrawer
-        isOpen={workspaceDrawerOpen}
-        onClose={() => setWorkspaceDrawerOpen(false)}
-        profile={activeProfile}
-        onUpdateProfile={updateActiveProfile}
-        onNavigateWorkspaceHub={(tab) => {
-          setWorkspaceHubInitialTab(tab);
-          navigateToView('google-workspace');
-        }}
-        onNavigateView={navigateToView}
-        onOpenPricingModal={() => setPricingModalOpen(true)}
-        onShowToast={showToast}
-      />
-
-      {/* Live Real-Time AI Support Agent, Free Google AI Mode (Gemini) & Detailed History Reports */}
-      <SupportAgentWidget
-        currentRoute={VIEW_META[activeView]?.path || '/'}
-        externalOpenPrompt={supportPromptTrigger}
-        onNavigateView={navigateToView}
-        onTriggerInstallGuide={() => setInstallGuideTrigger((n) => n + 1)}
-        workspaceContext={{
-          name: activeProfile.name,
-          targetRole: activeProfile.targetRole || undefined,
-          skills: activeProfile.skills.slice(0, 8),
-        }}
-        assistantHistory={activeProfile.assistantHistory || []}
-        onAddHistoryEntry={(entry: AssistantHistoryEntry) => {
-          updateActiveProfile((prev) => ({
-            ...prev,
-            assistantHistory: [entry, ...(prev.assistantHistory || [])].slice(0, 120),
-            updatedAt: new Date().toISOString(),
-          }));
-        }}
-        onToggleKeepHistory={(id: string) => {
-          updateActiveProfile((prev) => ({
-            ...prev,
-            assistantHistory: (prev.assistantHistory || []).map((item) =>
-              item.id === id ? { ...item, kept: !item.kept } : item
-            ),
-            updatedAt: new Date().toISOString(),
-          }));
-        }}
-        onDeleteHistoryEntry={(id: string) => {
-          updateActiveProfile((prev) => ({
-            ...prev,
-            assistantHistory: (prev.assistantHistory || []).filter((item) => item.id !== id),
-            updatedAt: new Date().toISOString(),
-          }));
-        }}
-        onClearHistoryChannel={(channel: 'ai-mode' | 'help', unkeptOnly: boolean) => {
-          updateActiveProfile((prev) => ({
-            ...prev,
-            assistantHistory: (prev.assistantHistory || []).filter((item) => {
-              if (item.channel !== channel) return true;
-              return unkeptOnly ? item.kept : false;
-            }),
-            updatedAt: new Date().toISOString(),
-          }));
-        }}
-      />
-    </div>
+    </AppLayout>
   );
 }

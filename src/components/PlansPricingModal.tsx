@@ -42,9 +42,9 @@ export function PlansPricingModal({
           if (e.target === e.currentTarget) setPricingModalOpen(false);
         }}
       >
-        <div className="w-full max-w-5xl max-h-[calc(100dvh-1.25rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="w-full max-w-5xl max-h-[88dvh] flex flex-col bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
           {/* Header */}
-          <div className="shrink-0 px-4 sm:px-7 py-4 sm:py-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
+          <div className="shrink-0 sticky top-0 z-10 bg-white dark:bg-[#111827] px-4 sm:px-7 py-4 sm:py-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider accent-text">
               <Crown className="w-3.5 h-3.5" />
@@ -144,7 +144,7 @@ export function PlansPricingModal({
         </div>
 
         {/* Pricing Cards */}
-        <div className="p-5 sm:p-7 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="p-4 sm:p-6 auto-grid gap-4">
           {tiers.map((tierKey) => {
             const plan = config.plans[tierKey];
             const isCurrent = currentTier === tierKey;
@@ -159,7 +159,7 @@ export function PlansPricingModal({
             return (
               <div
                 key={tierKey}
-                className={`rounded-xl border p-5 flex flex-col justify-between ${
+                className={`min-w-0 rounded-xl border p-5 flex flex-col justify-between ${
                   isHighlighted
                     ? 'border-indigo-500 dark:border-indigo-500/70 bg-indigo-50/30 dark:bg-indigo-950/20 shadow-sm'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40'
@@ -301,9 +301,9 @@ export function PlansPricingModal({
         </div>
 
         {/* Live Feature Allocation Summary */}
-        <div className="px-5 sm:px-7 pb-6">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div>
+        <div className="px-4 sm:px-6 pb-6">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 p-4 auto-grid gap-4 text-xs">
+            <div className="min-w-0">
               <div className="font-semibold text-slate-900 dark:text-slate-100 mb-2 flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
                 Included in Free Tier ({freeFeatures.length})
@@ -319,7 +319,7 @@ export function PlansPricingModal({
                 ))}
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="font-semibold text-slate-900 dark:text-slate-100 mb-2 flex items-center gap-1.5">
                 <Crown className="w-3.5 h-3.5 text-amber-500" />
                 Included in Pro / Paid Tier ({paidFeatures.length})
@@ -344,6 +344,19 @@ export function PlansPricingModal({
             </div>
           </div>
         </div>
+        </div>
+        {/* Sticky Footer */}
+        <div className="shrink-0 sticky bottom-0 z-10 px-4 sm:px-7 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-center justify-between gap-3">
+          <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+            Active plan: <strong className="uppercase text-slate-900 dark:text-slate-100">{currentTier}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setPricingModalOpen(false)}
+            className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            Close
+          </button>
         </div>
       </div>
       </div>
