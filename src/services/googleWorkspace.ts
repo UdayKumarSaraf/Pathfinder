@@ -25,7 +25,7 @@ export class WorkspaceApiError extends Error {
   }
 }
 
-async function googleFetchJson<T>(
+export async function googleFetchJson<T>(
   url: string,
   accessToken: string,
   init: RequestInit = {}

@@ -34,6 +34,8 @@ import {
   Mail,
 } from 'lucide-react';
 import {
+  ACCENT_META,
+  AccentTheme,
   AppState,
   AssistantHistoryEntry,
   COACH_TONE_META,
@@ -117,6 +119,8 @@ const AtsOutreachView = React.lazy(() =>
 const GoogleWorkspaceHubView = React.lazy(() =>
   import('./components/GoogleWorkspaceHubView').then((m) => ({ default: m.GoogleWorkspaceHubView }))
 );
+import type { WorkspaceHubTab } from './components/GoogleWorkspaceHubView';
+import { WorkspaceQuickDrawer } from './components/WorkspaceQuickDrawer';
 const MockInterviewerView = React.lazy(() =>
   import('./components/MockInterviewerView').then((m) => ({ default: m.MockInterviewerView }))
 );
@@ -246,8 +250,8 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: 'google-workspace',
     group: 'career',
-    label: 'Gmail & Google Sheets',
-    shortLabel: 'Gmail/Sheets',
+    label: 'Google Workspace Suite',
+    shortLabel: 'Workspace',
     icon: <Mail className="w-4 h-4 shrink-0" />,
   },
   {
@@ -398,9 +402,11 @@ export default function App() {
     seq: number;
   } | null>(null);
   const [focusedSecurityChapterId, setFocusedSecurityChapterId] = useState<string | null>(null);
-  const [workspaceHubInitialTab, setWorkspaceHubInitialTab] = useState<'gmail' | 'sheets'>('gmail');
+  const [workspaceHubInitialTab, setWorkspaceHubInitialTab] = useState<WorkspaceHubTab>('overview');
+  const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
   const [supportPromptTrigger, setSupportPromptTrigger] = useState<{ id: number; text?: string } | null>(null);
   const [installGuideTrigger, setInstallGuideTrigger] = useState<number>(0);
+  const [styleSwitcherTrigger, setStyleSwitcherTrigger] = useState<number>(0);
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -889,6 +895,18 @@ export default function App() {
     showToast(`UI style switched to ${label}`);
   };
 
+  const handleSelectAccentTheme = (nextAccent: AccentTheme) => {
+    updateActiveProfile((prev) => ({
+      ...prev,
+      preferences: {
+        ...prev.preferences,
+        accentTheme: nextAccent,
+      },
+      updatedAt: new Date().toISOString(),
+    }));
+    showToast(`Accent color switched to ${ACCENT_META[nextAccent].label}`);
+  };
+
   const handleSetExperienceLevel = (level: ExperienceLevel) => {
     updateActiveProfile((prev) => ({
       ...prev,
@@ -1288,6 +1306,7 @@ export default function App() {
         onSetExperienceLevel={handleSetExperienceLevel}
         onOpenPricing={() => setPricingModalOpen(true)}
         onOpenInstallGuide={() => setInstallGuideTrigger((n) => n + 1)}
+        onOpenStyleStudio={() => setStyleSwitcherTrigger((n) => n + 1)}
         showPricing={platformConfig?.showPricingInApp ?? true}
         tierLabel={
           entitlement?.tier === 'enterprise'
@@ -1335,6 +1354,18 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
+            {/* Quick Google Workspace Drawer Trigger */}
+            <button
+              type="button"
+              onClick={() => setWorkspaceDrawerOpen(true)}
+              aria-label="Open Workspace Quick Drawer"
+              title="Quick Tasks, Notes, Meet & Chat"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <Mail className="w-3.5 h-3.5 accent-text shrink-0" />
+              <span className="hidden lg:inline">Workspace Drawer</span>
+            </button>
+
             {/* Plans / Free vs Pro Badge (XL desktop; mobile & compact laptop live in Bottom Sheet / Switcher) */}
             {(platformConfig?.showPricingInApp ?? true) && (
               <button
@@ -1397,8 +1428,10 @@ export default function App() {
               colorMode={activeProfile.preferences.colorMode}
               accentTheme={activeProfile.preferences.accentTheme}
               onSelectStyle={handleSelectUiStyle}
+              onSelectAccentTheme={handleSelectAccentTheme}
               onToggleColorMode={handleToggleColorMode}
               onOpenFullSettings={() => setSettingsOpen(true)}
+              externalOpenTrigger={styleSwitcherTrigger}
             />
 
             <ProfileSwitcher
@@ -1740,6 +1773,21 @@ export default function App() {
 
       {/* Live Free vs. Paid Plans Modal */}
       <PlansPricingModal onOpenSupport={handleOpenSupport} />
+
+      {/* Global Google Workspace Quick Drawer */}
+      <WorkspaceQuickDrawer
+        isOpen={workspaceDrawerOpen}
+        onClose={() => setWorkspaceDrawerOpen(false)}
+        profile={activeProfile}
+        onUpdateProfile={updateActiveProfile}
+        onNavigateWorkspaceHub={(tab) => {
+          setWorkspaceHubInitialTab(tab);
+          navigateToView('google-workspace');
+        }}
+        onNavigateView={navigateToView}
+        onOpenPricingModal={() => setPricingModalOpen(true)}
+        onShowToast={showToast}
+      />
 
       {/* Live Real-Time AI Support Agent, Free Google AI Mode (Gemini) & Detailed History Reports */}
       <SupportAgentWidget

@@ -118,4 +118,30 @@ export const DIRTY_DOZEN_TESTS: SecurityTestCase[] = [
     payload: { completedLessonIds: Array.from({ length: 120 }, (_, i) => `l_${i}`) },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 'MT-13',
+    name: 'Cross-organization integration read by non-member',
+    authUid: 'u3',
+    operation: 'list',
+    path: '/organizations/org1/integrations',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'MT-14',
+    name: 'Org guest role attempting to create shared note',
+    authUid: 'guest_member_uid',
+    operation: 'create',
+    path: '/organizations/org1/notes/n2',
+    payload: { id: 'n2', ownerId: 'guest_member_uid', title: 'Hijack', body: 'X' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'MT-15',
+    name: 'Org owner attempting to delete immutable audit log',
+    authUid: 'org_owner_uid',
+    operation: 'delete',
+    path: '/organizations/org1/auditLogs/log1',
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+

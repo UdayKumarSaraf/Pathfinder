@@ -29,37 +29,105 @@ export const FIRESTORE_DATABASE_ID =
 export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 export const auth = getAuth(app);
 
-// All configured Google Workspace OAuth scopes (Gmail + Google Sheets + Drive)
-export const GOOGLE_WORKSPACE_SCOPES: string[] = [
-  'https://mail.google.com/',
-  'https://www.googleapis.com/auth/gmail.addons.current.action.compose',
-  'https://www.googleapis.com/auth/gmail.addons.current.message.action',
-  'https://www.googleapis.com/auth/gmail.addons.current.message.metadata',
-  'https://www.googleapis.com/auth/gmail.addons.current.message.readonly',
-  'https://www.googleapis.com/auth/gmail.compose',
-  'https://www.googleapis.com/auth/gmail.insert',
-  'https://www.googleapis.com/auth/gmail.labels',
-  'https://www.googleapis.com/auth/gmail.metadata',
-  'https://www.googleapis.com/auth/gmail.modify',
-  'https://www.googleapis.com/auth/gmail.readonly',
-  'https://www.googleapis.com/auth/gmail.send',
-  'https://www.googleapis.com/auth/gmail.settings.basic',
-  'https://www.googleapis.com/auth/gmail.settings.sharing',
-  'https://www.googleapis.com/auth/drive',
-  'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/drive.readonly',
-  'https://www.googleapis.com/auth/spreadsheets',
-  'https://www.googleapis.com/auth/spreadsheets.readonly',
-];
+export type WorkspaceToolScopeKey =
+  | 'all'
+  | 'gmail'
+  | 'sheets'
+  | 'tasks'
+  | 'docs'
+  | 'slides'
+  | 'meet'
+  | 'chat';
+
+export const WORKSPACE_TOOL_SCOPES: Record<Exclude<WorkspaceToolScopeKey, 'all'>, string[]> = {
+  gmail: [
+    'https://mail.google.com/',
+    'https://www.googleapis.com/auth/gmail.readonly',
+    'https://www.googleapis.com/auth/gmail.send',
+    'https://www.googleapis.com/auth/gmail.compose',
+    'https://www.googleapis.com/auth/gmail.modify',
+    'https://www.googleapis.com/auth/gmail.labels',
+    'https://www.googleapis.com/auth/gmail.insert',
+    'https://www.googleapis.com/auth/gmail.metadata',
+    'https://www.googleapis.com/auth/gmail.settings.basic',
+    'https://www.googleapis.com/auth/gmail.settings.sharing',
+    'https://www.googleapis.com/auth/gmail.addons.current.message.action',
+    'https://www.googleapis.com/auth/gmail.addons.current.message.metadata',
+    'https://www.googleapis.com/auth/gmail.addons.current.message.readonly',
+    'https://www.googleapis.com/auth/gmail.addons.current.action.compose',
+  ],
+  sheets: [
+    'https://www.googleapis.com/auth/drive',
+    'https://www.googleapis.com/auth/drive.file',
+    'https://www.googleapis.com/auth/drive.readonly',
+    'https://www.googleapis.com/auth/drive.metadata.readonly',
+    'https://www.googleapis.com/auth/spreadsheets',
+    'https://www.googleapis.com/auth/spreadsheets.readonly',
+  ],
+  tasks: [
+    'https://www.googleapis.com/auth/tasks',
+    'https://www.googleapis.com/auth/tasks.readonly',
+  ],
+  docs: [
+    'https://www.googleapis.com/auth/documents',
+    'https://www.googleapis.com/auth/documents.readonly',
+    'https://www.googleapis.com/auth/drive.file',
+    'https://www.googleapis.com/auth/drive.metadata.readonly',
+  ],
+  slides: [
+    'https://www.googleapis.com/auth/presentations',
+    'https://www.googleapis.com/auth/presentations.readonly',
+    'https://www.googleapis.com/auth/drive.file',
+    'https://www.googleapis.com/auth/drive.metadata.readonly',
+  ],
+  meet: [
+    'https://www.googleapis.com/auth/meetings.space.created',
+    'https://www.googleapis.com/auth/meetings.space.readonly',
+    'https://www.googleapis.com/auth/meetings.space.settings',
+  ],
+  chat: [
+    'https://www.googleapis.com/auth/chat.spaces',
+    'https://www.googleapis.com/auth/chat.spaces.create',
+    'https://www.googleapis.com/auth/chat.spaces.readonly',
+    'https://www.googleapis.com/auth/chat.messages',
+    'https://www.googleapis.com/auth/chat.messages.create',
+    'https://www.googleapis.com/auth/chat.messages.readonly',
+    'https://www.googleapis.com/auth/chat.messages.reactions',
+    'https://www.googleapis.com/auth/chat.messages.reactions.create',
+    'https://www.googleapis.com/auth/chat.messages.reactions.readonly',
+    'https://www.googleapis.com/auth/chat.memberships',
+    'https://www.googleapis.com/auth/chat.memberships.readonly',
+    'https://www.googleapis.com/auth/chat.delete',
+    'https://www.googleapis.com/auth/chat.users.readstate',
+    'https://www.googleapis.com/auth/chat.users.readstate.readonly',
+  ],
+};
+
+// All configured Google Workspace OAuth scopes (Gmail + Sheets + Drive + Meet + Docs + Slides + Tasks + Chat)
+export const GOOGLE_WORKSPACE_SCOPES: string[] = Array.from(
+  new Set(Object.values(WORKSPACE_TOOL_SCOPES).flat())
+);
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const workspaceGoogleProvider = new GoogleAuthProvider();
-GOOGLE_WORKSPACE_SCOPES.forEach((scope) => {
-  workspaceGoogleProvider.addScope(scope);
-});
-workspaceGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+export function buildWorkspaceProvider(
+  toolKey: WorkspaceToolScopeKey = 'all',
+  forceConsent = false
+): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  const scopes = toolKey === 'all' ? GOOGLE_WORKSPACE_SCOPES : WORKSPACE_TOOL_SCOPES[toolKey];
+  scopes.forEach((scope) => {
+    provider.addScope(scope);
+  });
+  provider.setCustomParameters({
+    prompt: forceConsent ? 'consent select_account' : 'select_account',
+    include_granted_scopes: 'true',
+  });
+  return provider;
+}
+
+export const workspaceGoogleProvider = buildWorkspaceProvider('all', false);
 
 // Strictly in-memory Google OAuth access token (never written to localStorage/sessionStorage)
 let inMemoryGoogleAccessToken: string | null = null;

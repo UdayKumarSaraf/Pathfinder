@@ -8,6 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { registerPlatformControlRoutes } from './server/platformControl.ts';
+import { registerWorkspaceSuiteRoutes } from './server/workspaceSuite.ts';
 import { requireOwnerFirebaseAuth } from './server/ownerAuth.ts';
 import {
   analyzeCareerTextWithLexicon,
@@ -1210,11 +1211,16 @@ async function startServer() {
   });
 
   // Register Separate Admin Portal Auth, Live Feature/Plan Engine & AI Support Agent
-  registerPlatformControlRoutes(app, {
+  const platformControl = registerPlatformControlRoutes(app, {
     getAiClient,
     generateWithRetry,
     extractErrorDetails,
     serverStartedAt: SERVER_STARTED_AT,
+  });
+
+  // Register Tier-Gated Google Workspace Suite Entitlements, Chat Webhook Relay & Metadata Cache
+  registerWorkspaceSuiteRoutes(app, {
+    resolveUserEntitlement: platformControl.resolveUserEntitlement,
   });
 
   // 1. Generate complete custom workspace from onboarding wizard

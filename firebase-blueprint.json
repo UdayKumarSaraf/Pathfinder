@@ -28,6 +28,28 @@
           "type": "string",
           "maxLength": 128
         },
+        "b2cTier": {
+          "type": "string",
+          "enum": ["free", "pro", "enterprise"],
+          "maxLength": 32
+        },
+        "activeOrgId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "orgIds": {
+          "type": "array",
+          "description": "Bounded list of organization IDs the user belongs to (max 25)."
+        },
+        "grantedScopes": {
+          "type": "array",
+          "description": "Bounded list of Google Workspace OAuth scopes granted in session (max 60)."
+        },
+        "resourceCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -190,6 +212,107 @@
         }
       },
       "required": ["id", "ownerId", "title", "category", "completedLessonIds", "courseData", "createdAt", "updatedAt"]
+    },
+    "WorkspaceIntegrationResource": {
+      "title": "WorkspaceIntegrationResource",
+      "description": "Linked Google Workspace tool resource, template, webhook metadata, or cached external item (Personal or Org).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "provider": {
+          "type": "string",
+          "enum": ["meet", "docs", "slides", "chat", "keep", "tasks", "sheets", "gmail"],
+          "maxLength": 32
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["linked-file", "generated-file", "template", "tasklist", "meet-space", "chat-webhook", "chat-space"],
+          "maxLength": 40
+        },
+        "title": { "type": "string", "maxLength": 200 },
+        "externalId": { "type": "string", "maxLength": 256 },
+        "url": { "type": "string", "maxLength": 1000 },
+        "isTemplate": { "type": "boolean" },
+        "milestoneRef": { "type": "string", "maxLength": 160 },
+        "assigneeName": { "type": "string", "maxLength": 120 },
+        "metadataCache": { "type": "object" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "provider", "kind", "title", "createdBy", "createdAt", "updatedAt"]
+    },
+    "WorkspaceNote": {
+      "title": "WorkspaceNote",
+      "description": "Personal or team quick-note with Google Keep push status and extracted task checklist state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 5000 },
+        "folderTag": { "type": "string", "maxLength": 64 },
+        "keepNoteName": { "type": "string", "maxLength": 200 },
+        "syncedToKeep": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "extractedDueDates": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "body", "syncedToKeep", "pinned", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Multi-tenant B2B organization container enforcing role isolation and admin policy flags.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "domain": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "b2bTier": { "type": "string", "enum": ["team", "enterprise"], "maxLength": 32 },
+        "seatLimit": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "memberIds": { "type": "array" },
+        "adminPolicyFlags": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "ownerId", "b2bTier", "seatLimit", "memberIds", "adminPolicyFlags", "createdAt", "updatedAt"]
+    },
+    "OrganizationMember": {
+      "title": "OrganizationMember",
+      "description": "Master RBAC gate record for a user within an Organization.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin", "member", "guest"], "maxLength": 32 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "orgId", "displayName", "role", "joinedAt", "updatedAt"]
+    },
+    "OrganizationAuditLog": {
+      "title": "OrganizationAuditLog",
+      "description": "Append-only immutable audit log for B2B Workspace actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "provider": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "actorId", "actorName", "provider", "action", "summary", "createdAt"]
     }
   },
   "firestore": {
@@ -208,6 +331,34 @@
     "/users/{userId}/courses/{courseId}": {
       "schema": { "$ref": "#/entities/CourseProgress" },
       "description": "Owner-only course progress and custom generated learning tracks."
+    },
+    "/users/{userId}/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/WorkspaceIntegrationResource" },
+      "description": "Personal linked Google Workspace resources, templates, and webhooks."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceNote" },
+      "description": "Personal Workspace notes and Google Keep capture mirror."
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "B2B organization tenant configuration and admin policy flags."
+    },
+    "/organizations/{orgId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/OrganizationMember" },
+      "description": "Organization member RBAC role gate."
+    },
+    "/organizations/{orgId}/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/WorkspaceIntegrationResource" },
+      "description": "Shared organization Docs/Slides templates, Meet hubs, Chat webhooks, and collaborative resource links."
+    },
+    "/organizations/{orgId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceNote" },
+      "description": "Shared B2B team quick-notes."
+    },
+    "/organizations/{orgId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/OrganizationAuditLog" },
+      "description": "Immutable B2B workspace activity audit log."
     }
   }
 }

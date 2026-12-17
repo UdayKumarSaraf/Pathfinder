@@ -901,11 +901,11 @@ export const VIEW_META: Record<
       'Match your resume against regional ATS keywords and generate tailored cover letters and recruiter outreach messages.',
   },
   'google-workspace': {
-    label: 'Gmail & Google Sheets',
-    shortLabel: 'Gmail & Sheets',
+    label: 'Google Workspace Suite',
+    shortLabel: 'Workspace',
     path: '/google-workspace',
     beginnerHint:
-      'Sign in with Google to send or draft recruiter outreach directly in Gmail, track replies, and sync your PathFinder tables and tasks with Google Sheets.',
+      'Sign in with Google to sync Google Tasks, Keep Cloud Notes, Docs, Slides, Meet, Chat, Gmail, and Google Sheets across your personal or B2B organization workspace.',
   },
   interview: {
     label: 'Real-Time Interviews & STAR Coach',

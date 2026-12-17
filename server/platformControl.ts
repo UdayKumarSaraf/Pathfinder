@@ -1515,4 +1515,6 @@ INSTRUCTIONS:
       .slice(0, 15);
     return res.json({ tickets: mine });
   });
+
+  return { resolveUserEntitlement };
 }

@@ -35,6 +35,9 @@ import {
   X,
   Settings2,
   FileUp,
+  Search,
+  ListChecks,
+  Compass,
 } from 'lucide-react';
 import {
   COACH_TONE_META,
@@ -46,6 +49,11 @@ import {
 import { CURATED_COURSES } from '../data/coursesCatalog';
 import { TOTAL_SECURITY_LESSONS } from '../data/wellKeptSecretsData';
 import { downloadTextFile } from '../utils/workspaceHelpers';
+import {
+  computeWorkspaceGoalAudit,
+  FeatureCompletionStatus,
+  GoalStageId,
+} from '../utils/goalStatusEngine';
 import {
   applyAllMilestonesToProfile,
   applyAllMindMapBranchesToProfile,
@@ -282,8 +290,15 @@ export function OverviewDashboardView({
   onDeleteProfile,
   onOpenSettings,
 }: OverviewDashboardViewProps) {
-  const [dashboardTab, setDashboardTab] = useState<'monitor' | 'directory'>('monitor');
+  const [dashboardTab, setDashboardTab] = useState<'monitor' | 'status-ledger' | 'directory'>(
+    'monitor'
+  );
   const [scopeMode, setScopeMode] = useState<'active' | 'all'>('active');
+  const [ledgerStageFilter, setLedgerStageFilter] = useState<'all' | GoalStageId>('all');
+  const [ledgerStatusFilter, setLedgerStatusFilter] = useState<
+    'all' | 'needs-action' | FeatureCompletionStatus
+  >('all');
+  const [ledgerQuery, setLedgerQuery] = useState('');
   const [renamingWsId, setRenamingWsId] = useState<string | null>(null);
   const [renamingWsName, setRenamingWsName] = useState<string>('');
   const [confirmDeleteWsId, setConfirmDeleteWsId] = useState<string | null>(null);
@@ -297,12 +312,36 @@ export function OverviewDashboardView({
   };
 
   const metrics = useMemo(() => computeWorkspaceMetrics(profile), [profile]);
+  const goalAudit = useMemo(() => computeWorkspaceGoalAudit(profile), [profile]);
+
+  const filteredLedgerFeatures = useMemo(() => {
+    const q = ledgerQuery.trim().toLowerCase();
+    return goalAudit.features.filter((item) => {
+      if (ledgerStageFilter !== 'all' && item.stage !== ledgerStageFilter) return false;
+      if (ledgerStatusFilter === 'needs-action' && item.progressPct >= 100) return false;
+      if (
+        ledgerStatusFilter !== 'all' &&
+        ledgerStatusFilter !== 'needs-action' &&
+        item.status !== ledgerStatusFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.areaSummary.toLowerCase().includes(q) ||
+        item.whereYouAre.toLowerCase().includes(q) ||
+        item.toReach100.toLowerCase().includes(q)
+      );
+    });
+  }, [goalAudit.features, ledgerStageFilter, ledgerStatusFilter, ledgerQuery]);
 
   const allProfilesBreakdown = useMemo(
     () =>
       allProfiles.map((p) => ({
         profile: p,
         metrics: computeWorkspaceMetrics(p),
+        goalAudit: computeWorkspaceGoalAudit(p),
       })),
     [allProfiles]
   );
@@ -311,6 +350,13 @@ export function OverviewDashboardView({
     const count = allProfilesBreakdown.length || 1;
     const avgScore = Math.round(
       allProfilesBreakdown.reduce((s, x) => s + x.metrics.overallScore, 0) / count
+    );
+    const avgGoalScore = Math.round(
+      allProfilesBreakdown.reduce((s, x) => s + x.goalAudit.overallPct, 0) / count
+    );
+    const totalCompletedFeatures = allProfilesBreakdown.reduce(
+      (s, x) => s + x.goalAudit.completedCount,
+      0
     );
     const totalTasks = allProfilesBreakdown.reduce((s, x) => s + x.metrics.totalTasks, 0);
     const completedTasks = allProfilesBreakdown.reduce((s, x) => s + x.metrics.completedTasks, 0);
@@ -322,6 +368,8 @@ export function OverviewDashboardView({
     const reframes = allProfiles.reduce((s, p) => s + p.brainDumpHistory.length, 0);
     return {
       avgScore,
+      avgGoalScore,
+      totalCompletedFeatures,
       totalTasks,
       completedTasks,
       totalMilestones,
@@ -433,22 +481,26 @@ export function OverviewDashboardView({
 
   const handleExportProgressReport = () => {
     const lines = [
-      `# ${profile.name} — Personal Overall Monitoring Report`,
+      `# ${profile.name} — Full Goal & Workspace Readiness Report`,
       '',
       `- **Generated**: ${new Date().toLocaleString()}`,
       `- **Domain**: ${DOMAIN_META[profile.domain].label}`,
       `- **Target Role**: ${profile.targetRole || 'Not specified'}`,
       `- **Target Deadline**: ${profile.targetDeadline?.trim() || 'Not set'}`,
-      `- **Overall Readiness Score**: ${metrics.overallScore}%`,
+      `- **Overall Goal Readiness**: ${goalAudit.overallPct}% (${goalAudit.completedCount}/${goalAudit.totalFeatures} features at 100%)`,
+      `- **Current Focus Phase**: ${goalAudit.phaseHeadline}`,
       '',
-      '## Pillar Scorecard',
-      `- **Task Execution**: ${metrics.completedTasks}/${metrics.totalTasks} (${metrics.taskPct}%)`,
-      `- **Execution Roadmap**: ${metrics.doneMilestones}/${metrics.totalMilestones} (${metrics.roadmapPct}%)`,
-      `- **Must-Know Essentials**: ${metrics.mustKnowDone}/${metrics.mustKnowTotal} (${metrics.mustKnowRoadmapPct}%)`,
-      `- **Courses & Lessons**: ${metrics.completedLessons}/${metrics.totalLessons} (${metrics.learningPct}%)`,
-      `- **Projects & Portfolio**: ${metrics.projectCount} projects (${metrics.deployedProjects} ready/deployed), ${metrics.portfolioCount} case studies (${metrics.portfolioPct}%)`,
-      `- **Open Blind Spots**: ${metrics.openRisks}/${metrics.totalRisks}`,
-      `- **Interviews Completed**: ${metrics.interviewCount}${metrics.avgInterviewScore !== null ? ` (Avg Score: ${metrics.avgInterviewScore}/100)` : ''}`,
+      '## 4-Stage Execution Pipeline',
+      ...goalAudit.stages.map(
+        (s) =>
+          `- **${s.orderLabel} · ${s.title}**: ${s.progressPct}% (${s.completedCount}/${s.totalCount} modules complete)`
+      ),
+      '',
+      '## All-Module Status & Next Actions for 100%',
+      ...goalAudit.features.map(
+        (f) =>
+          `- **${f.title}** [${f.progressPct}%]: Where you are: ${f.whereYouAre} | For 100%: ${f.toReach100}`
+      ),
       '',
       '## Roadmap Phase Breakdown',
       ...profile.roadmapPhases.map((phase) => {
@@ -592,10 +644,13 @@ export function OverviewDashboardView({
         },
         {
           view: 'google-workspace',
-          title: 'Gmail & Google Sheets Sync',
-          description: 'Send recruiter outreach or drafts via Gmail and sync your workspace trackers with Google Sheets.',
-          metric: 'Live Google Workspace sync',
-          progressPct: 0,
+          title: 'Google Workspace Suite',
+          description: 'Sync Google Tasks, Keep Cloud Notes, Docs, Slides, Meet, Chat, Gmail, and Google Sheets.',
+          metric:
+            goalAudit.features.find((f) => f.id === 'google-workspace')?.whereYouAre ||
+            'Personal & B2B Team Suite',
+          progressPct:
+            goalAudit.features.find((f) => f.id === 'google-workspace')?.progressPct ?? 0,
           icon: <Mail className="w-4 h-4" />,
         },
         {
@@ -711,13 +766,13 @@ export function OverviewDashboardView({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="flex items-start sm:items-center gap-5 min-w-0">
             <RadialProgressGauge
-              value={scopeMode === 'all' ? rollupTotals.avgScore : metrics.overallScore}
-              label="Readiness"
+              value={scopeMode === 'all' ? rollupTotals.avgGoalScore : goalAudit.overallPct}
+              label="Goal Ready"
             />
             <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <span className="font-semibold accent-text uppercase tracking-wide">
-                  Personal Monitoring Dashboard
+                  Goal &amp; Status Command Center
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{DOMAIN_META[profile.domain].label}</span>
@@ -742,6 +797,17 @@ export function OverviewDashboardView({
                     profile.rawProblem ||
                     'No North Star statement set yet. Visit Brain Dump & Reframer to define your target objective.'}
               </p>
+              {scopeMode === 'active' && (
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-xs font-mono-num text-slate-600 dark:text-slate-300">
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    {goalAudit.completedCount}/{goalAudit.totalFeatures} at 100%
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{goalAudit.inProgressCount} in progress</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{goalAudit.notStartedCount} not started</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -750,7 +816,7 @@ export function OverviewDashboardView({
               <button
                 type="button"
                 onClick={() => setScopeMode('active')}
-                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors ${
+                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
                   scopeMode === 'active'
                     ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-500'
@@ -761,7 +827,7 @@ export function OverviewDashboardView({
               <button
                 type="button"
                 onClick={() => setScopeMode('all')}
-                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors ${
+                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
                   scopeMode === 'all'
                     ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-500'
@@ -774,7 +840,7 @@ export function OverviewDashboardView({
             <button
               type="button"
               onClick={handleExportProgressReport}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               Export Report (.md)
@@ -782,25 +848,79 @@ export function OverviewDashboardView({
           </div>
         </div>
 
-        {/* Sub-view switcher: Personal Monitor vs. Workspace Feature Directory */}
-        <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-1">
+        {/* Where You Are & Fastest Path to 100% Banner */}
+        {scopeMode === 'active' && (
+          <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+                <Compass className="w-4 h-4 accent-text shrink-0" />
+                <span>{goalAudit.phaseHeadline}</span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {goalAudit.phaseGuidance}
+                {goalAudit.nextPrimaryAction && (
+                  <>
+                    {' '}
+                    <strong className="text-slate-800 dark:text-slate-200">Next best move:</strong>{' '}
+                    {goalAudit.nextPrimaryAction.toReach100}
+                  </>
+                )}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {goalAudit.nextPrimaryAction && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateView(goalAudit.nextPrimaryAction!.view)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white accent-bg transition-colors whitespace-nowrap"
+                >
+                  <span>{goalAudit.nextPrimaryAction.nextCta}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDashboardTab('status-ledger')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <ListChecks className="w-3.5 h-3.5 accent-text" />
+                <span>All {goalAudit.totalFeatures} Statuses</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Sub-view switcher: Command Center vs. All-Feature Status Ledger vs. Directory */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setDashboardTab('monitor')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                 dashboardTab === 'monitor'
                   ? 'accent-soft-bg accent-text'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <Activity className="w-3.5 h-3.5" />
-              Self-Monitoring Analytics
+              Goal Command Center
+            </button>
+            <button
+              type="button"
+              onClick={() => setDashboardTab('status-ledger')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                dashboardTab === 'status-ledger'
+                  ? 'accent-soft-bg accent-text'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5" />
+              Full Status &amp; 100% Plan ({goalAudit.totalFeatures})
             </button>
             <button
               type="button"
               onClick={() => setDashboardTab('directory')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                 dashboardTab === 'directory'
                   ? 'accent-soft-bg accent-text'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -951,6 +1071,76 @@ export function OverviewDashboardView({
       {/* ==================== TAB A: PERSONAL MONITORING ANALYTICS ==================== */}
       {dashboardTab === 'monitor' && (
         <div className="space-y-6">
+          {/* 4-Stage Closed-Loop Execution Funnel (Core Idea of PathFinder Studio) */}
+          {scopeMode === 'active' && (
+            <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                    The 4-Stage Path to 100% Goal Execution
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    How PathFinder Studio converts ambition into outcomes — click any stage to inspect its exact module checklist.
+                  </p>
+                </div>
+                <span className="font-mono-num text-xs font-semibold accent-text">
+                  Overall: {goalAudit.overallPct}% Ready
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {goalAudit.stages.map((stage) => (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    onClick={() => {
+                      setLedgerStageFilter(stage.id);
+                      setLedgerStatusFilter('all');
+                      setDashboardTab('status-ledger');
+                    }}
+                    className="text-left p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-700 transition-colors flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-mono-num font-semibold accent-text">
+                          {stage.orderLabel}
+                        </span>
+                        <span className="font-mono-num font-bold text-slate-900 dark:text-slate-100">
+                          {stage.progressPct}%
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {stage.title}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                        {stage.purpose}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            stage.progressPct >= 100 ? 'bg-emerald-500' : 'accent-bg'
+                          }`}
+                          style={{ width: `${stage.progressPct}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                        <span>
+                          {stage.completedCount}/{stage.totalCount} at 100%
+                        </span>
+                        <span className="accent-text font-sans font-semibold">
+                          {stage.bottleneck ? 'Inspect gap →' : 'Complete ✓'}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* 4-Card Live KPI Row (All clickable to route to respective module) */}
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
@@ -1382,20 +1572,71 @@ export function OverviewDashboardView({
                 )}
               </div>
 
-              {/* Attention Radar / Smart Recommendations */}
+              {/* Action Plan to Reach 100% Readiness (Live Gap Engine) */}
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    Attention Radar
-                  </h2>
-                  <span className="text-[11px] font-mono-num text-slate-400">
-                    {attentionAlerts.length} insights
-                  </span>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-amber-500" />
+                      Action Plan to Reach 100%
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Highest-impact steps remaining across your workspace.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLedgerStageFilter('all');
+                      setLedgerStatusFilter('needs-action');
+                      setDashboardTab('status-ledger');
+                    }}
+                    className="text-xs font-semibold accent-text hover:underline shrink-0"
+                  >
+                    See All ({goalAudit.actionPlanTo100.length}) →
+                  </button>
                 </div>
 
-                {attentionAlerts.length > 0 ? (
+                {goalAudit.actionPlanTo100.length > 0 ? (
                   <div className="space-y-2.5">
+                    {goalAudit.actionPlanTo100.slice(0, 4).map((step) => (
+                      <div
+                        key={step.id}
+                        className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 text-xs space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {step.title}
+                          </span>
+                          <span className="font-mono-num text-[11px] font-semibold accent-text shrink-0">
+                            {step.progressPct}% · +{Math.max(1, step.estimatedGainPct)}% boost
+                          </span>
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                          {step.toReach100}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onNavigateView(step.view)}
+                          className="inline-flex items-center gap-1 font-semibold accent-text hover:underline"
+                        >
+                          {step.nextCta}
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="py-5 text-center text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                    100% readiness achieved across all 15 PathFinder modules.
+                  </div>
+                )}
+
+                {attentionAlerts.length > 0 && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      Risk &amp; Radar Flags ({attentionAlerts.length})
+                    </div>
                     {attentionAlerts.map((alert) => (
                       <div
                         key={alert.id}
@@ -1428,10 +1669,6 @@ export function OverviewDashboardView({
                         </button>
                       </div>
                     ))}
-                  </div>
-                ) : (
-                  <div className="py-5 text-center text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                    All core readiness pillars are on track.
                   </div>
                 )}
               </div>
@@ -1523,7 +1760,7 @@ export function OverviewDashboardView({
 
             {/* Mobile & Small Tablet Touch Cards (Zero horizontal scrollbar or clipped columns) */}
             <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
-              {allProfilesBreakdown.map(({ profile: p, metrics: m }) => {
+              {allProfilesBreakdown.map(({ profile: p, metrics: m, goalAudit: g }) => {
                 const isCurrent = p.id === profile.id;
                 const isRenaming = renamingWsId === p.id;
                 const isConfirmDelete = confirmDeleteWsId === p.id;
@@ -1532,7 +1769,7 @@ export function OverviewDashboardView({
                   Boolean(
                     p.careerProfileHub?.documents?.some((d) => d.kind === 'resume' && d.content.trim())
                   );
-                const needsResumeStart = isCurrent && m.overallScore === 0 && !hasResume;
+                const needsResumeStart = isCurrent && g.overallPct === 0 && !hasResume;
 
                 return (
                   <div
@@ -1606,15 +1843,15 @@ export function OverviewDashboardView({
                           {p.targetDeadline?.trim() ? ` · ${p.targetDeadline}` : ''}
                         </div>
                       </div>
-                      <span className="font-mono-num text-sm font-bold text-slate-900 dark:text-slate-100 shrink-0">
-                        {m.overallScore}%
+                      <span className="font-mono-num font-bold text-sm text-slate-900 dark:text-slate-100 shrink-0">
+                        {g.overallPct}%
                       </span>
                     </div>
 
                     <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                       <div
                         className="h-full accent-bg rounded-full transition-all duration-500"
-                        style={{ width: `${m.overallScore}%` }}
+                        style={{ width: `${g.overallPct}%` }}
                       />
                     </div>
 
@@ -1733,7 +1970,7 @@ export function OverviewDashboardView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {allProfilesBreakdown.map(({ profile: p, metrics: m }) => {
+                  {allProfilesBreakdown.map(({ profile: p, metrics: m, goalAudit: g }) => {
                     const isCurrent = p.id === profile.id;
                     const isRenaming = renamingWsId === p.id;
                     const isConfirmDelete = confirmDeleteWsId === p.id;
@@ -1744,7 +1981,7 @@ export function OverviewDashboardView({
                           (d) => d.kind === 'resume' && d.content.trim()
                         )
                       );
-                    const needsResumeStart = isCurrent && m.overallScore === 0 && !hasResume;
+                    const needsResumeStart = isCurrent && g.overallPct === 0 && !hasResume;
 
                     return (
                       <tr
@@ -1836,11 +2073,11 @@ export function OverviewDashboardView({
                             <div className="flex-1 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                               <div
                                 className="h-full accent-bg rounded-full transition-all duration-500"
-                                style={{ width: `${m.overallScore}%` }}
+                                style={{ width: `${g.overallPct}%` }}
                               />
                             </div>
                             <span className="font-mono-num font-bold text-slate-900 dark:text-slate-100 w-9 text-right shrink-0">
-                              {m.overallScore}%
+                              {g.overallPct}%
                             </span>
                           </div>
                         </td>
@@ -1945,7 +2182,266 @@ export function OverviewDashboardView({
         </div>
       )}
 
-      {/* ==================== TAB B: WORKSPACE FEATURE DIRECTORY ==================== */}
+      {/* ==================== TAB B: COMPLETE ALL-FEATURE STATUS LEDGER ==================== */}
+      {dashboardTab === 'status-ledger' && (
+        <div className="space-y-5">
+          {/* Filter & Search Bar */}
+          <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                  Complete Status Ledger · Where You Are &amp; How to Hit 100%
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Live status across every feature included in PathFinder Studio ({goalAudit.completedCount}/
+                  {goalAudit.totalFeatures} complete).
+                </p>
+              </div>
+              <div className="relative w-full md:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={ledgerQuery}
+                  onChange={(e) => setLedgerQuery(e.target.value)}
+                  placeholder="Search modules or actions…"
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {/* Stage Filter */}
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-lg text-xs">
+                {(
+                  [
+                    { id: 'all', label: 'All Stages' },
+                    { id: 'foundation', label: '01. Foundation' },
+                    { id: 'planning', label: '02. Planning' },
+                    { id: 'building', label: '03. Build & Learn' },
+                    { id: 'launch', label: '04. Launch & Sync' },
+                  ] as const
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setLedgerStageFilter(s.id)}
+                    className={`px-2.5 py-1 rounded-md font-medium transition-colors whitespace-nowrap ${
+                      ledgerStageFilter === s.id
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Status Filter */}
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-lg text-xs">
+                {(
+                  [
+                    { id: 'all', label: `All (${goalAudit.totalFeatures})` },
+                    {
+                      id: 'needs-action',
+                      label: `Needs Action (${goalAudit.totalFeatures - goalAudit.completedCount})`,
+                    },
+                    { id: 'in-progress', label: `In Progress (${goalAudit.inProgressCount})` },
+                    { id: 'not-started', label: `Not Started (${goalAudit.notStartedCount})` },
+                    { id: 'completed', label: `100% Done (${goalAudit.completedCount})` },
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setLedgerStatusFilter(st.id)}
+                    className={`px-2.5 py-1 rounded-md font-medium transition-colors whitespace-nowrap ${
+                      ledgerStatusFilter === st.id
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Ledger Content: Mobile Cards + Desktop Tabular Grid */}
+          <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            {filteredLedgerFeatures.length === 0 ? (
+              <div className="p-8 text-center space-y-2">
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  No features match the selected filters.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLedgerStageFilter('all');
+                    setLedgerStatusFilter('all');
+                    setLedgerQuery('');
+                  }}
+                  className="text-xs font-semibold accent-text hover:underline"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* Mobile Touch Cards */}
+                <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {filteredLedgerFeatures.map((item) => (
+                    <div key={item.id} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                            <span>
+                              {goalAudit.stages.find((s) => s.id === item.stage)?.orderLabel}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.priority}</span>
+                          </div>
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                            {item.title}
+                          </h3>
+                        </div>
+                        <span
+                          className={`font-mono-num text-sm font-bold shrink-0 ${
+                            item.status === 'completed'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : item.status === 'in-progress'
+                                ? 'accent-text'
+                                : 'text-slate-500'
+                          }`}
+                        >
+                          {item.progressPct}%
+                        </span>
+                      </div>
+
+                      <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            item.status === 'completed' ? 'bg-emerald-500' : 'accent-bg'
+                          }`}
+                          style={{ width: `${item.progressPct}%` }}
+                        />
+                      </div>
+
+                      <div className="space-y-1 text-xs">
+                        <p className="text-slate-700 dark:text-slate-300">
+                          <strong className="font-semibold">Now:</strong> {item.whereYouAre}
+                        </p>
+                        <p className="text-slate-600 dark:text-slate-400">
+                          <strong className="font-semibold">To hit 100%:</strong> {item.toReach100}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onNavigateView(item.view)}
+                        className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold accent-soft-bg accent-text"
+                      >
+                        <span>{item.nextCta}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Tabular Audit View */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-[11px] uppercase tracking-wider text-slate-500">
+                        <th className="py-2.5 px-4 font-semibold w-[22%]">Feature &amp; Stage</th>
+                        <th className="py-2.5 px-3 font-semibold w-[14%]">Progress</th>
+                        <th className="py-2.5 px-3 font-semibold w-[25%]">Where You Are Now</th>
+                        <th className="py-2.5 px-3 font-semibold w-[27%]">What To Do For 100%</th>
+                        <th className="py-2.5 px-4 font-semibold text-right w-[12%]">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                      {filteredLedgerFeatures.map((item) => (
+                        <tr
+                          key={item.id}
+                          className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors"
+                        >
+                          <td className="py-3 px-4 align-top">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">
+                              {item.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              {goalAudit.stages.find((s) => s.id === item.stage)?.orderLabel} ·{' '}
+                              {item.priority}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 align-top">
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    item.status === 'completed' ? 'bg-emerald-500' : 'accent-bg'
+                                  }`}
+                                  style={{ width: `${item.progressPct}%` }}
+                                />
+                              </div>
+                              <span
+                                className={`font-mono-num font-bold w-9 text-right shrink-0 ${
+                                  item.status === 'completed'
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-slate-900 dark:text-slate-100'
+                                }`}
+                              >
+                                {item.progressPct}%
+                              </span>
+                            </div>
+                            <div className="text-[11px] mt-1 flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                              {item.status === 'completed' ? (
+                                <>
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                                  <span>100% Complete</span>
+                                </>
+                              ) : item.status === 'in-progress' ? (
+                                <>
+                                  <Activity className="w-3 h-3 accent-text shrink-0" />
+                                  <span>In Progress</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Circle className="w-3 h-3 text-slate-400 shrink-0" />
+                                  <span>Not Started</span>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 align-top text-slate-700 dark:text-slate-300 leading-relaxed">
+                            {item.whereYouAre}
+                          </td>
+                          <td className="py-3 px-3 align-top text-slate-600 dark:text-slate-400 leading-relaxed">
+                            {item.toReach100}
+                          </td>
+                          <td className="py-3 px-4 align-top text-right">
+                            <button
+                              type="button"
+                              onClick={() => onNavigateView(item.view)}
+                              className="inline-flex items-center gap-1 font-semibold accent-text hover:underline whitespace-nowrap"
+                            >
+                              <span>{item.nextCta}</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* ==================== TAB C: WORKSPACE FEATURE DIRECTORY ==================== */}
       {dashboardTab === 'directory' && (
         <div className="space-y-7">
           {groups.map((group) => (

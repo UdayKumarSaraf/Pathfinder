@@ -7,6 +7,7 @@ import {
   Lock,
   LogOut,
   Moon,
+  Palette,
   Plus,
   Server,
   Settings2,
@@ -56,6 +57,7 @@ interface MobileBottomSheetProps {
   onSetExperienceLevel: (level: ExperienceLevel) => void;
   onOpenPricing: () => void;
   onOpenInstallGuide: () => void;
+  onOpenStyleStudio?: () => void;
   showPricing: boolean;
   tierLabel: string;
   displayName: string;
@@ -83,6 +85,7 @@ export function MobileBottomSheet({
   onSetExperienceLevel,
   onOpenPricing,
   onOpenInstallGuide,
+  onOpenStyleStudio,
   showPricing,
   tierLabel,
   displayName,
@@ -228,6 +231,20 @@ export function MobileBottomSheet({
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               <span>{isDark ? 'Light' : 'Dark'}</span>
             </button>
+
+            {onOpenStyleStudio && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenStyleStudio();
+                }}
+                className="min-h-[44px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200"
+              >
+                <Palette className="w-4 h-4 accent-text" />
+                <span>UI Style</span>
+              </button>
+            )}
 
             {showPricing && (
               <button

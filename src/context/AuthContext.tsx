@@ -3,7 +3,8 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   auth,
   googleProvider,
-  workspaceGoogleProvider,
+  buildWorkspaceProvider,
+  WorkspaceToolScopeKey,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
@@ -40,8 +41,10 @@ interface AuthContextValue {
   authBadgeLabel: string;
   googleAccessToken: string | null;
   hasGoogleWorkspaceAccess: boolean;
+  grantedWorkspaceTools: WorkspaceToolScopeKey[];
   signInWithGoogle: () => Promise<void>;
   connectGoogleWorkspace: (forceConsent?: boolean) => Promise<string>;
+  connectWorkspaceTool: (toolKey: WorkspaceToolScopeKey, forceConsent?: boolean) => Promise<string>;
   disconnectGoogleWorkspace: () => void;
   clearGoogleAccessToken: () => void;
   signInWithEmail: (email: string, password: string) => Promise<void>;
@@ -125,10 +128,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
   const [authReady, setAuthReady] = useState(false);
   const [displayNameOverride, setDisplayNameOverride] = useState<string | null>(null);
+  const [grantedWorkspaceTools, setGrantedWorkspaceTools] = useState<WorkspaceToolScopeKey[]>([]);
 
   const clearGoogleAccessToken = useCallback(() => {
     clearCachedGoogleAccessToken();
     setGoogleAccessTokenState(null);
+    setGrantedWorkspaceTools([]);
   }, []);
 
   useEffect(() => {
@@ -197,39 +202,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const connectGoogleWorkspace = useCallback(async (forceConsent = false): Promise<string> => {
-    try {
-      workspaceGoogleProvider.setCustomParameters({
-        prompt: forceConsent ? 'consent select_account' : 'select_account',
-      });
-      const result = await signInWithPopup(auth, workspaceGoogleProvider);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
-      const token = credential?.accessToken || null;
-      if (!token) {
-        throw new Error(
-          'Google sign-in completed, but no Workspace access token was returned. Please grant Gmail and Google Sheets permissions and try again.'
-        );
-      }
-      setCachedGoogleAccessToken(token);
-      setGoogleAccessTokenState(token);
-      return token;
-    } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (
-        isStandaloneMobileBrowser() &&
-        (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment')
-      ) {
-        try {
-          sessionStorage.setItem(PENDING_WORKSPACE_REDIRECT_KEY, '1');
-        } catch {
-          // ignore
+  const connectWorkspaceTool = useCallback(
+    async (toolKey: WorkspaceToolScopeKey = 'all', forceConsent = false): Promise<string> => {
+      const provider = buildWorkspaceProvider(toolKey, forceConsent);
+      try {
+        const result = await signInWithPopup(auth, provider);
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        const token = credential?.accessToken || null;
+        if (!token) {
+          throw new Error(
+            'Google sign-in completed, but no Workspace access token was returned. Please approve the requested permissions and try again.'
+          );
         }
-        await signInWithRedirect(auth, workspaceGoogleProvider);
-        return '';
+        setCachedGoogleAccessToken(token);
+        setGoogleAccessTokenState(token);
+        setGrantedWorkspaceTools((prev) =>
+          toolKey === 'all'
+            ? ['all', 'gmail', 'sheets', 'tasks', 'docs', 'slides', 'meet', 'chat']
+            : Array.from(new Set([...prev, toolKey]))
+        );
+        return token;
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (
+          isStandaloneMobileBrowser() &&
+          (code === 'auth/popup-blocked' ||
+            code === 'auth/operation-not-supported-in-this-environment')
+        ) {
+          try {
+            sessionStorage.setItem(PENDING_WORKSPACE_REDIRECT_KEY, '1');
+          } catch {
+            // ignore
+          }
+          await signInWithRedirect(auth, provider);
+          return '';
+        }
+        throw formatAuthError(err);
       }
-      throw formatAuthError(err);
-    }
-  }, []);
+    },
+    []
+  );
+
+  const connectGoogleWorkspace = useCallback(
+    async (forceConsent = false): Promise<string> => {
+      return connectWorkspaceTool('all', forceConsent);
+    },
+    [connectWorkspaceTool]
+  );
 
   const disconnectGoogleWorkspace = useCallback(() => {
     clearGoogleAccessToken();
@@ -347,8 +366,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authBadgeLabel,
         googleAccessToken,
         hasGoogleWorkspaceAccess: Boolean(googleAccessToken),
+        grantedWorkspaceTools,
         signInWithGoogle,
         connectGoogleWorkspace,
+        connectWorkspaceTool,
         disconnectGoogleWorkspace,
         clearGoogleAccessToken,
         signInWithEmail,
