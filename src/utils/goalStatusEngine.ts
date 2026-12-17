@@ -53,17 +53,18 @@ function classifyStatus(pct: number): FeatureCompletionStatus {
 
 export function computeWorkspaceGoalAudit(profile: WorkspaceProfile): WorkspaceGoalAudit {
   const hub = profile.careerProfileHub;
+  const skills = profile.skills || [];
   const hasObjective = Boolean(profile.refinedProblemStatement?.trim() || profile.rawProblem?.trim());
   const hasTargetRole = Boolean(profile.targetRole?.trim());
   const hasDeadline = Boolean(profile.targetDeadline?.trim());
-  const hasSkills = profile.skills.length >= 3;
+  const hasSkills = skills.length >= 3;
 
   // 1. North Star & Goal Clarity
   const clarityScore =
     (hasObjective ? 40 : 0) +
     (hasTargetRole ? 25 : 0) +
     (hasDeadline ? 15 : 0) +
-    (hasSkills ? 20 : Math.min(15, profile.skills.length * 5));
+    (hasSkills ? 20 : Math.min(15, skills.length * 5));
   const clarityMissing: string[] = [];
   if (!hasObjective) clarityMissing.push('define a North Star statement');
   if (!hasTargetRole) clarityMissing.push('set your target role');
@@ -99,9 +100,11 @@ export function computeWorkspaceGoalAudit(profile: WorkspaceProfile): WorkspaceG
   if (linkedInDone < 3 && !hasLinkedInAssets) profileMissing.push('complete LinkedIn branding assets');
 
   // 3. Brain Dump & Blind-Spot Mitigation
-  const reframeCount = profile.brainDumpHistory.length;
-  const totalRisks = profile.blindSpots.length;
-  const openRisks = profile.blindSpots.filter((b) => !b.addressed).length;
+  const brainDumps = profile.brainDumpHistory || [];
+  const blindSpots = profile.blindSpots || [];
+  const reframeCount = brainDumps.length;
+  const totalRisks = blindSpots.length;
+  const openRisks = blindSpots.filter((b) => !b.addressed).length;
   const addressedRisks = totalRisks - openRisks;
   const brainDumpPct =
     reframeCount === 0 && totalRisks === 0
@@ -113,15 +116,16 @@ export function computeWorkspaceGoalAudit(profile: WorkspaceProfile): WorkspaceG
         );
 
   // 4. Smart Priority Matrix
-  const totalTasks = profile.tasks.length;
-  const completedTasks = profile.tasks.filter((t) => t.completed).length;
-  const pendingQuickWins = profile.tasks.filter(
+  const tasks = profile.tasks || [];
+  const totalTasks = tasks.length;
+  const completedTasks = tasks.filter((t) => t.completed).length;
+  const pendingQuickWins = tasks.filter(
     (t) => !t.completed && t.impact >= 7 && t.speed >= 7
   ).length;
   const matrixPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
   // 5. Interactive Mind Map & Study Guides
-  const nodes = profile.mindMapNodes;
+  const nodes = profile.mindMapNodes || [];
   const nodeCount = nodes.length;
   const mustKnowNodes = nodes.filter((n) => n.importance === 'must-know');
   const detailedNodes = nodes.filter((n) => Boolean(n.detail)).length;
@@ -144,7 +148,7 @@ export function computeWorkspaceGoalAudit(profile: WorkspaceProfile): WorkspaceG
         );
 
   // 6. Execution Roadmap
-  const allMilestones = profile.roadmapPhases.flatMap((p) => p.milestones);
+  const allMilestones = (profile.roadmapPhases || []).flatMap((p) => p.milestones || []);
   const totalMilestones = allMilestones.length;
   const doneMilestones = allMilestones.filter((m) => m.completed).length;
   const mustKnowMilestones = allMilestones.filter((m) => m.importance === 'must-know');
@@ -152,11 +156,11 @@ export function computeWorkspaceGoalAudit(profile: WorkspaceProfile): WorkspaceG
   const roadmapPct = totalMilestones > 0 ? Math.round((doneMilestones / totalMilestones) * 100) : 0;
 
   // 7. Daily Focus & Execution Tracker
-  const pinnedOpen = profile.tasks.filter((t) => t.pinnedToday && !t.completed).length;
-  const pinnedTotal = profile.tasks.filter((t) => t.pinnedToday).length;
-  const trackerRows = profile.tracker.rows;
+  const pinnedOpen = tasks.filter((t) => t.pinnedToday && !t.completed).length;
+  const pinnedTotal = tasks.filter((t) => t.pinnedToday).length;
+  const trackerRows = profile.tracker?.rows || [];
   const trackerCompletedRows = trackerRows.filter((row) =>
-    Object.values(row.values).some((val) =>
+    Object.values(row.values || {}).some((val) =>
       /\b(done|completed|offer|shipped|deployed|hired|published|accepted)\b/i.test(String(val))
     )
   ).length;
@@ -262,7 +266,7 @@ export function computeWorkspaceGoalAudit(profile: WorkspaceProfile): WorkspaceG
       progressPct: clarityScore,
       whereYouAre: `${hasObjective ? 'Objective defined' : 'No objective yet'} · ${
         hasTargetRole ? profile.targetRole : 'No target role'
-      } · ${profile.skills.length} skills`,
+      } · ${skills.length} skills`,
       toReach100:
         clarityMissing.length === 0
           ? 'Goal foundation is locked in across every studio.'

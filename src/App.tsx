@@ -63,6 +63,12 @@ import { OnboardingWizard } from './components/OnboardingWizard';
 import { WorkspaceSettingsModal } from './components/WorkspaceSettingsModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { MobileBottomSheet } from './components/MobileBottomSheet';
+import {
+  HeaderPageNavigator,
+  PageFooterNavigator,
+  SwipeGestureEdgeOverlay,
+} from './components/PageNavigatorControls';
+import { usePageSwipeNavigation } from './hooks/usePageSwipeNavigation';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { AuthPage, AuthPageMode } from './components/AuthPage';
 import { PlansPricingModal } from './components/PlansPricingModal';
@@ -390,9 +396,13 @@ export default function App() {
   const [authRoute, setAuthRoute] = useState<AuthPageMode | null>(initialRoute.authRoute);
   const [adminAppRoute, setAdminAppRoute] = useState<boolean>(initialRoute.adminAppRoute);
   const [adminPortalRoute, setAdminPortalRoute] = useState<boolean>(initialRoute.adminPortalRoute);
-  const [activeView, setActiveView] = useState<WorkspaceView>(
-    initialRoute.view === 'admin' ? 'overview' : initialRoute.view
-  );
+  const initialNormalizedView: WorkspaceView =
+    initialRoute.view === 'admin' ? 'overview' : initialRoute.view;
+  const [activeView, setActiveView] = useState<WorkspaceView>(initialNormalizedView);
+  const [navTrail, setNavTrail] = useState<{ stack: WorkspaceView[]; cursor: number }>({
+    stack: [initialNormalizedView],
+    cursor: 0,
+  });
   const [focusedProjectId, setFocusedProjectId] = useState<string | null>(null);
   const [focusedCourseTarget, setFocusedCourseTarget] = useState<{
     courseId?: string;
@@ -439,30 +449,10 @@ export default function App() {
         : NAV_ITEMS.filter((i) => i.group !== 'system' && i.id !== 'admin'),
     [isAppOwner]
   );
+  const orderedViews = useMemo(() => visibleNavItems.map((i) => i.id), [visibleNavItems]);
 
-  const navigateToView = useCallback(
+  const applyViewState = useCallback(
     (view: WorkspaceView) => {
-      if (view === 'admin') {
-        if (!isAppOwner) {
-          setAuthRoute(null);
-          setAdminAppRoute(false);
-          setAdminPortalRoute(false);
-          setActiveView('overview');
-          if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-            window.history.pushState({ view: 'overview' }, '', '/');
-          }
-          return;
-        }
-        setAuthRoute(null);
-        setAdminPortalRoute(false);
-        setAdminAppRoute(true);
-        setMobileMenuOpen(false);
-        if (typeof window !== 'undefined' && window.location.pathname !== '/admin') {
-          window.history.pushState({ adminApp: true }, '', '/admin');
-        }
-        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-        return;
-      }
       setAuthRoute(null);
       setAdminAppRoute(false);
       setAdminPortalRoute(false);
@@ -476,8 +466,125 @@ export default function App() {
       }
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     },
-    [isAppOwner]
+    []
   );
+
+  const navigateToView = useCallback(
+    (view: WorkspaceView) => {
+      if (view === 'admin') {
+        if (!isAppOwner) {
+          applyViewState('overview');
+          setNavTrail((prev) => {
+            if (prev.stack[prev.cursor] === 'overview') return prev;
+            const trimmed = prev.stack.slice(0, prev.cursor + 1);
+            const nextStack = [...trimmed, 'overview' as WorkspaceView].slice(-40);
+            return { stack: nextStack, cursor: nextStack.length - 1 };
+          });
+          return;
+        }
+        setAuthRoute(null);
+        setAdminPortalRoute(false);
+        setAdminAppRoute(true);
+        setMobileMenuOpen(false);
+        if (typeof window !== 'undefined' && window.location.pathname !== '/admin') {
+          window.history.pushState({ adminApp: true }, '', '/admin');
+        }
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        return;
+      }
+      applyViewState(view);
+      setNavTrail((prev) => {
+        if (prev.stack[prev.cursor] === view) return prev;
+        const trimmed = prev.stack.slice(0, prev.cursor + 1);
+        const nextStack = [...trimmed, view].slice(-40);
+        return { stack: nextStack, cursor: nextStack.length - 1 };
+      });
+    },
+    [isAppOwner, applyViewState]
+  );
+
+  const backTarget = useMemo(() => {
+    const idx = orderedViews.indexOf(activeView);
+    if (idx <= 0) {
+      return null;
+    }
+    if (navTrail.cursor > 0 && navTrail.stack[navTrail.cursor - 1]) {
+      return { view: navTrail.stack[navTrail.cursor - 1], isHistory: true };
+    }
+    return { view: orderedViews[idx - 1], isHistory: false };
+  }, [navTrail, orderedViews, activeView]);
+
+  const forwardTarget = useMemo(() => {
+    if (
+      navTrail.cursor < navTrail.stack.length - 1 &&
+      navTrail.stack[navTrail.cursor + 1]
+    ) {
+      return { view: navTrail.stack[navTrail.cursor + 1], isHistory: true };
+    }
+    const idx = Math.max(0, orderedViews.indexOf(activeView));
+    const nextIdx = (idx + 1) % Math.max(1, orderedViews.length);
+    return { view: orderedViews[nextIdx] || 'overview', isHistory: false };
+  }, [navTrail, orderedViews, activeView]);
+
+  const navigateBackOrPrev = useCallback(() => {
+    if (!backTarget) return;
+    if (navTrail.cursor > 0 && navTrail.stack[navTrail.cursor - 1]) {
+      const targetView = navTrail.stack[navTrail.cursor - 1];
+      setNavTrail((prev) => ({
+        ...prev,
+        cursor: Math.max(0, prev.cursor - 1),
+      }));
+      applyViewState(targetView);
+      return;
+    }
+    const targetView = backTarget.view;
+    setNavTrail((prev) => {
+      const nextStack = [targetView, ...prev.stack.slice(prev.cursor)].slice(0, 40);
+      return { stack: nextStack, cursor: 0 };
+    });
+    applyViewState(targetView);
+  }, [navTrail, backTarget, applyViewState]);
+
+  const navigateForwardOrNext = useCallback(() => {
+    if (!forwardTarget) return;
+    if (
+      navTrail.cursor < navTrail.stack.length - 1 &&
+      navTrail.stack[navTrail.cursor + 1]
+    ) {
+      const targetView = navTrail.stack[navTrail.cursor + 1];
+      setNavTrail((prev) => ({
+        ...prev,
+        cursor: Math.min(prev.stack.length - 1, prev.cursor + 1),
+      }));
+      applyViewState(targetView);
+      return;
+    }
+    const targetView = forwardTarget.view;
+    setNavTrail((prev) => {
+      const trimmed = prev.stack.slice(0, prev.cursor + 1);
+      const nextStack = [...trimmed, targetView].slice(-40);
+      return { stack: nextStack, cursor: nextStack.length - 1 };
+    });
+    applyViewState(targetView);
+  }, [navTrail, forwardTarget, applyViewState]);
+
+  const swipeEnabled =
+    isAuthenticated &&
+    !authRoute &&
+    !adminAppRoute &&
+    !adminPortalRoute &&
+    !wizardOpen &&
+    !settingsOpen &&
+    !mobileMenuOpen &&
+    !workspaceDrawerOpen;
+
+  const { swipePreview, gestureHandlers } = usePageSwipeNavigation({
+    enabled: swipeEnabled,
+    canNavigateBack: Boolean(backTarget),
+    canNavigateForward: Boolean(forwardTarget),
+    onNavigateBackOrPrev: navigateBackOrPrev,
+    onNavigateForwardOrNext: navigateForwardOrNext,
+  });
 
   const navigateToAdminApp = useCallback(() => {
     if (!isAppOwner) {
@@ -551,10 +658,23 @@ export default function App() {
         window.history.replaceState({ view: 'overview' }, '', '/');
         return;
       }
+      const nextView: WorkspaceView = resolved.view === 'admin' ? 'overview' : resolved.view;
       setAuthRoute(resolved.authRoute);
       setAdminAppRoute(resolved.adminAppRoute);
       setAdminPortalRoute(resolved.adminPortalRoute);
-      setActiveView(resolved.view === 'admin' ? 'overview' : resolved.view);
+      setActiveView(nextView);
+      if (!resolved.authRoute && !resolved.adminAppRoute && !resolved.adminPortalRoute) {
+        setNavTrail((prev) => {
+          const prevIdx = prev.cursor > 0 && prev.stack[prev.cursor - 1] === nextView ? prev.cursor - 1 : -1;
+          if (prevIdx >= 0) return { ...prev, cursor: prevIdx };
+          const fwdIdx = prev.cursor < prev.stack.length - 1 && prev.stack[prev.cursor + 1] === nextView ? prev.cursor + 1 : -1;
+          if (fwdIdx >= 0) return { ...prev, cursor: fwdIdx };
+          if (prev.stack[prev.cursor] === nextView) return prev;
+          const trimmed = prev.stack.slice(0, prev.cursor + 1);
+          const nextStack = [...trimmed, nextView].slice(-40);
+          return { stack: nextStack, cursor: nextStack.length - 1 };
+        });
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -958,6 +1078,12 @@ export default function App() {
       setFocusedProjectId(projectId);
       setAuthRoute(null);
       setActiveView('projects');
+      setNavTrail((prev) => {
+        if (prev.stack[prev.cursor] === 'projects') return prev;
+        const trimmed = prev.stack.slice(0, prev.cursor + 1);
+        const nextStack = [...trimmed, 'projects' as WorkspaceView].slice(-40);
+        return { stack: nextStack, cursor: nextStack.length - 1 };
+      });
       if (typeof window !== 'undefined' && window.location.pathname !== '/projects') {
         window.history.pushState({ view: 'projects' }, '', '/projects');
       }
@@ -1329,21 +1455,33 @@ export default function App() {
       />
 
       {/* Main Column */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0" {...gestureHandlers}>
         {/* Top Bar (Compact 52px mobile header + safe-area top/side padding) */}
         <header className="sticky top-0 z-30 pt-safe pl-safe pr-safe border-b border-slate-200 dark:border-slate-800 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md">
-          <div className="landscape-compact-header h-[52px] sm:h-14 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3 w-full overflow-hidden">
-          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
+          <div className="landscape-compact-header h-[52px] sm:h-14 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3 w-full">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden min-h-[44px] min-w-[44px] -ml-2 inline-flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-slate-900 rounded-xl active:bg-slate-100 dark:active:bg-slate-800"
+              className="md:hidden min-h-[44px] min-w-[44px] -ml-2 inline-flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-slate-900 rounded-xl active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2 text-sm min-w-0 flex-1">
+            <HeaderPageNavigator
+              currentView={activeView}
+              orderedViews={orderedViews}
+              historyStack={navTrail.stack}
+              historyCursor={navTrail.cursor}
+              backTarget={backTarget}
+              forwardTarget={forwardTarget}
+              onBackOrPrev={navigateBackOrPrev}
+              onForwardOrNext={navigateForwardOrNext}
+              onSelectView={navigateToView}
+            />
+
+            <div className="flex items-center gap-2 text-sm min-w-0 flex-1 overflow-hidden">
               <span className="font-display text-base font-bold text-slate-900 dark:text-slate-100 md:hidden whitespace-nowrap truncate">
                 {activeView === 'overview' ? 'PathFinder' : VIEW_META[activeView].shortLabel}
               </span>
@@ -1699,8 +1837,23 @@ export default function App() {
               </>
             )}
           </Suspense>
+
+          <PageFooterNavigator
+            currentView={activeView}
+            orderedViews={orderedViews}
+            backTarget={backTarget}
+            forwardTarget={forwardTarget}
+            onBackOrPrev={navigateBackOrPrev}
+            onForwardOrNext={navigateForwardOrNext}
+          />
         </main>
       </div>
+
+      <SwipeGestureEdgeOverlay
+        swipePreview={swipePreview}
+        backTarget={backTarget}
+        forwardTarget={forwardTarget}
+      />
 
       {/* Native Mobile Bottom Tab Bar (56px + safe-area inset; compacts cleanly in landscape) */}
       <nav

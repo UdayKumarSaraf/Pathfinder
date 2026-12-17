@@ -1495,6 +1495,7 @@ export function MindMapView({
         {/* Interactive Canvas */}
         <div
           ref={containerRef}
+          data-no-page-swipe="true"
           onPointerDown={handleCanvasPointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
