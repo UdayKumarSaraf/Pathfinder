@@ -378,7 +378,19 @@ function PageLoader() {
 }
 
 export default function App() {
-  const { user, localGuest, authReady, isAuthenticated, isAppOwner, displayName, userEmail, authBadgeLabel, logout } = useAuth();
+  const {
+    user,
+    localGuest,
+    authReady,
+    isAuthenticated,
+    isEmailVerified,
+    needsEmailVerification,
+    isAppOwner,
+    displayName,
+    userEmail,
+    authBadgeLabel,
+    logout,
+  } = useAuth();
   const {
     config: platformConfig,
     entitlement,
@@ -589,6 +601,7 @@ export default function App() {
 
   const swipeEnabled =
     isAuthenticated &&
+    !needsEmailVerification &&
     !authRoute &&
     !adminAppRoute &&
     !adminPortalRoute &&
@@ -711,11 +724,11 @@ export default function App() {
     }
   }, [authReady, storageScope, displayName]);
 
-  // Persist locally on every state update (only when authenticated so unauthenticated visits stay clean)
+  // Persist locally on every state update (only when authenticated & verified so unauthenticated/unverified visits stay clean)
   useEffect(() => {
-    if (!isAuthenticated || !storageScope) return;
+    if (!isAuthenticated || needsEmailVerification || !storageScope) return;
     saveAppState(appState, storageScope);
-  }, [appState, isAuthenticated, storageScope]);
+  }, [appState, isAuthenticated, needsEmailVerification, storageScope]);
 
   // Lightweight Client Telemetry: Page Views
   useEffect(() => {
@@ -794,9 +807,9 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [activeProfile, appState.profiles.length, activeView, user, isAuthenticated]);
 
-  // Hydrate cloud workspaces once when Firebase user signs in
+  // Hydrate cloud workspaces once when verified Firebase user signs in
   useEffect(() => {
-    if (!user || hydratedUidRef.current === user.uid) return;
+    if (!user || (!user.isAnonymous && !isEmailVerified) || hydratedUidRef.current === user.uid) return;
     hydratedUidRef.current = user.uid;
     let cancelled = false;
 
@@ -851,9 +864,9 @@ export default function App() {
     }
   }, [user]);
 
-  // Debounced cloud sync of active workspace when signed into Firebase
+  // Debounced cloud sync of active workspace when signed into verified Firebase account
   useEffect(() => {
-    if (!user) return;
+    if (!user || (!user.isAnonymous && !isEmailVerified)) return;
     const isUntouchedStarter =
       activeProfile.id === CLEAN_STARTER_PROFILE_ID &&
       !activeProfile.rawProblem &&
@@ -1216,8 +1229,8 @@ export default function App() {
     );
   }
 
-  // ==================== REQUIRED LOGIN / SIGNUP / RESET ENTRY GATE ====================
-  if (!isAuthenticated || authRoute) {
+  // ==================== REQUIRED LOGIN / SIGNUP / VERIFY / RESET ENTRY GATE ====================
+  if (!isAuthenticated || needsEmailVerification || authRoute) {
     const effectiveAuthMode: AuthPageMode = authRoute || 'login';
     return (
       <AuthPage
@@ -1227,7 +1240,9 @@ export default function App() {
           showToast('Signed in successfully');
           navigateToView(activeView);
         }}
-        onBackToApp={isAuthenticated ? () => navigateToView(activeView) : undefined}
+        onBackToApp={
+          isAuthenticated && !needsEmailVerification ? () => navigateToView(activeView) : undefined
+        }
       />
     );
   }

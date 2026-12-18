@@ -107,6 +107,7 @@ async function resolveFirebaseIdentity(idToken: string | null): Promise<Verified
         localId?: string;
         email?: string;
         displayName?: string;
+        emailVerified?: boolean;
         disabled?: boolean;
         providerUserInfo?: Array<{ providerId?: string }>;
       }>;
@@ -116,8 +117,10 @@ async function resolveFirebaseIdentity(idToken: string | null): Promise<Verified
 
     const providers = Array.isArray(account.providerUserInfo) ? account.providerUserInfo : [];
     const isAnonymous = providers.length === 0 && !account.email;
+    const emailVerified =
+      Boolean(account.emailVerified) || providers.some((p) => p.providerId === 'google.com');
     const verified: VerifiedFirebaseUser = {
-      authenticated: !isAnonymous,
+      authenticated: !isAnonymous && emailVerified,
       isAnonymous,
       uid: account.localId,
       email: (account.email || '').trim().toLowerCase(),

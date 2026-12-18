@@ -9,6 +9,8 @@ import {
   createUserWithEmailAndPassword,
   signInAnonymously,
   updateProfile,
+  sendEmailVerification,
+  reload,
   sendPasswordResetEmail,
   signOut,
 } from 'firebase/auth';
@@ -217,6 +219,8 @@ export {
   createUserWithEmailAndPassword,
   signInAnonymously,
   updateProfile,
+  sendEmailVerification,
+  reload,
   sendPasswordResetEmail,
   signOut,
 };

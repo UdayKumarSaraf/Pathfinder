@@ -94,7 +94,7 @@ async function verifyFirebaseIdTokenOwner(idToken: string): Promise<{ ok: boolea
     const isOwner = email === ADMIN_OWNER_EMAIL;
     const hasRealProvider =
       Array.isArray(account.providerUserInfo) && account.providerUserInfo.length > 0;
-    const verified = isOwner && hasRealProvider;
+    const verified = isOwner && hasRealProvider && Boolean(account.emailVerified);
 
     pruneCache(now);
     verificationCache.set(key, {
