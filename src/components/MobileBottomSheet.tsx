@@ -16,6 +16,7 @@ import {
   Sun,
   UserCircle2,
   X,
+  FolderOpen,
 } from 'lucide-react';
 import {
   ACCENT_META,
@@ -58,9 +59,12 @@ interface MobileBottomSheetProps {
   onOpenPricing: () => void;
   onOpenInstallGuide: () => void;
   onOpenStyleStudio?: () => void;
+  onOpenProjectDocs?: () => void;
+  projectDocsLocked?: boolean;
   showPricing: boolean;
   tierLabel: string;
   displayName: string;
+  profilePhotoUrl?: string;
   isCloudUser: boolean;
   isAppOwner: boolean;
   isInstalled: boolean;
@@ -86,9 +90,12 @@ export function MobileBottomSheet({
   onOpenPricing,
   onOpenInstallGuide,
   onOpenStyleStudio,
+  onOpenProjectDocs,
+  projectDocsLocked = false,
   showPricing,
   tierLabel,
   displayName,
+  profilePhotoUrl,
   isCloudUser,
   isAppOwner,
   isInstalled,
@@ -159,8 +166,15 @@ export function MobileBottomSheet({
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl accent-soft-bg flex items-center justify-center shrink-0">
-                {isCloudUser ? (
+              <div className="w-9 h-9 rounded-xl accent-soft-bg flex items-center justify-center shrink-0 overflow-hidden">
+                {profilePhotoUrl ? (
+                  <img
+                    src={profilePhotoUrl}
+                    alt={displayName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : isCloudUser ? (
                   <Cloud className="w-4 h-4 accent-text" />
                 ) : (
                   <UserCircle2 className="w-4 h-4 accent-text" />
@@ -345,6 +359,22 @@ export function MobileBottomSheet({
                         </button>
                       );
                     })}
+                    {group.id === 'system' && onOpenProjectDocs && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenProjectDocs();
+                        }}
+                        className="min-h-[52px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border bg-slate-50/80 dark:bg-slate-900/70 border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-left active:scale-[0.98]"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <FolderOpen className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          <span className="text-xs font-semibold truncate">Project Docs</span>
+                        </span>
+                        {projectDocsLocked && <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                      </button>
+                    )}
                     {isAppOwner && group.id === 'system' && (
                       <>
                         <button

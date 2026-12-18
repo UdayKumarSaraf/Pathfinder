@@ -7,16 +7,28 @@ export const CLEAN_STARTER_PROFILE_ID = 'personal-workspace-starter';
 export function createEmptyCareerProfileHub(ownerName?: string): CareerProfileHubState {
   return {
     details: {
+      profilePhotoUrl: '',
       fullName: ownerName?.trim() || '',
+      preferredName: '',
+      pronouns: '',
       headline: '',
       email: '',
       phone: '',
       location: '',
+      timezone: '',
+      nationality: '',
+      dateOfBirth: '',
+      personalInterests: [],
+      shortBio: '',
+      characterizationTraits: [],
       linkedinUrl: '',
       githubUrl: '',
       portfolioUrl: '',
+      socialUrl: '',
       currentRole: '',
       desiredRole: '',
+      industry: '',
+      seniorityLevel: '',
       yearsExperience: '',
       workMode: 'flexible',
       targetLocations: '',
@@ -336,6 +348,12 @@ function normalizeProfile(raw: WorkspaceProfile): WorkspaceProfile {
         details: {
           ...emptyHub.details,
           ...(raw.careerProfileHub.details || {}),
+          personalInterests: Array.isArray(raw.careerProfileHub.details?.personalInterests)
+            ? raw.careerProfileHub.details.personalInterests
+            : [],
+          characterizationTraits: Array.isArray(raw.careerProfileHub.details?.characterizationTraits)
+            ? raw.careerProfileHub.details.characterizationTraits
+            : [],
           skills: Array.isArray(raw.careerProfileHub.details?.skills)
             ? raw.careerProfileHub.details.skills
             : [],

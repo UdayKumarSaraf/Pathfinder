@@ -28,6 +28,13 @@ import {
   Globe,
   Compass,
   Award,
+  Camera,
+  Heart,
+  Link2,
+  MapPin,
+  Clock,
+  Quote,
+  User,
 } from 'lucide-react';
 import {
   CareerDocumentItem,
@@ -70,6 +77,7 @@ interface CareerProfileStudioViewProps {
   profile: WorkspaceProfile;
   accountDisplayName?: string;
   accountEmail?: string;
+  accountPhotoUrl?: string;
   onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
   onShowToast?: (text: string, type?: 'success' | 'error') => void;
 }
@@ -143,6 +151,91 @@ const RESUME_TEMPLATES: {
     description: 'Skills-forward architecture & quantified engineering delivery bullets.',
   },
 ];
+
+const MAX_SHORT_BIO_CHARS = 160;
+const MAX_TRAIT_COUNT = 4;
+const MAX_TRAIT_CHARS = 22;
+
+const CURATED_CHARACTERIZATION_TRAITS = [
+  'Systems Builder',
+  'First-Principles',
+  '0→1 Sprinter',
+  'Player-Coach',
+  'Calm Under Fire',
+  'Craft Obsessed',
+  'Data-Driven',
+  'Customer-First',
+  'Bridge Builder',
+  'Relentless Finisher',
+];
+
+const SENIORITY_LEVELS = [
+  '',
+  'Entry / Junior',
+  'Mid-Level',
+  'Senior',
+  'Staff / Principal',
+  'Lead / Manager',
+  'Director / Executive',
+];
+
+function getInitials(name?: string): string {
+  const cleaned = (name || '').trim();
+  if (!cleaned) return 'PF';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
+}
+
+function clipAtWordBoundary(text: string, maxLen: number): string {
+  const trimmed = text.replace(/\s+/g, ' ').trim();
+  if (trimmed.length <= maxLen) return trimmed;
+  const sliced = trimmed.slice(0, maxLen - 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  return `${(lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim()}…`;
+}
+
+async function compressProfilePhoto(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (PNG, JPG, or WEBP).');
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('Please select an image smaller than 10 MB.');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Unable to decode the selected image.'));
+      el.src = objectUrl;
+    });
+
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas image processing is unavailable in this browser.');
+
+    const srcMin = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const sx = Math.max(0, Math.floor(((img.naturalWidth || img.width) - srcMin) / 2));
+    const sy = Math.max(0, Math.floor(((img.naturalHeight || img.height) - srcMin) / 2));
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(img, sx, sy, srcMin, srcMin, 0, 0, size, size);
+
+    const webp = canvas.toDataURL('image/webp', 0.84);
+    if (webp.startsWith('data:image/webp') && webp.length < 75000) {
+      return webp;
+    }
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 function escapeHtml(text: string): string {
   return String(text || '')
@@ -309,16 +402,18 @@ function computeProfileCompleteness(
   documents: CareerDocumentItem[]
 ): number {
   let score = 0;
-  if (details.fullName.trim()) score += 10;
-  if (details.email.trim() || details.phone.trim() || details.location.trim()) score += 10;
-  if (details.headline.trim()) score += 10;
-  if (details.desiredRole.trim()) score += 10;
-  if (details.summary.trim().length >= 20) score += 12;
+  if (details.profilePhotoUrl?.trim()) score += 8;
+  if (details.fullName.trim()) score += 8;
+  if (details.email.trim() || details.phone.trim() || details.location.trim()) score += 8;
+  if ((details.shortBio || '').trim().length >= 25) score += 10;
+  if ((details.characterizationTraits || []).length > 0 || details.headline.trim()) score += 8;
+  if (details.desiredRole.trim()) score += 8;
+  if (details.summary.trim().length >= 20) score += 10;
   if (details.skills.length >= 3) score += 12;
-  if (details.experiences.length > 0) score += 14;
-  if (details.education.length > 0) score += 8;
-  if (documents.some((d) => d.kind === 'resume')) score += 10;
-  if (documents.some((d) => d.kind === 'cover-letter')) score += 4;
+  if (details.experiences.length > 0) score += 12;
+  if (details.education.length > 0) score += 6;
+  if (documents.some((d) => d.kind === 'resume')) score += 8;
+  if (documents.some((d) => d.kind === 'cover-letter')) score += 2;
   return Math.min(100, score);
 }
 
@@ -326,6 +421,7 @@ export function CareerProfileStudioView({
   profile,
   accountDisplayName,
   accountEmail,
+  accountPhotoUrl,
   onUpdateProfile,
   onShowToast,
 }: CareerProfileStudioViewProps) {
@@ -336,18 +432,21 @@ export function CareerProfileStudioView({
       ...base,
       details: {
         ...base.details,
+        profilePhotoUrl: base.details.profilePhotoUrl || (!hasHub ? accountPhotoUrl || '' : ''),
         fullName: hasHub ? base.details.fullName : accountDisplayName || '',
         email: hasHub ? base.details.email : accountEmail || '',
         currentRole: base.details.currentRole || profile.currentRole || '',
         desiredRole: base.details.desiredRole || profile.targetRole || '',
         yearsExperience: base.details.yearsExperience || profile.yearsExperience || '',
         skills: base.details.skills.length > 0 ? base.details.skills : profile.skills || [],
+        personalInterests: base.details.personalInterests || [],
+        characterizationTraits: base.details.characterizationTraits || [],
       },
       documents: base.documents || [],
       optimizationHistory: base.optimizationHistory || [],
       tailoredResumes: base.tailoredResumes || [],
     };
-  }, [profile, accountDisplayName, accountEmail]);
+  }, [profile, accountDisplayName, accountEmail, accountPhotoUrl]);
 
   const [activeTab, setActiveTab] = useState<StudioTab>('profile');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -357,6 +456,16 @@ export function CareerProfileStudioView({
   const [skillsInput, setSkillsInput] = useState(hub.details.skills.join(', '));
   const [certsInput, setCertsInput] = useState(hub.details.certifications.join(', '));
   const [langsInput, setLangsInput] = useState(hub.details.languages.join(', '));
+  const [interestsInput, setInterestsInput] = useState(
+    (hub.details.personalInterests || []).join(', ')
+  );
+  const [customTraitInput, setCustomTraitInput] = useState('');
+  const [photoUrlOpen, setPhotoUrlOpen] = useState(false);
+  const [photoUrlInput, setPhotoUrlInput] = useState('');
+  const [photoProcessing, setPhotoProcessing] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
+  const photoUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [syncToWorkspace, setSyncToWorkspace] = useState(true);
   const [profileSavedFlash, setProfileSavedFlash] = useState(false);
   const [confirmClearProfile, setConfirmClearProfile] = useState(false);
@@ -412,6 +521,7 @@ export function CareerProfileStudioView({
   const lastSyncedSkillsRef = useRef(hub.details.skills.join(', '));
   const lastSyncedCertsRef = useRef(hub.details.certifications.join(', '));
   const lastSyncedLangsRef = useRef(hub.details.languages.join(', '));
+  const lastSyncedInterestsRef = useRef((hub.details.personalInterests || []).join(', '));
 
   // Sync draft when switching workspaces or when external updates happen without active unsaved edits
   useEffect(() => {
@@ -419,15 +529,24 @@ export function CareerProfileStudioView({
     const nextSkills = hub.details.skills.join(', ');
     const nextCerts = hub.details.certifications.join(', ');
     const nextLangs = hub.details.languages.join(', ');
+    const nextInterests = (hub.details.personalInterests || []).join(', ');
     setSkillsInput(nextSkills);
     setCertsInput(nextCerts);
     setLangsInput(nextLangs);
+    setInterestsInput(nextInterests);
+    setPhotoLoadFailed(false);
+    setPhotoError(null);
     lastSyncedDetailsJsonRef.current = JSON.stringify(hub.details);
     lastSyncedSkillsRef.current = nextSkills;
     lastSyncedCertsRef.current = nextCerts;
     lastSyncedLangsRef.current = nextLangs;
+    lastSyncedInterestsRef.current = nextInterests;
     setConfirmClearProfile(false);
   }, [profile.id]);
+
+  useEffect(() => {
+    setPhotoLoadFailed(false);
+  }, [draftDetails.profilePhotoUrl]);
 
   useEffect(() => {
     const incomingJson = JSON.stringify(hub.details);
@@ -436,21 +555,25 @@ export function CareerProfileStudioView({
       JSON.stringify(draftDetails) === lastSyncedDetailsJsonRef.current &&
       skillsInput === lastSyncedSkillsRef.current &&
       certsInput === lastSyncedCertsRef.current &&
-      langsInput === lastSyncedLangsRef.current;
+      langsInput === lastSyncedLangsRef.current &&
+      interestsInput === lastSyncedInterestsRef.current;
     if (isDraftClean) {
       const nextSkills = hub.details.skills.join(', ');
       const nextCerts = hub.details.certifications.join(', ');
       const nextLangs = hub.details.languages.join(', ');
+      const nextInterests = (hub.details.personalInterests || []).join(', ');
       setDraftDetails(hub.details);
       setSkillsInput(nextSkills);
       setCertsInput(nextCerts);
       setLangsInput(nextLangs);
+      setInterestsInput(nextInterests);
       lastSyncedDetailsJsonRef.current = incomingJson;
       lastSyncedSkillsRef.current = nextSkills;
       lastSyncedCertsRef.current = nextCerts;
       lastSyncedLangsRef.current = nextLangs;
+      lastSyncedInterestsRef.current = nextInterests;
     }
-  }, [hub.details, draftDetails, skillsInput, certsInput, langsInput]);
+  }, [hub.details, draftDetails, skillsInput, certsInput, langsInput, interestsInput]);
 
   // ---- TAB 2: Resumes & Cover Letters Vault State ----
   const [docFilter, setDocFilter] = useState<'all' | CareerDocumentKind>('all');
@@ -578,9 +701,19 @@ export function CareerProfileStudioView({
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const parsedInterests = interestsInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     const nextDetails: CareerProfileDetails = {
       ...draftDetails,
+      shortBio: (draftDetails.shortBio || '').slice(0, MAX_SHORT_BIO_CHARS),
+      characterizationTraits: (draftDetails.characterizationTraits || [])
+        .map((t) => t.trim().slice(0, MAX_TRAIT_CHARS))
+        .filter(Boolean)
+        .slice(0, MAX_TRAIT_COUNT),
+      personalInterests: parsedInterests,
       skills: parsedSkills,
       certifications: parsedCerts,
       languages: parsedLangs,
@@ -591,6 +724,7 @@ export function CareerProfileStudioView({
     lastSyncedSkillsRef.current = parsedSkills.join(', ');
     lastSyncedCertsRef.current = parsedCerts.join(', ');
     lastSyncedLangsRef.current = parsedLangs.join(', ');
+    lastSyncedInterestsRef.current = parsedInterests.join(', ');
     if (nextDetails.desiredRole.trim()) {
       setOptDesiredRole(nextDetails.desiredRole.trim());
       setBuilderTargetRole(nextDetails.desiredRole.trim());
@@ -616,7 +750,125 @@ export function CareerProfileStudioView({
     commitHubUpdate((prev) => ({ ...prev, details: nextDetails }), extraPatch);
     setProfileSavedFlash(true);
     window.setTimeout(() => setProfileSavedFlash(false), 2200);
-    onShowToast?.('Career profile saved');
+    onShowToast?.('User profile saved');
+  };
+
+  const handleApplyProfilePhoto = (photoUrl: string, successMessage?: string) => {
+    setPhotoError(null);
+    setPhotoLoadFailed(false);
+    const nextDetails: CareerProfileDetails = {
+      ...draftDetails,
+      profilePhotoUrl: photoUrl,
+    };
+    setDraftDetails(nextDetails);
+    lastSyncedDetailsJsonRef.current = JSON.stringify(nextDetails);
+    commitHubUpdate((prev) => ({
+      ...prev,
+      details: {
+        ...prev.details,
+        profilePhotoUrl: photoUrl,
+      },
+    }));
+    if (successMessage) {
+      onShowToast?.(successMessage);
+    }
+  };
+
+  const handlePhotoFileSelected = async (file?: File) => {
+    if (!file) return;
+    setPhotoProcessing(true);
+    setPhotoError(null);
+    try {
+      const dataUrl = await compressProfilePhoto(file);
+      handleApplyProfilePhoto(dataUrl, 'Profile photo updated');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to process profile photo.';
+      setPhotoError(msg);
+      onShowToast?.(msg, 'error');
+    } finally {
+      setPhotoProcessing(false);
+    }
+  };
+
+  const handleToggleTrait = (trait: string) => {
+    const clean = trait.trim().slice(0, MAX_TRAIT_CHARS);
+    if (!clean) return;
+    setDraftDetails((prev) => {
+      const current = prev.characterizationTraits || [];
+      const exists = current.some((t) => t.toLowerCase() === clean.toLowerCase());
+      if (exists) {
+        return {
+          ...prev,
+          characterizationTraits: current.filter((t) => t.toLowerCase() !== clean.toLowerCase()),
+        };
+      }
+      if (current.length >= MAX_TRAIT_COUNT) {
+        onShowToast?.(`Keep it crisp: up to ${MAX_TRAIT_COUNT} characterization traits.`, 'error');
+        return prev;
+      }
+      return {
+        ...prev,
+        characterizationTraits: [...current, clean],
+      };
+    });
+  };
+
+  const handleAddCustomTrait = () => {
+    const clean = customTraitInput.trim().slice(0, MAX_TRAIT_CHARS);
+    if (!clean) return;
+    const current = draftDetails.characterizationTraits || [];
+    if (current.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setCustomTraitInput('');
+      return;
+    }
+    if (current.length >= MAX_TRAIT_COUNT) {
+      onShowToast?.(`Keep it crisp: maximum ${MAX_TRAIT_COUNT} traits allowed.`, 'error');
+      return;
+    }
+    setDraftDetails((prev) => ({
+      ...prev,
+      characterizationTraits: [...(prev.characterizationTraits || []), clean],
+    }));
+    setCustomTraitInput('');
+  };
+
+  const handleApplyBioStarter = (kind: 'builder' | 'impact' | 'pivot') => {
+    const role =
+      draftDetails.desiredRole.trim() ||
+      draftDetails.currentRole.trim() ||
+      profile.targetRole ||
+      'Builder & Engineer';
+    const current = draftDetails.currentRole.trim() || 'hands-on tech';
+    const exp = draftDetails.yearsExperience.trim();
+    const skillList = skillsInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 2);
+    const interestList = interestsInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const traits = draftDetails.characterizationTraits || [];
+    const trait1 = traits[0] || 'First-principles';
+    const trait2 = traits[1] || 'calm under fire';
+
+    let composed = '';
+    if (kind === 'builder') {
+      const stackText = skillList.length > 0 ? skillList.join(' & ') : 'modern systems';
+      composed = `${role} crafting reliable ${stackText}. ${trait1} mindset — turning messy problems into clean, shipped products.`;
+    } else if (kind === 'impact') {
+      const expLead = exp ? `${exp} ` : '';
+      const stackText = skillList.length > 0 ? skillList.join(', ') : 'architecture & execution';
+      composed = `${expLead}${role} (${trait1}, ${trait2.toLowerCase()}). Obsessed with ${stackText}, clear thinking & measurable outcomes.`;
+    } else {
+      const interestHook = interestList[0] ? ` Off-screen: ${interestList[0].toLowerCase()}.` : '';
+      const stackText = skillList[0] || 'AI & automation';
+      composed = `Channeling ${current} rigor into ${role}. ${trait1} builder powered by ${stackText}.${interestHook}`;
+    }
+
+    const clipped = clipAtWordBoundary(composed, MAX_SHORT_BIO_CHARS);
+    setDraftDetails((prev) => ({ ...prev, shortBio: clipped }));
   };
 
   const syncLocalFormFromProfile = (nextProfile: WorkspaceProfile) => {
@@ -628,14 +880,17 @@ export function CareerProfileStudioView({
     const nextSkills = nextDetails.skills.join(', ');
     const nextCerts = nextDetails.certifications.join(', ');
     const nextLangs = nextDetails.languages.join(', ');
+    const nextInterests = (nextDetails.personalInterests || []).join(', ');
     setDraftDetails(nextDetails);
     setSkillsInput(nextSkills);
     setCertsInput(nextCerts);
     setLangsInput(nextLangs);
+    setInterestsInput(nextInterests);
     lastSyncedDetailsJsonRef.current = JSON.stringify(nextDetails);
     lastSyncedSkillsRef.current = nextSkills;
     lastSyncedCertsRef.current = nextCerts;
     lastSyncedLangsRef.current = nextLangs;
+    lastSyncedInterestsRef.current = nextInterests;
     setOptDesiredRole(nextDetails.desiredRole || nextProfile.targetRole || '');
     setBuilderTargetRole(nextDetails.desiredRole || nextProfile.targetRole || '');
     setOptResumeId(nextPrimary?.id || '');
@@ -1287,24 +1542,52 @@ export function CareerProfileStudioView({
       {/* ==================== TOP HEADER & TAB BAR ==================== */}
       <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-semibold accent-text uppercase tracking-wide">
-                Career Profile &amp; AI Resume Studio
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>Available for Guest, New &amp; Signed-In Users</span>
+          <div className="flex items-start gap-4 min-w-0">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 shadow-xs">
+              {draftDetails.profilePhotoUrl && !photoLoadFailed ? (
+                <img
+                  src={draftDetails.profilePhotoUrl}
+                  alt={draftDetails.fullName || 'User profile photo'}
+                  referrerPolicy="no-referrer"
+                  onError={() => setPhotoLoadFailed(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="font-display text-lg font-bold accent-text">
+                  {getInitials(draftDetails.preferredName || draftDetails.fullName || accountDisplayName)}
+                </span>
+              )}
             </div>
-            <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
-              {draftDetails.fullName
-                ? `${draftDetails.fullName}'s Career Profile & Resumes`
-                : 'Your Career Profile, Resumes & AI Builder'}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
-              Manage your complete career profile, store and edit multiple resumes &amp; cover letters,
-              optimize for your desired role, and build ATS-ready resumes grounded in Harvard OCS &amp;
-              global institutional standards.
-            </p>
+
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span className="font-semibold accent-text uppercase tracking-wide">
+                  User Profile, Identity &amp; AI Resume Studio
+                </span>
+                {draftDetails.pronouns?.trim() && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{draftDetails.pronouns.trim()}</span>
+                  </>
+                )}
+                {draftDetails.location?.trim() && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{draftDetails.location.trim()}</span>
+                  </>
+                )}
+              </div>
+              <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">
+                {draftDetails.fullName
+                  ? `${draftDetails.fullName}'s Profile & Career Studio`
+                  : 'Your Profile, Resumes & AI Builder'}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
+                {draftDetails.shortBio?.trim()
+                  ? draftDetails.shortBio.trim()
+                  : 'Add your profile photo, crisp 160-character bio, personal & professional details, and ATS-ready resumes grounded in institutional standards.'}
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -1760,12 +2043,435 @@ export function CareerProfileStudioView({
             </div>
           )}
 
-          {/* Identity & Contact */}
+          {/* Identity Hero: Profile Photo, Live Preview & Crisp Short Bio (160 chars) */}
+          <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <Camera className="w-4 h-4 accent-text" />
+                  Profile Photo &amp; Short, Crisp Bio
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Craft a memorable first impression with a portrait, a tight {MAX_SHORT_BIO_CHARS}-character bio, and up to {MAX_TRAIT_COUNT} crisp characterization traits.
+                </p>
+              </div>
+              <span className="text-xs font-mono-num text-slate-500 dark:text-slate-400">
+                Max {MAX_SHORT_BIO_CHARS} chars · Max {MAX_TRAIT_COUNT} traits
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left Column: Photo Uploader + Compact Identity Card */}
+              <div className="lg:col-span-5 space-y-4 min-w-0">
+                <input
+                  ref={photoUploadInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/jpg"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    void handlePhotoFileSelected(file);
+                  }}
+                />
+
+                <div className="flex items-start gap-4">
+                  <button
+                    type="button"
+                    onClick={() => photoUploadInputRef.current?.click()}
+                    aria-label="Upload profile photo"
+                    className="group relative w-22 h-22 sm:w-24 sm:h-24 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    {draftDetails.profilePhotoUrl && !photoLoadFailed ? (
+                      <img
+                        src={draftDetails.profilePhotoUrl}
+                        alt={draftDetails.fullName || 'Profile photo'}
+                        referrerPolicy="no-referrer"
+                        onError={() => setPhotoLoadFailed(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="font-display text-2xl font-bold accent-text">
+                        {getInitials(
+                          draftDetails.preferredName || draftDetails.fullName || accountDisplayName
+                        )}
+                      </span>
+                    )}
+                    <span className="absolute inset-0 bg-slate-950/50 text-white opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+                      {photoProcessing ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Camera className="w-4 h-4" />
+                      )}
+                      <span>{draftDetails.profilePhotoUrl ? 'Change' : 'Upload'}</span>
+                    </span>
+                  </button>
+
+                  <div className="space-y-2 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => photoUploadInputRef.current?.click()}
+                        disabled={photoProcessing}
+                        className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg accent-bg text-white text-xs font-semibold hover:opacity-95 disabled:opacity-50"
+                      >
+                        {photoProcessing ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        <span>{draftDetails.profilePhotoUrl ? 'Replace Photo' : 'Upload Photo'}</span>
+                      </button>
+
+                      {accountPhotoUrl && draftDetails.profilePhotoUrl !== accountPhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleApplyProfilePhoto(accountPhotoUrl, 'Imported Google account photo')
+                          }
+                          className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          <span>Use Google Photo</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoUrlOpen((v) => !v);
+                          setPhotoUrlInput(
+                            draftDetails.profilePhotoUrl?.startsWith('http')
+                              ? draftDetails.profilePhotoUrl
+                              : ''
+                          );
+                        }}
+                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>URL</span>
+                      </button>
+
+                      {draftDetails.profilePhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleApplyProfilePhoto('', 'Profile photo removed')}
+                          className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Remove</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      PNG, JPG, or WEBP — auto-cropped square &amp; optimized for cloud sync.
+                    </p>
+
+                    {photoUrlOpen && (
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <input
+                          type="url"
+                          value={photoUrlInput}
+                          onChange={(e) => setPhotoUrlInput(e.target.value)}
+                          placeholder="https://example.com/avatar.jpg"
+                          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cleaned = photoUrlInput.trim();
+                            if (!cleaned) return;
+                            handleApplyProfilePhoto(cleaned, 'Profile photo URL applied');
+                            setPhotoUrlOpen(false);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg accent-bg text-white text-xs font-semibold shrink-0"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    )}
+
+                    {photoError && (
+                      <p className="text-[11px] text-red-600 dark:text-red-400">{photoError}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Clean Live Card Snapshot */}
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      Live Profile Snapshot
+                    </span>
+                    <span className="font-mono-num">
+                      {draftDetails.workMode
+                        ? `${draftDetails.workMode.charAt(0).toUpperCase()}${draftDetails.workMode.slice(1)}`
+                        : 'Flexible'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {draftDetails.fullName || accountDisplayName || 'Your Name'}
+                      </span>
+                      {draftDetails.preferredName?.trim() &&
+                        draftDetails.preferredName.trim() !== draftDetails.fullName.trim() && (
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            (“{draftDetails.preferredName.trim()}”)
+                          </span>
+                        )}
+                      {draftDetails.pronouns?.trim() && (
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                          {draftDetails.pronouns.trim()}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs font-medium accent-text">
+                      {draftDetails.headline.trim() ||
+                        draftDetails.desiredRole.trim() ||
+                        draftDetails.currentRole.trim() ||
+                        'Add a crisp professional headline'}
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed italic">
+                    {draftDetails.shortBio?.trim()
+                      ? `“${draftDetails.shortBio.trim()}”`
+                      : '“Write a short 160-character bio on the right to capture who you are and what you build.”'}
+                  </p>
+
+                  {(draftDetails.characterizationTraits || []).length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      {(draftDetails.characterizationTraits || []).map((trait, idx) => (
+                        <React.Fragment key={trait}>
+                          {idx > 0 && (
+                            <span className="text-slate-400 font-normal" aria-hidden="true">
+                              ·
+                            </span>
+                          )}
+                          <span>{trait}</span>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  )}
+
+                  {(draftDetails.location.trim() ||
+                    interestsInput.trim() ||
+                    langsInput.trim()) && (
+                    <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {draftDetails.location.trim() && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          {draftDetails.location.trim()}
+                        </span>
+                      )}
+                      {draftDetails.timezone?.trim() && (
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          {draftDetails.timezone.trim()}
+                        </span>
+                      )}
+                      {interestsInput.trim() && (
+                        <span className="inline-flex items-center gap-1">
+                          <Heart className="w-3 h-3 shrink-0" />
+                          {interestsInput
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                            .slice(0, 3)
+                            .join(', ')}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Column: Short & Crisp Bio Editor + Characterization Traits */}
+              <div className="lg:col-span-7 space-y-4 min-w-0">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor="short-crisp-bio"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                    >
+                      <Quote className="w-3.5 h-3.5 accent-text" />
+                      Interesting Short Bio (Limited to {MAX_SHORT_BIO_CHARS} characters)
+                    </label>
+                    {(() => {
+                      const len = (draftDetails.shortBio || '').length;
+                      const words = (draftDetails.shortBio || '').trim().split(/\s+/).filter(Boolean)
+                        .length;
+                      const tone =
+                        len >= MAX_SHORT_BIO_CHARS
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : len >= 60
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-500 dark:text-slate-400';
+                      return (
+                        <span className={`font-mono-num text-[11px] font-semibold ${tone}`}>
+                          {len} / {MAX_SHORT_BIO_CHARS} chars · {words} word{words === 1 ? '' : 's'}
+                        </span>
+                      );
+                    })()}
+                  </div>
+
+                  <textarea
+                    id="short-crisp-bio"
+                    rows={3}
+                    maxLength={MAX_SHORT_BIO_CHARS}
+                    value={draftDetails.shortBio || ''}
+                    onChange={(e) =>
+                      setDraftDetails((p) => ({
+                        ...p,
+                        shortBio: e.target.value.slice(0, MAX_SHORT_BIO_CHARS),
+                      }))
+                    }
+                    placeholder="e.g., Systems engineer turning messy RPA workflows into reliable LLM agents. Calm under pressure, marathon runner, fluent in TypeScript & Python."
+                    className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                  />
+
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 mr-0.5">
+                        Crisp Starters:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyBioStarter('builder')}
+                        className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        Builder Hook
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyBioStarter('impact')}
+                        className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        Impact Punch
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyBioStarter('pivot')}
+                        className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        Career Pivot
+                      </button>
+                    </div>
+
+                    {(draftDetails.shortBio || '').length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setDraftDetails((p) => ({ ...p, shortBio: '' }))}
+                        className="text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      >
+                        Clear Bio
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Crisp Characterization Traits (Capped at 4) */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      Crisp Characterization Traits
+                    </span>
+                    <span className="font-mono-num text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      {(draftDetails.characterizationTraits || []).length} / {MAX_TRAIT_COUNT} selected
+                    </span>
+                  </div>
+
+                  {/* Selected Traits */}
+                  {(draftDetails.characterizationTraits || []).length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(draftDetails.characterizationTraits || []).map((trait) => (
+                        <button
+                          key={trait}
+                          type="button"
+                          onClick={() => handleToggleTrait(trait)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg accent-soft-bg accent-text border accent-border text-xs font-semibold"
+                        >
+                          <span>{trait}</span>
+                          <X className="w-3 h-3 opacity-80" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Quick Add Custom Trait + Curated Trait Presets */}
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={MAX_TRAIT_CHARS}
+                      value={customTraitInput}
+                      onChange={(e) => setCustomTraitInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomTrait();
+                        }
+                      }}
+                      placeholder={`Add custom crisp trait (max ${MAX_TRAIT_CHARS} chars)…`}
+                      className="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomTrait}
+                      disabled={
+                        !customTraitInput.trim() ||
+                        (draftDetails.characterizationTraits || []).length >= MAX_TRAIT_COUNT
+                      }
+                      className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {CURATED_CHARACTERIZATION_TRAITS.map((trait) => {
+                      const active = (draftDetails.characterizationTraits || []).some(
+                        (t) => t.toLowerCase() === trait.toLowerCase()
+                      );
+                      const atCap =
+                        !active &&
+                        (draftDetails.characterizationTraits || []).length >= MAX_TRAIT_COUNT;
+                      return (
+                        <button
+                          key={trait}
+                          type="button"
+                          disabled={atCap}
+                          onClick={() => handleToggleTrait(trait)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                            active
+                              ? 'accent-soft-bg accent-text accent-border font-semibold'
+                              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-40'
+                          }`}
+                        >
+                          {active ? `✓ ${trait}` : `+ ${trait}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Personal Details */}
           <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-            <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <UserCircle2 className="w-4 h-4 accent-text" />
-              Identity, Contact &amp; Online Links
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <User className="w-4 h-4 accent-text" />
+                Personal Details
+              </h2>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Private personal background — stays inside your workspace unless included
+              </span>
+            </div>
+
             <div className="auto-grid-sm gap-3.5">
               <div className="min-w-0">
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1776,24 +2482,36 @@ export function CareerProfileStudioView({
                   value={draftDetails.fullName}
                   onChange={(e) => setDraftDetails((p) => ({ ...p, fullName: e.target.value }))}
                   placeholder="e.g., Alex Morgan"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                 />
               </div>
               <div className="min-w-0">
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Professional Headline
+                  Preferred / Display Name
                 </label>
                 <input
                   type="text"
-                  value={draftDetails.headline}
-                  onChange={(e) => setDraftDetails((p) => ({ ...p, headline: e.target.value }))}
-                  placeholder="e.g., Senior Software & Applied AI Engineer | Distributed Systems & LLM Workflows"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                  value={draftDetails.preferredName || ''}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, preferredName: e.target.value }))}
+                  placeholder="e.g., Alex"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Email
+                  Pronouns (optional)
+                </label>
+                <input
+                  type="text"
+                  value={draftDetails.pronouns || ''}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, pronouns: e.target.value }))}
+                  placeholder="e.g., he/him, she/her, they/them"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Personal Email
                 </label>
                 <input
                   type="email"
@@ -1805,7 +2523,7 @@ export function CareerProfileStudioView({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Phone
+                  Phone Number
                 </label>
                 <input
                   type="text"
@@ -1817,62 +2535,98 @@ export function CareerProfileStudioView({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Current Location
+                  City &amp; Country
                 </label>
                 <input
                   type="text"
                   value={draftDetails.location}
                   onChange={(e) => setDraftDetails((p) => ({ ...p, location: e.target.value }))}
-                  placeholder="City, Country"
+                  placeholder="e.g., Bengaluru, India"
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  LinkedIn URL
+                  Time Zone
                 </label>
                 <input
                   type="text"
-                  value={draftDetails.linkedinUrl}
-                  onChange={(e) => setDraftDetails((p) => ({ ...p, linkedinUrl: e.target.value }))}
-                  placeholder="https://linkedin.com/in/..."
+                  value={draftDetails.timezone || ''}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, timezone: e.target.value }))}
+                  placeholder="e.g., IST (UTC+5:30) / CET"
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  GitHub URL
+                  Nationality / Home Region
                 </label>
                 <input
                   type="text"
-                  value={draftDetails.githubUrl}
-                  onChange={(e) => setDraftDetails((p) => ({ ...p, githubUrl: e.target.value }))}
-                  placeholder="https://github.com/..."
+                  value={draftDetails.nationality || ''}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, nationality: e.target.value }))}
+                  placeholder="e.g., India, Germany, US"
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Portfolio / Website
+                  Date of Birth / Birth Year (optional)
                 </label>
                 <input
                   type="text"
-                  value={draftDetails.portfolioUrl}
-                  onChange={(e) => setDraftDetails((p) => ({ ...p, portfolioUrl: e.target.value }))}
-                  placeholder="https://yourportfolio.dev"
+                  value={draftDetails.dateOfBirth || ''}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, dateOfBirth: e.target.value }))}
+                  placeholder="e.g., 1998 or YYYY-MM-DD"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Languages Spoken (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={langsInput}
+                  onChange={(e) => setLangsInput(e.target.value)}
+                  placeholder="English (Fluent), German (A2)"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Personal Interests &amp; Hobbies (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={interestsInput}
+                  onChange={(e) => setInterestsInput(e.target.value)}
+                  placeholder="Chess, Trail Running, Open Source, Coffee"
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                 />
               </div>
             </div>
           </section>
 
-          {/* Role Targeting & Career Preferences */}
+          {/* Professional Details & Online Links */}
           <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
             <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <Briefcase className="w-4 h-4 accent-text" />
-              Role Target, Preferences &amp; Summary
+              Professional Details &amp; Online Links
             </h2>
             <div className="auto-grid-sm gap-3.5">
+              <div className="min-w-0">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Professional Headline
+                </label>
+                <input
+                  type="text"
+                  value={draftDetails.headline}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, headline: e.target.value }))}
+                  placeholder="e.g., Senior Software & Applied AI Engineer | Distributed Systems"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Current Role
@@ -1896,6 +2650,36 @@ export function CareerProfileStudioView({
                   placeholder="e.g., Applied AI Engineer"
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Industry / Domain
+                </label>
+                <input
+                  type="text"
+                  value={draftDetails.industry || ''}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, industry: e.target.value }))}
+                  placeholder="e.g., Applied AI, SaaS, FinTech"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Seniority Level
+                </label>
+                <select
+                  value={draftDetails.seniorityLevel || ''}
+                  onChange={(e) =>
+                    setDraftDetails((p) => ({ ...p, seniorityLevel: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                >
+                  {SENIORITY_LEVELS.map((lvl) => (
+                    <option key={lvl || 'unset'} value={lvl}>
+                      {lvl || 'Select seniority level…'}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1984,17 +2768,65 @@ export function CareerProfileStudioView({
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  LinkedIn URL
+                </label>
+                <input
+                  type="text"
+                  value={draftDetails.linkedinUrl}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, linkedinUrl: e.target.value }))}
+                  placeholder="https://linkedin.com/in/..."
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  GitHub URL
+                </label>
+                <input
+                  type="text"
+                  value={draftDetails.githubUrl}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, githubUrl: e.target.value }))}
+                  placeholder="https://github.com/..."
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Portfolio / Website
+                </label>
+                <input
+                  type="text"
+                  value={draftDetails.portfolioUrl}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, portfolioUrl: e.target.value }))}
+                  placeholder="https://yourportfolio.dev"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  X / Other Social URL
+                </label>
+                <input
+                  type="text"
+                  value={draftDetails.socialUrl || ''}
+                  onChange={(e) => setDraftDetails((p) => ({ ...p, socialUrl: e.target.value }))}
+                  placeholder="https://x.com/..."
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
+                />
+              </div>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Professional Summary
+                Detailed Professional Summary (for Resumes &amp; AI Optimizer)
               </label>
               <textarea
                 rows={3}
                 value={draftDetails.summary}
                 onChange={(e) => setDraftDetails((p) => ({ ...p, summary: e.target.value }))}
-                placeholder="Write a crisp 2–4 sentence summary highlighting your domain experience, measurable outcomes, and what you're targeting next..."
+                placeholder="Write a 2–4 sentence career summary highlighting domain experience, measurable outcomes, and what you're targeting next..."
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
               />
               <LexiconCoachBar
@@ -2033,18 +2865,6 @@ export function CareerProfileStudioView({
                   value={certsInput}
                   onChange={(e) => setCertsInput(e.target.value)}
                   placeholder="AWS SAA, PMP, UiPath Advanced"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Languages (comma-separated)
-                </label>
-                <input
-                  type="text"
-                  value={langsInput}
-                  onChange={(e) => setLangsInput(e.target.value)}
-                  placeholder="English (Fluent), German (A2)"
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 accent-ring"
                 />
               </div>

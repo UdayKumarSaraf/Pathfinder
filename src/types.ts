@@ -489,16 +489,28 @@ export interface CareerEducationItem {
 }
 
 export interface CareerProfileDetails {
+  profilePhotoUrl?: string;
   fullName: string;
+  preferredName?: string;
+  pronouns?: string;
   headline: string;
   email: string;
   phone: string;
   location: string;
+  timezone?: string;
+  nationality?: string;
+  dateOfBirth?: string;
+  personalInterests?: string[];
+  shortBio?: string;
+  characterizationTraits?: string[];
   linkedinUrl: string;
   githubUrl: string;
   portfolioUrl: string;
+  socialUrl?: string;
   currentRole: string;
   desiredRole: string;
+  industry?: string;
+  seniorityLevel?: string;
   yearsExperience: string;
   workMode: CareerWorkMode;
   targetLocations: string;

@@ -15,7 +15,8 @@ export type FeatureKey =
   | 'ats'
   | 'interview'
   | 'mindset'
-  | 'ai-support';
+  | 'ai-support'
+  | 'project-docs';
 
 export interface FeatureControl {
   key: FeatureKey;

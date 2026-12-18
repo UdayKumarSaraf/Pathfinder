@@ -243,6 +243,17 @@ function createDefaultPlatformConfig(): PlatformConfig {
         enabled: true,
         tier: 'free',
       },
+      'project-docs': {
+        key: 'project-docs',
+        label: 'End-to-End Project Documentation & ZIP',
+        category: 'Learn & Build',
+        description:
+          'Complete enterprise SDLC project folder (BRD, SRS, PDD, SDD, TDD, All Testing & Deployment ZIP) for Paid/Premium plans (max 2 downloads/user; unlimited for Admin).',
+        enabledFree: false,
+        enabledPaid: true,
+        enabled: true,
+        tier: 'paid',
+      },
     },
     plans: {
       free: {
@@ -1516,5 +1527,9 @@ INSTRUCTIONS:
     return res.json({ tickets: mine });
   });
 
-  return { resolveUserEntitlement };
+  return {
+    resolveUserEntitlement,
+    getPlatformConfig: () => store.config,
+    isPortalBearerValid: (req: express.Request) => Boolean(getValidPortalSession(req)),
+  };
 }

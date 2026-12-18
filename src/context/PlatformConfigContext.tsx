@@ -149,8 +149,8 @@ export function PlatformConfigProvider({ children }: { children: React.ReactNode
         return { allowed: false, reason: 'disabled', feature };
       }
 
-      // Paid-exclusive Well-Kept Secrets academy stays gated for Free users unless Admin enables Free access
-      if (key === 'well-kept-secrets' && !freeEnabled) {
+      // Paid-exclusive modules stay gated for Free users unless Admin explicitly enables Free access
+      if ((key === 'well-kept-secrets' || key === 'project-docs') && !freeEnabled) {
         return { allowed: false, reason: 'paid-required', feature };
       }
 

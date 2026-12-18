@@ -9,6 +9,7 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { registerPlatformControlRoutes } from './server/platformControl.ts';
 import { registerWorkspaceSuiteRoutes } from './server/workspaceSuite.ts';
+import { registerProjectDocsRoutes } from './server/projectDocs.ts';
 import { requireOwnerFirebaseAuth } from './server/ownerAuth.ts';
 import {
   analyzeCareerTextWithLexicon,
@@ -1221,6 +1222,18 @@ async function startServer() {
   // Register Tier-Gated Google Workspace Suite Entitlements, Chat Webhook Relay & Metadata Cache
   registerWorkspaceSuiteRoutes(app, {
     resolveUserEntitlement: platformControl.resolveUserEntitlement,
+  });
+
+  // Register End-to-End SDLC Project Documentation Browser & ZIP Bundle Download (Paid/Premium max 2 downloads; Admin unlimited)
+  registerProjectDocsRoutes(app, {
+    resolveUserEntitlement: platformControl.resolveUserEntitlement,
+    getPlatformConfig: platformControl.getPlatformConfig,
+    isPortalBearerValid: platformControl.isPortalBearerValid,
+    isMonitorBearerValid: (req) => {
+      const token = extractBearerToken(req);
+      const session = token ? adminSessions.get(token) : undefined;
+      return Boolean(session && session.expiresAt > Date.now());
+    },
   });
 
   // 1. Generate complete custom workspace from onboarding wizard

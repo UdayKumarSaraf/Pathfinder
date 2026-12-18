@@ -38,6 +38,8 @@ import {
   Search,
   ListChecks,
   Compass,
+  FolderOpen,
+  Lock,
 } from 'lucide-react';
 import {
   COACH_TONE_META,
@@ -74,6 +76,8 @@ interface OverviewDashboardViewProps {
   onRenameProfile?: (id: string, nextName: string) => void;
   onDeleteProfile?: (id: string) => void;
   onOpenSettings?: () => void;
+  onOpenProjectDocs?: () => void;
+  projectDocsLocked?: boolean;
 }
 
 interface FeatureCardItem {
@@ -289,6 +293,8 @@ export function OverviewDashboardView({
   onRenameProfile,
   onDeleteProfile,
   onOpenSettings,
+  onOpenProjectDocs,
+  projectDocsLocked = false,
 }: OverviewDashboardViewProps) {
   const [dashboardTab, setDashboardTab] = useState<'monitor' | 'status-ledger' | 'directory'>(
     'monitor'
@@ -836,6 +842,18 @@ export function OverviewDashboardView({
                 All ({allProfiles.length})
               </button>
             </div>
+
+            {onOpenProjectDocs && (
+              <button
+                type="button"
+                onClick={onOpenProjectDocs}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Project Docs (.zip)</span>
+                {projectDocsLocked && <Lock className="w-3 h-3 text-amber-500 shrink-0" />}
+              </button>
+            )}
 
             <button
               type="button"

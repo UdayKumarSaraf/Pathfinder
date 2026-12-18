@@ -35,6 +35,7 @@ import {
   Calendar,
   Search,
   X,
+  Archive,
 } from 'lucide-react';
 import {
   AdminPortalAuthStatus,
@@ -103,6 +104,7 @@ export function SeparateAdminPortal({
   const [qaLoading, setQaLoading] = useState(false);
   const [qaRunning, setQaRunning] = useState(false);
   const [qaDownloading, setQaDownloading] = useState(false);
+  const [docsZipDownloading, setDocsZipDownloading] = useState(false);
 
   // Per-Feature Access Control responsive filters
   const [featureSearch, setFeatureSearch] = useState('');
@@ -2257,6 +2259,51 @@ export function SeparateAdminPortal({
                       <Download className="w-3.5 h-3.5" />
                     )}
                     <span>Download Excel Workbook (.xlsx)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!token || docsZipDownloading}
+                    onClick={async () => {
+                      if (!token) return;
+                      setDocsZipDownloading(true);
+                      try {
+                        const res = await fetch('/api/docs/download-project-bundle', {
+                          headers: { Authorization: `Bearer ${token}` },
+                        });
+                        if (!res.ok) {
+                          const errBody = (await res.json().catch(() => ({}))) as {
+                            error?: string;
+                          };
+                          throw new Error(errBody.error || 'Failed to download Project Docs ZIP.');
+                        }
+                        const blob = await res.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'PathFinder-Studio-Project-Documentation.zip';
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+                        flashNotice('Downloaded PathFinder-Studio-Project-Documentation.zip (Admin Unlimited)');
+                      } catch (err) {
+                        flashNotice(
+                          err instanceof Error ? err.message : 'Download failed.',
+                          'error'
+                        );
+                      } finally {
+                        setDocsZipDownloading(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                  >
+                    {docsZipDownloading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Archive className="w-3.5 h-3.5" />
+                    )}
+                    <span>Download Project Docs (.zip · Unlimited)</span>
                   </button>
                 </div>
               </div>
