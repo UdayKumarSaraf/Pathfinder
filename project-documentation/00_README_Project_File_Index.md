@@ -54,7 +54,7 @@ This repository folder (`PathFinder-Studio-Project-Documentation`) contains the 
 | `PF-QA-017` | `17_Master_Test_Plan_and_QA_Strategy.md` | Test pyramid, scope, entry/exit criteria, defect severity SLAs, environment matrix |
 | `PF-QA-018` | `18_Unit_and_Component_Testing_Specification.md` | Deterministic scoring, JSON parser/repair, framework prioritization, and React component unit checks |
 | `PF-QA-019` | `19_Integration_and_API_Contract_Testing.md` | Express <-> Gemini SDK, Firebase Auth lookup, Google Workspace OAuth, SSE stream integration suite |
-| `PF-QA-020` | `20_System_and_End_to_End_E2E_Testing.md` | Live automated suite (`scripts/e2e-test.mjs`), 15 SPA routes, 18+ E2E scenarios |
+| `PF-QA-020` | `20_System_and_End_to_End_E2E_Testing.md` | Live automated suite (`scripts/e2e-test.mjs`), 15 SPA routes, 22 E2E checks + 52 Master QA suite cases |
 | `PF-QA-021` | `21_UI_Responsive_Accessibility_and_CrossBrowser_Testing.md` | Breakpoint matrix (`320px`..`1440px+`), portrait/landscape, touch targets (`44px`), swipe & WCAG AA |
 | `PF-QA-022` | `22_Performance_Load_Stress_and_Scalability_Testing.md` | Bundle code-splitting, API P50/P95 targets, AI timeout/503 fallback resilience, `429` backpressure |
 | `PF-QA-023` | `23_Security_VAPT_and_Firestore_Adversarial_Testing.md` | OWASP Top 10 checks, Firestore `firestore.rules.test.ts` adversarial suite, auth bypass & rate limiting |

@@ -326,6 +326,7 @@ function getAiClient(): GoogleGenAI {
       return { text } as Awaited<ReturnType<typeof rawGenerateContent>>;
     };
 
+    const callStartedAt = Date.now();
     const runFallback = async () => {
       const fallbackConfig = reqObj.config ? { ...reqObj.config } : undefined;
       if (fallbackConfig && 'thinkingConfig' in fallbackConfig) {
@@ -340,13 +341,14 @@ function getAiClient(): GoogleGenAI {
       try {
         const fallbackResp = await withTimeout(
           rawGenerateContent(fallbackParams),
-          60000,
+          65000,
           'Gemini fallback request'
         );
         return normalizeResponse(fallbackResp);
       } catch (fallbackErr: unknown) {
         const fbStatus = getErrorStatusCode(fallbackErr);
-        if (fbStatus === 503 || fbStatus === 500 || fbStatus === 502 || fbStatus === 504) {
+        const withinBudget = Date.now() - callStartedAt < 95000;
+        if (withinBudget && (fbStatus === 503 || fbStatus === 500 || fbStatus === 502 || fbStatus === 504)) {
           const interResp = await runInteractionsFallback();
           if (interResp) return interResp;
         }
@@ -359,10 +361,21 @@ function getAiClient(): GoogleGenAI {
       return runFallback();
     }
 
+    const effectiveParams =
+      isPrimaryModel && !hasTools && !reqObj.config?.thinkingConfig
+        ? ({
+            ...params,
+            config: {
+              ...(reqObj.config || {}),
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            },
+          } as Parameters<typeof rawGenerateContent>[0])
+        : params;
+
     try {
       const resp = await withTimeout(
-        rawGenerateContent(params),
-        isPrimaryModel && !hasTools ? 12000 : 60000,
+        rawGenerateContent(effectiveParams),
+        isPrimaryModel && !hasTools ? 20000 : 65000,
         'Gemini request'
       );
       return normalizeResponse(resp);
@@ -2085,7 +2098,7 @@ CRITICAL TRUTHFULNESS & QUALITY RULES:
 2. Follow Harvard Office of Career Services (OCS) standards: lead every bullet with a strong action verb, show scope/tools, and quantify impact (if an impact metric is missing from source text, insert a bracketed cue like "[Add metric: e.g., X% reduction]" rather than inventing a fake number).
 3. Weave exact high-value keywords from the Job Description AND the selected authoritative institutional standards naturally into the Summary, Core Skills, and Experience bullets where honestly supported by the candidate's background.
 4. For important JD or institutional keywords that are NOT evidenced in the candidate's real background, DO NOT falsely claim them—list them in missingJdKeywords with honest guidance on how to bridge or verify them.
-5. Produce both structured JSON sections AND a clean, ATS-safe Markdown resume (single-column, clean headings, zero tables/icons/graphics).`;
+5. Produce concise structured JSON sections preserving 100% factual accuracy.`;
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
@@ -2094,6 +2107,7 @@ CRITICAL TRUTHFULNESS & QUALITY RULES:
           config: {
             systemInstruction:
               'Build crisp, single-column ATS-gold resumes adhering to Harvard OCS and global institutional competency standards. Preserve 100% factual integrity.',
+            maxOutputTokens: 2800,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -2177,7 +2191,6 @@ CRITICAL TRUTHFULNESS & QUALITY RULES:
                     'projectsAndCertifications',
                   ],
                 },
-                markdownContent: { type: Type.STRING },
               },
               required: [
                 'title',
@@ -2187,7 +2200,6 @@ CRITICAL TRUTHFULNESS & QUALITY RULES:
                 'appliedKeywords',
                 'missingJdKeywords',
                 'structured',
-                'markdownContent',
               ],
             },
           },
@@ -2195,8 +2207,45 @@ CRITICAL TRUTHFULNESS & QUALITY RULES:
       );
 
       const text = (response.text ?? '{}').trim();
-      const parsed = safeParseAiJson(text);
-      return res.json(parsed);
+      const parsed = safeParseAiJson<Record<string, any>>(text);
+      const st = parsed.structured || {};
+      const expMd = Array.isArray(st.experience)
+        ? st.experience
+            .map(
+              (ex: any) =>
+                `### ${ex.role || ''} — ${ex.company || ''}${ex.location ? ` (${ex.location})` : ''}${ex.duration ? ` | ${ex.duration}` : ''}\n${Array.isArray(ex.bullets) ? ex.bullets.map((b: string) => `- ${b}`).join('\n') : ''}`
+            )
+            .join('\n\n')
+        : '';
+      const eduMd = Array.isArray(st.education)
+        ? st.education
+            .map(
+              (ed: any) =>
+                `- **${ed.degree || ''}**, ${ed.institution || ''}${ed.year ? ` (${ed.year})` : ''}${ed.details ? ` — ${ed.details}` : ''}`
+            )
+            .join('\n')
+        : '';
+      const synthesizedMd = [
+        st.fullName ? `# ${st.fullName}` : '',
+        st.headline ? `**${st.headline}**` : '',
+        st.contactLine || '',
+        st.summary ? `## Professional Summary\n${st.summary}` : '',
+        Array.isArray(st.coreSkills) && st.coreSkills.length > 0
+          ? `## Core Skills\n${st.coreSkills.join(' · ')}`
+          : '',
+        expMd ? `## Experience\n${expMd}` : '',
+        eduMd ? `## Education\n${eduMd}` : '',
+        Array.isArray(st.projectsAndCertifications) && st.projectsAndCertifications.length > 0
+          ? `## Projects & Certifications\n${st.projectsAndCertifications.map((p: string) => `- ${p}`).join('\n')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      const markdownContent = String(parsed.markdownContent || synthesizedMd).trim();
+      return res.json({
+        ...parsed,
+        markdownContent,
+      });
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -2315,7 +2364,6 @@ ${cleanCv.slice(0, 12000) || JSON.stringify(profileDetails || {}, null, 2).slice
                 extractedKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
                 quantifiedBulletsPct: { type: Type.INTEGER },
                 grammarAndToneNotes: { type: Type.ARRAY, items: { type: Type.STRING } },
-                markdownResume: { type: Type.STRING },
               },
               required: [
                 'modeLabel',
@@ -2331,7 +2379,6 @@ ${cleanCv.slice(0, 12000) || JSON.stringify(profileDetails || {}, null, 2).slice
                 'extractedKeywords',
                 'quantifiedBulletsPct',
                 'grammarAndToneNotes',
-                'markdownResume',
               ],
             },
           },
@@ -2339,6 +2386,20 @@ ${cleanCv.slice(0, 12000) || JSON.stringify(profileDetails || {}, null, 2).slice
       );
 
       const parsed = safeParseAiJson<Record<string, any>>(response.text ?? '{}');
+      const synthesizedMarkdown = [
+        parsed.contactInfo ? `${parsed.contactInfo}` : '',
+        parsed.professionalSummary ? `## Professional Summary\n${parsed.professionalSummary}` : '',
+        parsed.workExperienceText ? `## Work Experience\n${parsed.workExperienceText}` : '',
+        parsed.projectsText ? `## Projects\n${parsed.projectsText}` : '',
+        parsed.skillsText ? `## Skills\n${parsed.skillsText}` : '',
+        parsed.certificationsText ? `## Certifications & Training\n${parsed.certificationsText}` : '',
+        parsed.educationText ? `## Education\n${parsed.educationText}` : '',
+        parsed.optionalAddOnsText ? `## Additional Highlights\n${parsed.optionalAddOnsText}` : '',
+      ]
+        .filter((s) => s && s.trim())
+        .join('\n\n');
+      const markdownResume = String(parsed.markdownResume || synthesizedMarkdown).trim();
+
       const sectionWordCounts = {
         contactInfo: countWordsExact(parsed.contactInfo),
         professionalSummary: countWordsExact(parsed.professionalSummary),
@@ -2350,11 +2411,12 @@ ${cleanCv.slice(0, 12000) || JSON.stringify(profileDetails || {}, null, 2).slice
         optionalAddOns: countWordsExact(parsed.optionalAddOnsText),
       };
       const totalWordCount =
-        countWordsExact(parsed.markdownResume) ||
-        Object.values(sectionWordCounts).reduce((a, b) => a + b, 0);
+        Object.values(sectionWordCounts).reduce((a, b) => a + b, 0) ||
+        countWordsExact(markdownResume);
 
       return res.json({
         ...parsed,
+        markdownResume,
         mode: cleanMode,
         sectionWordCounts,
         totalWordCount,
@@ -2630,8 +2692,7 @@ STRICT OUTPUT RULES:
   3. futureSkillsTable: 6–8 prioritized future skills across categories ("Technical", "AI-Related", "Soft Skill") and priorities ("Must Learn Now", "Learn Next", "Good to Have") with concise whyItMatters.
   4. aiAdvantage: Exactly 3 practical ways to use AI in daily work right now to become 2–3x more productive.
   5. humanAdvantage: Exactly 3 uniquely human areas AI cannot replace in this domain.
-  6. emergingRoles: Exactly 3 high-growth emerging roles (e.g., Forward Deployed Engineer, AI Evals Engineer, Agentic Systems Architect, AI FinOps SRE, Sovereign AI Governance Engineer, or domain-native equivalents) + top3Priorities (exact 3 starting steps).
-- Also produce a crisp markdownReport (<= 600 words) combining all 6 sections with tables and verified reference URLs.`;
+  6. emergingRoles: Exactly 3 high-growth emerging roles (e.g., Forward Deployed Engineer, AI Evals Engineer, Agentic Systems Architect, AI FinOps SRE, Sovereign AI Governance Engineer, or domain-native equivalents) + top3Priorities (exact 3 starting steps).`;
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
@@ -2640,6 +2701,7 @@ STRICT OUTPUT RULES:
           config: {
             systemInstruction:
               'Act as a rigorous, transparent Global Career & Future Skills Advisor. Never invent unpublished 2027 report figures; separate verified published trends from strategic projections. Keep total output under 600 words.',
+            maxOutputTokens: 2800,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -2695,7 +2757,6 @@ STRICT OUTPUT RULES:
                   },
                 },
                 top3Priorities: { type: Type.ARRAY, items: { type: Type.STRING } },
-                markdownReport: { type: Type.STRING },
               },
               required: [
                 'sourceStatusNote',
@@ -2706,7 +2767,6 @@ STRICT OUTPUT RULES:
                 'humanAdvantage',
                 'emergingRoles',
                 'top3Priorities',
-                'markdownReport',
               ],
             },
           },
@@ -2714,14 +2774,49 @@ STRICT OUTPUT RULES:
       );
 
       const parsed = safeParseAiJson<Record<string, any>>(response.text ?? '{}');
+      const synthesizedMarkdownReport = [
+        `# Global Future Skills Brief — ${cleanDomain}`,
+        parsed.sourceStatusNote ? `> ${parsed.sourceStatusNote}` : '',
+        '## 1. Future Direction (Published Data vs. Projections)',
+        ...(Array.isArray(parsed.futureDirection)
+          ? parsed.futureDirection.map((d: any) => `- **[${d.evidenceBasis || 'Projection'}]** ${d.insight}`)
+          : []),
+        '## 2. Current Skill Relevance',
+        ...(Array.isArray(parsed.currentSkillRelevance)
+          ? parsed.currentSkillRelevance.map((s: any) => `- **${s.skill}** (${s.relevance}): ${s.reason}`)
+          : []),
+        '## 3. Priority Future Skills',
+        '| Skill | Category | Priority | Why It Matters |',
+        '|---|---|---|---|',
+        ...(Array.isArray(parsed.futureSkillsTable)
+          ? parsed.futureSkillsTable.map((r: any) => `| ${r.skill} | ${r.category} | ${r.priority} | ${r.whyItMatters} |`)
+          : []),
+        '## 4. AI Advantage (Daily Multiplier)',
+        ...(Array.isArray(parsed.aiAdvantage) ? parsed.aiAdvantage.map((a: any) => `- ${a}`) : []),
+        '## 5. Human Advantage',
+        ...(Array.isArray(parsed.humanAdvantage) ? parsed.humanAdvantage.map((h: any) => `- ${h}`) : []),
+        '## 6. Emerging Roles & Top 3 Starting Steps',
+        ...(Array.isArray(parsed.emergingRoles)
+          ? parsed.emergingRoles.map((r: any) => `- **${r.role}**: ${r.whyFits}`)
+          : []),
+        ...(Array.isArray(parsed.top3Priorities)
+          ? parsed.top3Priorities.map((p: any, idx: number) => `${idx + 1}. ${p}`)
+          : []),
+        'Sources: https://www.weforum.org/publications/the-future-of-jobs-report-2025 | https://layoffs.fyi/',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      const markdownReport = String(parsed.markdownReport || synthesizedMarkdownReport);
+
       return res.json({
         id: `fskills_${Date.now()}`,
         createdAt: new Date().toISOString(),
         domain: cleanDomain,
         yearsExperience: cleanYears || 'Unspecified',
         coreSkills: cleanSkills,
-        totalWords: countWordsExact(parsed.markdownReport),
+        totalWords: countWordsExact(markdownReport),
         ...parsed,
+        markdownReport,
       });
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
@@ -2771,7 +2866,7 @@ Deliver:
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
-          model: MODEL_NAME,
+          model: FREE_LITE_MODEL_NAME,
           contents: prompt,
           config: {
             systemInstruction: `${coachTonePrompt(tone)} Be crisp, grounded in the user's specific constraints, and avoid generic platitudes.`,
@@ -2923,7 +3018,7 @@ Strictness Mode: ${proStrictness ? 'Pro Deep-Dive (include niche parser synonyms
 
 ${atsLexicon}
 
-Return 4 categories with 8-10 high-signal keywords each (every keyword has term, priority: 'high' | 'medium', and brief context why ATS/recruiters search for it):
+Return 4 categories with 6-8 high-signal keywords each (every keyword has term, priority: 'high' | 'medium', and 1 concise phrase <=12 words explaining why ATS/recruiters search for it):
 1. coreTechnical: Core Technical & Tools
 2. architectureFrameworks: Architecture, Frameworks & Methodologies
 3. businessImpact: Business Impact & Leadership Action Verbs
@@ -2945,11 +3040,12 @@ Also provide regionTips: 3 concise ATS parsing tips specific to ${targetRegion}.
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
-          model: MODEL_NAME,
+          model: FREE_LITE_MODEL_NAME,
           contents: prompt,
           config: {
             systemInstruction:
-              'You are a global technical recruiting systems architect specializing in ATS parsing rules across India, EU/DACH, US/UK, and MENA hiring markets. Provide exact, realistic terms—never fluff.',
+              'You are a global technical recruiting systems architect specializing in ATS parsing rules across India, EU/DACH, US/UK, and MENA hiring markets. Provide exact, realistic, concise terms—never fluff.',
+            maxOutputTokens: 3200,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -3889,22 +3985,23 @@ Classify EVERY branch, child node, and roadmap milestone with:
   - "must-know": Non-negotiable core fundamentals & high-frequency interview/production requirements for ${roleClean} (roughly 35-45% of items — highlighted in a dedicated Must-Know Essentials view)
   - "recommended": Strong supporting skills and real-world architecture tools (roughly 35-45% of items)
   - "optional": Nice-to-have deep dives, niche alternatives, or later-stage specializations (roughly 15-20% of items)
-- whyImportant: 1 crisp sentence explaining WHY this topic matters for ${roleClean} or when it can safely be deferred.
+- whyImportant: 1 short crisp sentence (<=14 words) explaining WHY this topic matters for ${roleClean} or when it can be deferred.
 
 Return:
-1. blueprintSummary: 2-3 sentence strategic summary explaining how this custom roadmap bridges their existing skills into ${roleClean} within ${effectiveTimeline}.
+1. blueprintSummary: 2 crisp sentences explaining how this custom roadmap bridges their existing skills into ${roleClean} within ${effectiveTimeline}.
 2. mindMap:
    - rootLabel: Concise title (e.g. "${roleClean} Roadmap")
-   - rootNotes: Scope summary tailored to their skills and timeline
-   - branches: 5 to 6 major core pillars tailored to ${roleClean} and their target skills, each with label, detailed notes, importance, whyImportant, and 3 to 4 concrete child sub-topics (each with label, detailed notes, importance, whyImportant).
-3. roadmapPhases: 4 chronological execution phases fitted to "${effectiveTimeline}", each with title, timeframe, objective, and 4 to 5 specific milestones (title, estimatedTime, importance, whyImportant). Every phase must clearly identify its "must-know" milestones.`;
+   - rootNotes: 1-sentence scope summary tailored to their skills and timeline
+   - branches: 4 to 5 major core pillars tailored to ${roleClean} and their target skills, each with label, concise 1-sentence notes (<=16 words), importance, whyImportant, and 3 concrete child sub-topics (each with label, concise 1-sentence notes <=16 words, importance, whyImportant).
+3. roadmapPhases: 4 chronological execution phases fitted to "${effectiveTimeline}", each with title, timeframe, objective, and 3 specific milestones (title, estimatedTime, importance, whyImportant). Every phase must clearly identify its "must-know" milestones.`;
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
-          model: MODEL_NAME,
+          model: FREE_LITE_MODEL_NAME,
           contents: prompt,
           config: {
-            systemInstruction: `${coachTonePrompt(profileContext?.coachTone || 'strategist')} You are a Principal Career & Curriculum Architect building bespoke role-and-skill-based mind maps and execution roadmaps. Never reference third-party roadmap websites; synthesize directly from real-world production expectations and the user's skill profile.`,
+            systemInstruction: `${coachTonePrompt(profileContext?.coachTone || 'strategist')} You are a Principal Career & Curriculum Architect building bespoke role-and-skill-based mind maps and execution roadmaps. Never reference third-party roadmap websites; synthesize directly from real-world production expectations and the user's skill profile. Keep descriptions concise and concrete.`,
+            maxOutputTokens: 4096,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -4026,8 +4123,8 @@ Return:
           ? connectedCourseHint.slice(0, 600)
           : 'None matched yet.';
 
-      const interactionsAi = getInteractionsAiClient();
-      const prompt = `Create a deeply detailed, NotebookLM-style study briefing and continuation guide for this clicked Mind Map node.
+      const ai = getAiClient();
+      const prompt = `Create a crisp, high-signal study briefing and continuation guide for this clicked Mind Map node.
 
 Topic Node: "${nodeLabel}"
 Importance Tier: ${importance || 'recommended'}
@@ -4041,97 +4138,89 @@ Optional Attached User Sources:
 ${sourceBlock}
 
 Generate:
-1. overview: Clear, thorough 2-paragraph technical explanation covering what "${nodeLabel}" is, how it works in real production systems for ${profileContext?.targetRole || 'the target role'}, and how it connects to the parent topic. Ground in the attached sources whenever relevant.
-2. courseBridgeExcerpt: A crisp 1-paragraph learning teaser (4–5 sentences) teaching the essential foundational concept right here, then clearly pointing out what deeper hands-on lessons and capstones await in the connected course material.
-3. sourceCitations: 1–4 short citation notes referencing which attached sources or authoritative docs informed this briefing (array of strings).
-4. keyConcepts: 4-5 essential sub-concepts ({ title, explanation }) explaining concrete mechanics—no surface-level fluff.
-5. prerequisites: 3-4 foundational concepts or tools to know beforehand.
-6. pitfalls: 3-4 common real-world mistakes, anti-patterns, or debugging traps engineers hit.
-7. codeOrExample: A crisp, realistic, runnable code snippet, architecture flow, or configuration example illustrating best practices for "${nodeLabel}".
-8. interviewQuestions: 3 realistic technical or scenario interview questions ({ question, strongAnswer }) with concise senior-level answers.
-9. resources: 3-4 high-signal free learning resources ({ title, url, type }) using real authoritative official documentation URLs (e.g. MDN Web Docs, Python docs, FastAPI docs, React docs, PostgreSQL docs, AWS/Kubernetes official docs).
-10. practiceChecklist: 4-5 hands-on verification tasks (array of strings) the learner can check off to prove mastery.`;
+1. overview: Clear, crisp 1-paragraph technical explanation covering what "${nodeLabel}" is, how it works in real production systems for ${profileContext?.targetRole || 'the target role'}, and how it connects to the parent topic.
+2. courseBridgeExcerpt: A crisp 3-4 sentence learning teaser teaching the essential foundational concept right here, then noting what deeper lessons await in the connected course material.
+3. sourceCitations: 1-3 short citation notes referencing attached sources or authoritative docs (array of strings).
+4. keyConcepts: 3-4 essential sub-concepts ({ title, explanation }) explaining concrete mechanics concisely.
+5. prerequisites: 3 foundational concepts or tools to know beforehand.
+6. pitfalls: 3 common real-world mistakes, anti-patterns, or debugging traps.
+7. codeOrExample: A concise runnable code snippet or architecture config illustrating best practices for "${nodeLabel}".
+8. interviewQuestions: 2-3 realistic technical or scenario interview questions ({ question, strongAnswer }) with concise senior-level answers.
+9. resources: 3 high-signal free learning resources ({ title, url, type }) using real official documentation URLs (e.g. MDN, Python docs, FastAPI docs, React docs, PostgreSQL docs, AWS/Kubernetes docs).
+10. practiceChecklist: 3-4 hands-on verification tasks (array of strings) the learner can check off to prove mastery.`;
 
-      const interaction = await generateWithRetry(
-        () =>
-          withTimeout(
-            interactionsAi.interactions.create({
-              model: FREE_LITE_MODEL_NAME,
-              input: prompt,
-              system_instruction:
-                'You are a Principal Engineer and technical educator writing concise, high-density, NotebookLM-style source-grounded study guides for interactive mind maps.',
-              generation_config: { thinking_level: 'minimal' },
-              response_format: {
-                type: 'text',
-                mime_type: 'application/json',
-                schema: {
-                  type: 'object',
-                  properties: {
-                    overview: { type: 'string' },
-                    courseBridgeExcerpt: { type: 'string' },
-                    sourceCitations: { type: 'array', items: { type: 'string' } },
-                    keyConcepts: {
-                      type: 'array',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          title: { type: 'string' },
-                          explanation: { type: 'string' },
-                        },
-                        required: ['title', 'explanation'],
-                      },
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: FREE_LITE_MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a Principal Engineer and technical educator writing concise, high-density, source-grounded study guides for interactive mind maps.',
+            maxOutputTokens: 2800,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                overview: { type: Type.STRING },
+                courseBridgeExcerpt: { type: Type.STRING },
+                sourceCitations: { type: Type.ARRAY, items: { type: Type.STRING } },
+                keyConcepts: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      explanation: { type: Type.STRING },
                     },
-                    prerequisites: { type: 'array', items: { type: 'string' } },
-                    pitfalls: { type: 'array', items: { type: 'string' } },
-                    codeOrExample: { type: 'string' },
-                    interviewQuestions: {
-                      type: 'array',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          question: { type: 'string' },
-                          strongAnswer: { type: 'string' },
-                        },
-                        required: ['question', 'strongAnswer'],
-                      },
-                    },
-                    resources: {
-                      type: 'array',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          title: { type: 'string' },
-                          url: { type: 'string' },
-                          type: { type: 'string' },
-                        },
-                        required: ['title', 'url', 'type'],
-                      },
-                    },
-                    practiceChecklist: { type: 'array', items: { type: 'string' } },
+                    required: ['title', 'explanation'],
                   },
-                  required: [
-                    'overview',
-                    'courseBridgeExcerpt',
-                    'sourceCitations',
-                    'keyConcepts',
-                    'prerequisites',
-                    'pitfalls',
-                    'codeOrExample',
-                    'interviewQuestions',
-                    'resources',
-                    'practiceChecklist',
-                  ],
                 },
+                prerequisites: { type: Type.ARRAY, items: { type: Type.STRING } },
+                pitfalls: { type: Type.ARRAY, items: { type: Type.STRING } },
+                codeOrExample: { type: Type.STRING },
+                interviewQuestions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      question: { type: Type.STRING },
+                      strongAnswer: { type: Type.STRING },
+                    },
+                    required: ['question', 'strongAnswer'],
+                  },
+                },
+                resources: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      url: { type: Type.STRING },
+                      type: { type: Type.STRING },
+                    },
+                    required: ['title', 'url', 'type'],
+                  },
+                },
+                practiceChecklist: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
-              store: false,
-            }),
-            60000,
-            'Mind map node briefing'
-          ),
-        2
+              required: [
+                'overview',
+                'courseBridgeExcerpt',
+                'sourceCitations',
+                'keyConcepts',
+                'prerequisites',
+                'pitfalls',
+                'codeOrExample',
+                'interviewQuestions',
+                'resources',
+                'practiceChecklist',
+              ],
+            },
+          },
+        })
       );
 
-      return res.json(safeParseAiJson(interaction.output_text ?? '{}'));
+      return res.json(safeParseAiJson(response.text ?? '{}'));
     } catch (err: unknown) {
       const { status, message } = extractErrorDetails(err);
       return res.status(status).json({ error: message });
@@ -4592,7 +4681,7 @@ Instructions:
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
-          model: MODEL_NAME,
+          model: FREE_LITE_MODEL_NAME,
           contents: prompt,
           config: {
             systemInstruction:

@@ -200,7 +200,7 @@ const REFERENCE_ARTIFACTS: { sourceRel: string; targetRel: string; title: string
   {
     sourceRel: 'docs/QA_UAT_TESTING_REPORT.md',
     targetRel: '06-Reference-Artifacts/QA_UAT_TESTING_REPORT.md',
-    title: 'Live QA & UAT Execution Report (18/18 Verified)',
+    title: 'Live QA & UAT Execution Report (22/22 E2E + 52/52 Master QA Verified)',
   },
   {
     sourceRel: 'docs/GITHUB_DEPLOY.md',

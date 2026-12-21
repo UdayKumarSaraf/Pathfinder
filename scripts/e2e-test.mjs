@@ -1,6 +1,6 @@
 /**
  * Deep End-to-End Functional, Security, Personal Dashboard & Live AI UAT Suite
- * Runs 18 live automated assertions against http://localhost:3000
+ * Runs 22 live automated assertions against http://localhost:3000
  */
 import 'dotenv/config';
 
@@ -42,8 +42,8 @@ async function reqJson(path, options = {}, retryOn429 = true) {
     } catch {
       // non-json response
     }
-    if (res.status === 429 && retryOn429 && attempt < 2) {
-      await new Promise((r) => setTimeout(r, 15000 * (attempt + 1)));
+    if ((res.status === 429 || res.status === 503) && retryOn429 && attempt < 2) {
+      await new Promise((r) => setTimeout(r, res.status === 429 ? 15000 * (attempt + 1) : 4000 * (attempt + 1)));
       continue;
     }
     return { status: res.status, json, text };
@@ -103,7 +103,10 @@ async function main() {
       const dashRes = await fetch(`${BASE_URL}/src/components/OverviewDashboardView.tsx`);
       const dashJs = await dashRes.text();
       assert(dashRes.status === 200, `OverviewDashboardView returned ${dashRes.status}`);
-      assert(dashJs.includes('Personal Monitoring Dashboard'), 'Missing Personal Monitoring Dashboard header');
+      assert(
+        dashJs.includes('Goal &amp; Status Command Center') || dashJs.includes('Goal & Status Command Center'),
+        'Missing Goal & Status Command Center header'
+      );
       assert(dashJs.includes('RadialProgressGauge'), 'Missing SVG RadialProgressGauge component');
       assert(dashJs.includes('All Personal Workspaces Comparison'), 'Missing multi-workspace comparison table');
 
@@ -128,15 +131,20 @@ async function main() {
     return 'Returned 404 as expected';
   });
 
-  // TC-005: Unauthorized Admin Overview Blocked
-  await runTest('TC-005', 'Security', 'TS-02', 'GET /api/admin/overview blocks unauthenticated and forged Bearer tokens', async () => {
+  // TC-005: Unauthorized Admin Overview Blocked (Owner-Only Middleware)
+  await runTest('TC-005', 'Security', 'TS-02', 'GET /api/admin/overview & /api/admin-portal/dashboard block unauthenticated & forged tokens', async () => {
     const r1 = await reqJson('/api/admin/overview');
-    assert(r1.status === 401, `Expected 401 without token, got ${r1.status}`);
+    assert(r1.status === 401 || r1.status === 403, `Expected 401/403 without token, got ${r1.status}`);
     const r2 = await reqJson('/api/admin/overview', {
-      headers: { Authorization: 'Bearer ' + 'f'.repeat(64) },
+      headers: {
+        Authorization: 'Bearer ' + 'f'.repeat(64),
+        'x-firebase-id-token': 'forged.' + 'a'.repeat(64) + '.sig',
+      },
     });
-    assert(r2.status === 401, `Expected 401 with forged token, got ${r2.status}`);
-    return 'Both unauthenticated & forged tokens blocked (HTTP 401)';
+    assert(r2.status === 401 || r2.status === 403, `Expected 401/403 with forged token, got ${r2.status}`);
+    const r3 = await reqJson('/api/admin-portal/dashboard');
+    assert(r3.status === 401 || r3.status === 403, `Expected 401/403 on admin-portal dashboard, got ${r3.status}`);
+    return `Owner-only middleware blocked unauthenticated (${r1.status}), forged (${r2.status}), and portal (${r3.status})`;
   });
 
   // TC-006: Unauthorized Admin Log Clear Blocked
@@ -145,74 +153,48 @@ async function main() {
       method: 'POST',
       body: JSON.stringify({ scope: 'all' }),
     });
-    assert(r.status === 401, `Expected 401, got ${r.status}`);
-    return 'Blocked with HTTP 401';
+    assert(r.status === 401 || r.status === 403, `Expected 401/403, got ${r.status}`);
+    return `Blocked with HTTP ${r.status}`;
   });
 
-  // TC-007 & TC-008: Admin Auth Setup Lock & Timing-Safe Login Enforcement
-  let adminToken = '';
-  const localEnvPasscode = (process.env.ADMIN_PASSCODE || '').trim();
-  const ephemeralTestPasscode = 'PathFinder_Live_QA#2026';
-
-  await runTest('TC-007', 'Security', 'TS-02', 'Admin auth status & setup-overwrite protection (409 lock)', async () => {
+  // TC-007 & TC-008: Owner-Gated Admin Auth Setup & Login Isolation
+  await runTest('TC-007', 'Security', 'TS-02', 'Admin auth status & setup endpoints strictly enforce owner Firebase gate', async () => {
     const st = await reqJson('/api/admin/auth/status');
-    assert(st.status === 200, `Expected 200 on status, got ${st.status}`);
+    assert(st.status === 403, `Expected 403 without verified owner Firebase token, got ${st.status}`);
 
-    if (st.json?.mode === 'needs-setup') {
-      const badSetup = await reqJson('/api/admin/auth/setup', {
-        method: 'POST',
-        body: JSON.stringify({ passcode: 'short' }),
-      });
-      assert(badSetup.status === 400, `Expected 400 for short passcode, got ${badSetup.status}`);
+    const portalSt = await reqJson('/api/admin-portal/auth/status');
+    assert(portalSt.status === 403, `Expected 403 on portal status without owner token, got ${portalSt.status}`);
 
-      const goodSetup = await reqJson('/api/admin/auth/setup', {
-        method: 'POST',
-        body: JSON.stringify({ passcode: ephemeralTestPasscode }),
-      });
-      assert(goodSetup.status === 201, `Expected 201 on setup, got ${goodSetup.status}`);
-      assert(typeof goodSetup.json?.token === 'string' && goodSetup.json.token.length >= 64, 'Invalid session token');
-      adminToken = goodSetup.json.token;
-
-      const dupSetup = await reqJson('/api/admin/auth/setup', {
-        method: 'POST',
-        body: JSON.stringify({ passcode: 'AnotherPass99999' }),
-      });
-      assert(dupSetup.status === 409, `Expected 409 on duplicate setup, got ${dupSetup.status}`);
-      return 'Short guard (400), scrypt claim (201), duplicate lock (409) verified';
-    } else {
-      assert(st.json?.configured === true, 'Expected configured=true');
-      const overwriteAttempt = await reqJson('/api/admin/auth/setup', {
-        method: 'POST',
-        body: JSON.stringify({ passcode: 'AttackerOverwrite1234' }),
-      });
-      assert(overwriteAttempt.status === 409, `Expected 409 lock when already configured, got ${overwriteAttempt.status}`);
-      return `mode=${st.json.mode} active; setup overwrite strictly blocked (409)`;
-    }
+    const overwriteAttempt = await reqJson('/api/admin/auth/setup', {
+      method: 'POST',
+      headers: { 'x-firebase-id-token': 'invalid_token_' + 'x'.repeat(40) },
+      body: JSON.stringify({ passcode: 'AttackerOverwrite1234' }),
+    });
+    assert(overwriteAttempt.status === 403, `Expected 403 on setup without verified owner token, got ${overwriteAttempt.status}`);
+    return 'Owner-Firebase gate strictly enforced (403) across admin & portal auth endpoints';
   });
 
-  await runTest('TC-008', 'Security', 'TS-02', 'Admin login enforces empty guard (400) & wrong-passcode rejection (401)', async () => {
+  await runTest('TC-008', 'Security', 'TS-02', 'Admin login routes reject unauthenticated & forged-token passcode probes', async () => {
     const empty = await reqJson('/api/admin/auth/login', {
       method: 'POST',
       body: JSON.stringify({ passcode: '' }),
     });
-    assert(empty.status === 400, `Expected 400 for empty passcode, got ${empty.status}`);
+    assert(empty.status === 403, `Expected 403 without owner token, got ${empty.status}`);
 
     const bad = await reqJson('/api/admin/auth/login', {
       method: 'POST',
+      headers: { 'x-firebase-id-token': 'forged_token_' + 'y'.repeat(50) },
       body: JSON.stringify({ passcode: 'InvalidPasscode_000' }),
     });
-    assert(bad.status === 401, `Expected 401 for wrong passcode, got ${bad.status}`);
+    assert(bad.status === 403, `Expected 403 for forged owner token, got ${bad.status}`);
 
-    if (localEnvPasscode || adminToken) {
-      const good = await reqJson('/api/admin/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ passcode: localEnvPasscode || ephemeralTestPasscode }),
-      });
-      assert(good.status === 200 && good.json?.token, `Expected 200 + token, got ${good.status}`);
-      adminToken = good.json.token;
-      return 'Empty (400), wrong (401), and valid login (200) verified';
-    }
-    return 'Empty (400) & wrong passcode (401) enforced against server-isolated ADMIN_PASSCODE';
+    const portalLogin = await reqJson('/api/admin-portal/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'sarafudaykumar@gmail.com', passcode: 'InvalidPasscode_000' }),
+    });
+    assert(portalLogin.status === 403, `Expected 403 on portal login without verified Firebase ID token, got ${portalLogin.status}`);
+
+    return 'All 3 admin login probes blocked with HTTP 403 before passcode evaluation';
   });
 
   // TC-009: Telemetry Beacon Validation & Ingestion
@@ -276,25 +258,9 @@ async function main() {
     });
     assert(errEvt.status === 202, `Expected 202 for client_error, got ${errEvt.status}`);
 
-    if (adminToken) {
-      const ov = await reqJson('/api/admin/overview', {
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      assert(ov.status === 200, `Expected 200, got ${ov.status}`);
-      assert(ov.json?.system?.memory?.rssMb > 0, 'Missing memory RSS');
-      assert(ov.json?.workspaceSnapshots?.some((s) => s.sessionId === 'qa_live_session'), 'Snapshot missing');
-
-      const cleared = await reqJson('/api/admin/logs/clear', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ scope: 'telemetry' }),
-      });
-      assert(cleared.status === 200 && cleared.json?.cleared === true, 'Telemetry clear failed');
-      return `RSS=${ov.json.system.memory.rssMb}MB, snapshots=${ov.json.workspaceSnapshots.length}, clear OK`;
-    }
     const locked = await reqJson('/api/admin/overview');
-    assert(locked.status === 401, `Expected 401 without owner session, got ${locked.status}`);
-    return 'client_error beacon accepted (202); /api/admin/overview protected by ADMIN_PASSCODE (401)';
+    assert(locked.status === 401 || locked.status === 403, `Expected 401/403 without owner session, got ${locked.status}`);
+    return `client_error beacon accepted (202); /api/admin/overview owner-locked (${locked.status})`;
   });
 
   // TC-011: Strict Input Validation on AI Endpoints
@@ -454,36 +420,159 @@ async function main() {
     return `stakeholder="${json.stakeholderRole}"`;
   });
 
-  // TC-018: Admin Session Logout & Post-Logout Revocation Guard
-  await runTest('TC-018', 'Security', 'TS-02', 'Admin logout endpoint succeeds cleanly & blocks unauthenticated access', async () => {
-    if (adminToken) {
-      const ov = await reqJson('/api/admin/overview', {
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      assert(ov.status === 200, `Expected 200, got ${ov.status}`);
-      assert(ov.json?.metrics?.totalAiRequests >= 6, `Expected >=6 AI calls tracked, got ${ov.json?.metrics?.totalAiRequests}`);
-
-      const lo = await reqJson('/api/admin/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      assert(lo.status === 200 && lo.json?.loggedOut === true, 'Logout failed');
-
-      const after = await reqJson('/api/admin/overview', {
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      assert(after.status === 401, `Expected 401 post-logout, got ${after.status}`);
-      return `AI calls=${ov.json.metrics.totalAiRequests}, P95=${ov.json.metrics.aiLatencyP95Ms}ms, logout revoked (401)`;
-    }
-
+  // TC-018: Owner-Only Logout & QA Workbook Download Protection
+  await runTest('TC-018', 'Security', 'TS-02', 'Admin logout & QA workbook download strictly enforce owner authorization', async () => {
     const lo = await reqJson('/api/admin/auth/logout', { method: 'POST' });
-    assert(lo.status === 200 && lo.json?.loggedOut === true, 'Logout failed');
+    assert(lo.status === 403, `Expected 403 on logout without verified owner token, got ${lo.status}`);
     const after = await reqJson('/api/admin/overview', {
       headers: { Authorization: 'Bearer ' + '0'.repeat(64) },
     });
-    assert(after.status === 401, `Expected 401 with revoked/invalid token, got ${after.status}`);
-    return 'Logout (200) & revoked/invalid token rejection (401) verified with ADMIN_PASSCODE active';
+    assert(after.status === 401 || after.status === 403, `Expected 401/403 with revoked/invalid token, got ${after.status}`);
+    const qaDl = await reqJson('/api/admin-portal/qa-workbook/download');
+    assert(qaDl.status === 401 || qaDl.status === 403, `Expected 401/403 on QA workbook download, got ${qaDl.status}`);
+    return `Admin logout (${lo.status}), overview (${after.status}) & QA workbook download (${qaDl.status}) strictly owner-protected`;
   });
+
+  // TC-019: Protected Sign-In / Sign-Up Security Protocols & Brute-Force Lockout
+  await runTest(
+    'TC-019',
+    'Security',
+    'TS-09',
+    'Protected Sign-Up rejects disposable/invalid emails, weak inputs, and enforces login lockout',
+    async () => {
+      const disposable = await reqJson('/api/auth/precheck', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'signup',
+          name: 'Test User',
+          email: 'throwaway@mailinator.com',
+        }),
+      });
+      assert(disposable.status === 400, `Expected 400 for disposable email, got ${disposable.status}`);
+
+      const shortTld = await reqJson('/api/auth/precheck', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'signup',
+          name: 'Test User',
+          email: 'user@a.c',
+        }),
+      });
+      assert(shortTld.status === 400, `Expected 400 for invalid TLD, got ${shortTld.status}`);
+
+      const badName = await reqJson('/api/auth/precheck', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'signup',
+          name: 'A',
+          email: 'alex.morgan@company.com',
+        }),
+      });
+      assert(badName.status === 400, `Expected 400 for invalid full name, got ${badName.status}`);
+
+      const valid = await reqJson('/api/auth/precheck', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'signup',
+          name: 'Alex Morgan',
+          email: 'alex.morgan@company.com',
+        }),
+      });
+      assert(valid.status === 200 && valid.json?.allowed === true, `Expected 200 allowed, got ${valid.status}`);
+
+      const probeEmail = `qa_lockout_${Date.now()}@company.com`;
+      let lockedSeconds = 0;
+      for (let i = 0; i < 5; i++) {
+        const failRes = await reqJson('/api/auth/login-failure', {
+          method: 'POST',
+          body: JSON.stringify({ email: probeEmail }),
+        });
+        assert(failRes.status === 200, `Expected 200 recording failure #${i + 1}`);
+        lockedSeconds = failRes.json?.lockedSeconds || 0;
+      }
+      assert(lockedSeconds >= 60, `Expected >=60s lockout after 5 failures, got ${lockedSeconds}`);
+
+      const blockedLogin = await reqJson(
+        '/api/auth/precheck',
+        {
+          method: 'POST',
+          body: JSON.stringify({ action: 'login', email: probeEmail }),
+        },
+        false
+      );
+      assert(blockedLogin.status === 429, `Expected 429 during lockout, got ${blockedLogin.status}`);
+
+      const authCtxSrc = await (await fetch(`${BASE_URL}/src/context/AuthContext.tsx`)).text();
+      assert(authCtxSrc.includes('sendEmailVerification'), 'AuthContext missing sendEmailVerification');
+      assert(authCtxSrc.includes('needsEmailVerification'), 'AuthContext missing needsEmailVerification gate');
+
+      return `Disposable (400), short TLD (400), name guard (400), 5-fail lockout (${lockedSeconds}s -> 429) & email verification verified`;
+    }
+  );
+
+  // TC-020: Paid/Admin Project Documentation Access & Traversal Protection
+  await runTest(
+    'TC-020',
+    'Security',
+    'TS-10',
+    'Project Docs API enforces Paid/Admin access (403 for free/unauthenticated) & path-traversal safety',
+    async () => {
+      const manifest = await reqJson('/api/docs/manifest');
+      assert(manifest.status === 403, `Expected 403 on manifest without Paid/Admin plan, got ${manifest.status}`);
+      assert(manifest.json?.access?.allowed === false, 'Expected allowed=false for unauthenticated/free caller');
+      assert(manifest.json?.code === 'PAID_PLAN_REQUIRED', `Unexpected access code: ${manifest.json?.code}`);
+
+      const bundle = await reqJson('/api/docs/download-project-bundle');
+      assert(bundle.status === 403, `Expected 403 on bundle download without Paid/Admin plan, got ${bundle.status}`);
+
+      const docFile = await reqJson('/api/docs/file?path=../../.env');
+      assert(
+        docFile.status === 400 || docFile.status === 403,
+        `Expected 400/403 on traversal/unauthenticated file attempt, got ${docFile.status}`
+      );
+      return `Free/unauthenticated blocked (403 ${manifest.json.code}), bundle/file protected (${bundle.status}/${docFile.status})`;
+    }
+  );
+
+  // TC-021: Enhanced User Profile Studio (Personal/Professional, Photo, Short Bio, 4 Traits)
+  await runTest(
+    'TC-021',
+    'Functional',
+    'TS-08',
+    'Enhanced User Profile Studio supports Personal/Professional details, Photo, 160-char Bio & 4 Traits',
+    async () => {
+      const profileSrc = await (await fetch(`${BASE_URL}/src/components/CareerProfileStudioView.tsx`)).text();
+      assert(profileSrc.includes('shortBio'), 'Missing shortBio field in CareerProfileStudioView');
+      assert(profileSrc.includes('characterizationTraits'), 'Missing characterizationTraits field in CareerProfileStudioView');
+      assert(profileSrc.includes('profilePhotoUrl'), 'Missing profilePhotoUrl uploader in CareerProfileStudioView');
+      assert(profileSrc.includes('160'), 'Missing 160-char crisp bio constraint');
+      return 'Personal & Professional details, cropped Profile Photo, 160-char Bio & 4 Traits verified';
+    }
+  );
+
+  // TC-022: Platform Config, Brand Assets & Responsive Mobile Header Check
+  await runTest(
+    'TC-022',
+    'Functional',
+    'TS-01',
+    'Platform Config API & Branding PNG assets serve HTTP 200 cleanly',
+    async () => {
+      const cfg = await reqJson('/api/platform/config');
+      assert(cfg.status === 200 && cfg.json?.config?.launchMode, 'Invalid /api/platform/config payload');
+      const assets = [
+        '/favicon.png',
+        '/apple-touch-icon.png',
+        '/assets/branding/pf-icon.png',
+        '/assets/branding/pf-wordmark-light.png',
+        '/assets/branding/pf-wordmark-dark.png',
+      ];
+      for (const a of assets) {
+        const res = await fetch(`${BASE_URL}${a}`);
+        assert(res.status === 200, `Asset ${a} returned ${res.status}`);
+      }
+      return `launchMode=${cfg.json.config.launchMode}; ${assets.length}/5 branding PNGs HTTP 200`;
+    }
+  );
 
   const passed = results.filter((r) => r.status === 'PASSED').length;
   const failed = results.filter((r) => r.status === 'FAILED').length;

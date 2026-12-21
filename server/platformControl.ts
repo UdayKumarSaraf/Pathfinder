@@ -1313,7 +1313,7 @@ ${message}
 """
 
 INSTRUCTIONS:
-1. Give a direct, accurate, genuinely helpful answer grounded strictly in the live config above (never mention roadmap.sh, never expose API keys or admin passcodes).
+1. Give a direct, accurate, genuinely helpful answer grounded strictly in the live config above (never mention external third-party roadmap websites, never expose API keys or admin passcodes).
 2. Provide 1–3 optional suggestedActions (short button labels) that help the user take immediate action:
    - Use route (e.g. "/roadmap", "/brain-dump", "/ats", "/interviews") to jump to a page, OR
    - Use action: "pricing" (open Free vs Pro pricing modal), "install" (open device install guide), or "escalate" (send ticket to Admin).
@@ -1446,16 +1446,17 @@ INSTRUCTIONS:
 
   app.post('/api/support/escalate', (req, res) => {
     const sessionId = cleanStr(req.body?.sessionId || 'anon', 64) || 'anon';
-    const subject = cleanStr(req.body?.subject || 'User Support Escalation', 120);
+    const rawSubject = cleanStr(req.body?.subject || '', 120);
     const summary = cleanMultiline(req.body?.summary || '', 1500);
     const userEmail = cleanStr(req.body?.userEmail || 'guest@local', 254).toLowerCase();
     const userName = cleanStr(req.body?.userName || 'Guest User', 80) || 'Guest User';
     const currentRoute = cleanStr(req.body?.currentRoute || '/', 80) || '/';
     const existingId = cleanStr(req.body?.ticketId || '', 64);
 
-    if (!subject && !summary) {
+    if (!rawSubject && !summary) {
       return res.status(400).json({ error: 'Please provide details to escalate to the admin.' });
     }
+    const subject = rawSubject || 'User Support Escalation';
 
     const now = new Date().toISOString();
     const entitlement = resolveUserEntitlement(userEmail);
