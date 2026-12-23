@@ -2034,12 +2034,20 @@ Deliver strictly grounded, truthful optimization guidance (NEVER invent fake emp
         profileDetails,
         institutions,
         templateStyle,
+        targetCountry,
+        countryFormatId,
+        countryFormatName,
+        countryFormatGuidelines,
         customKeywords,
       } = req.body ?? {};
 
       const cleanJd = String(jobDescription || '').trim();
       const cleanRole = String(targetRole || profileDetails?.desiredRole || '').trim();
       const cleanBaseResume = String(baseResumeText || '').trim();
+      const cleanCountry = String(targetCountry || '').trim().slice(0, 120);
+      const cleanFormatName = String(countryFormatName || '').trim().slice(0, 140);
+      const cleanFormatId = String(countryFormatId || '').trim().slice(0, 80);
+      const cleanCountryRules = String(countryFormatGuidelines || '').trim().slice(0, 2400);
 
       if (!cleanJd && !cleanRole) {
         return res.status(400).json({
@@ -2068,16 +2076,22 @@ Deliver strictly grounded, truthful optimization guidance (NEVER invent fake emp
 
       const lexiconGuidance = buildAiPromptLexiconContext({ targetRole: cleanRole });
       const ai = getAiClient();
-      const prompt = `You are an elite Executive Career Architect and ATS Resume Engineer. Build a complete, ATS-optimized, strictly truthful resume tailored to the target Job Description and desired role, incorporating terminology and structural best practices from the selected authoritative institutions.
+      const countryComplianceBlock = cleanCountryRules
+        ? `\nTarget Country & Institutional Resume Format Standard:\n${cleanCountryRules}\n`
+        : cleanCountry || cleanFormatName
+          ? `\nTarget Country: ${cleanCountry || 'Global / Remote'}\nSelected Resume Format: ${cleanFormatName || cleanFormatId || templateStyle || 'harvard-classic'}\n`
+          : '';
+      const prompt = `You are an elite Executive Career Architect and ATS Resume Engineer. Build a complete, ATS-optimized, strictly truthful resume/CV tailored to the target Job Description, target country/location, and selected authoritative institutional format.
 
 ${lexiconGuidance}
 
 Selected Legitimate Institutional Standards & Keyword Taxonomies:
 ${selectedInstitutions.map((inst) => `- ${inst}`).join('\n')}
-
+${countryComplianceBlock}
 Target Role: ${cleanRole || 'Inferred from Job Description'}
 Target Company: ${companyName || 'Not specified'}
-Resume Style Template: ${templateStyle || 'harvard-classic'}
+Target Location / Country: ${cleanCountry || 'Global / Remote'}
+Resume Style Template: ${cleanFormatName || templateStyle || 'harvard-classic'}
 Extra User Keywords to Include (if truthful): ${Array.isArray(customKeywords) ? customKeywords.join(', ') : customKeywords || 'None'}
 
 Target Job Description:
@@ -2093,12 +2107,14 @@ Candidate Base Resume:
 ${cleanBaseResume.slice(0, 12000) || '(Use structured profile details above)'}
 """
 
-CRITICAL TRUTHFULNESS & QUALITY RULES:
-1. NEVER fabricate employers, job titles, degrees, dates, certifications, or fake metrics. Only use facts from the Candidate Profile and Base Resume.
-2. Follow Harvard Office of Career Services (OCS) standards: lead every bullet with a strong action verb, show scope/tools, and quantify impact (if an impact metric is missing from source text, insert a bracketed cue like "[Add metric: e.g., X% reduction]" rather than inventing a fake number).
-3. Weave exact high-value keywords from the Job Description AND the selected authoritative institutional standards naturally into the Summary, Core Skills, and Experience bullets where honestly supported by the candidate's background.
-4. For important JD or institutional keywords that are NOT evidenced in the candidate's real background, DO NOT falsely claim them—list them in missingJdKeywords with honest guidance on how to bridge or verify them.
-5. Produce concise structured JSON sections preserving 100% factual accuracy.`;
+CRITICAL TRUTHFULNESS & COUNTRY-COMPLIANCE RULES:
+1. NEVER fabricate employers, job titles, degrees, dates, certifications, visas, nationalities, or fake metrics. Only use facts from the Candidate Profile and Base Resume.
+2. Follow the selected country's English spelling variant (e.g., British/ANZ English for UK, Ireland, Australia, New Zealand; US English for United States), date formatting (e.g., MM/YYYY gap-free for Germany/Switzerland/Europass; strictly uniform YYYY/MM for Japan), and local document terminology (Resume vs CV vs Lebenslauf vs Shokumu Keirekisho).
+3. Strictly respect personal data & anti-discrimination compliance: for photo-free markets (US, Canada, UK, Ireland, Australia, New Zealand, Singapore, India MNC, Brazil), NEVER include DOB, age, gender, marital status, race, NRIC/SIN/CPF, or photo placeholders. For markets where visa status, CEFR/JLPT language levels, or referees are standard (EU/Germany/Switzerland/UAE/Japan/Australia/NZ), include ONLY truthful facts from the profile or concise bracketed cues like "[Add CEFR level, e.g., B2]" or "Referees available upon request".
+4. Lead every bullet with a strong action verb, show scope/tools, and quantify impact (if an impact metric is missing from source text, insert a bracketed cue like "[Add metric: e.g., X% reduction]" rather than inventing a fake number).
+5. Weave exact high-value keywords from the Job Description AND the selected authoritative institutional standards naturally into the Summary, Core Skills, and Experience bullets where honestly supported by the candidate's background.
+6. For important JD or institutional keywords that are NOT evidenced in the candidate's real background, DO NOT falsely claim them—list them in missingJdKeywords with honest guidance on how to bridge or verify them.
+7. Produce concise structured JSON sections preserving 100% factual accuracy.`;
 
       const response = await generateWithRetry(() =>
         ai.models.generateContent({
@@ -2106,7 +2122,7 @@ CRITICAL TRUTHFULNESS & QUALITY RULES:
           contents: prompt,
           config: {
             systemInstruction:
-              'Build crisp, single-column ATS-gold resumes adhering to Harvard OCS and global institutional competency standards. Preserve 100% factual integrity.',
+              'Build crisp, single-column ATS-gold resumes and CVs adhering to the selected country hiring standard and institutional frameworks (Harvard MCS, Cambridge Careers, Oxford, Stanford, Europass, Make it in Germany, SEEK, MyCareersFuture, LinkedIn). Preserve 100% factual integrity.',
             maxOutputTokens: 2800,
             responseMimeType: 'application/json',
             responseSchema: {

@@ -535,6 +535,9 @@ export interface CareerDocumentItem {
   isPrimary?: boolean;
   source?: 'uploaded' | 'manual' | 'ai-tailored';
   templateStyle?: ResumeTemplateStyle;
+  targetCountry?: string;
+  countryFormatId?: string;
+  countryFormatName?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -594,6 +597,9 @@ export interface TailoredResumeDraft {
   title: string;
   targetRole: string;
   companyName: string;
+  targetCountry?: string;
+  countryFormatId?: string;
+  countryFormatName?: string;
   templateStyle: ResumeTemplateStyle;
   selectedInstitutions: string[];
   atsMatchBefore: number;

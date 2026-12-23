@@ -45,7 +45,6 @@ import {
   CareerProfileHubState,
   CareerWorkMode,
   ProfileOptimizationReport,
-  ResumeTemplateStyle,
   TailoredResumeDraft,
   WorkspaceProfile,
 } from '../types';
@@ -72,6 +71,15 @@ import { LinkedInAuditStudioPanel } from './LinkedInAuditStudioPanel';
 import { FutureSkillsAdvisorPanel } from './FutureSkillsAdvisorPanel';
 import { CareerLexiconHubPanel } from './CareerLexiconHubPanel';
 import { LexiconCoachBar } from './LexiconCoachBar';
+import { CountryResumeFormatPicker } from './CountryResumeFormatPicker';
+import {
+  buildCountryFormatSummaryForPrompt,
+  CountryResumeFormat,
+  CountryResumeProfile,
+  getCountryResumeFormat,
+  getCountryResumeProfile,
+  PHOTO_NORM_LABELS,
+} from '../data/countryResumeFormats';
 
 interface CareerProfileStudioViewProps {
   profile: WorkspaceProfile;
@@ -127,28 +135,6 @@ const INSTITUTIONAL_FRAMEWORKS: {
     label: 'SHRM / PMI Competency Models',
     shortLabel: 'SHRM / PMI',
     description: 'Recruiter-recognized governance, stakeholder alignment, and program delivery keywords.',
-  },
-];
-
-const RESUME_TEMPLATES: {
-  id: ResumeTemplateStyle;
-  label: string;
-  description: string;
-}[] = [
-  {
-    id: 'harvard-classic',
-    label: 'Harvard Classic (ATS-Gold)',
-    description: 'Clean single-column academic & executive layout loved by Workday & Greenhouse.',
-  },
-  {
-    id: 'modern-executive',
-    label: 'Modern Executive',
-    description: 'Bold summary positioning with high-scannability core competency highlights.',
-  },
-  {
-    id: 'technical-impact',
-    label: 'Technical Impact',
-    description: 'Skills-forward architecture & quantified engineering delivery bullets.',
   },
 ];
 
@@ -248,30 +234,35 @@ function escapeHtml(text: string): string {
 
 function buildPrintableResumeHtml(draft: TailoredResumeDraft): string {
   const s = draft.structured;
-  const isHarvard = draft.templateStyle === 'harvard-classic';
-  const fontFamily = isHarvard
+  const fmt = getCountryResumeFormat(draft.countryFormatId || draft.templateStyle);
+  const country = draft.targetCountry ? getCountryResumeProfile(draft.targetCountry) : null;
+  const isSerif = fmt.fontStyle === 'serif';
+  const isCentered = fmt.headerAlign === 'center';
+  const pageSizeCss = fmt.paperSize === 'A4' ? 'A4' : 'letter';
+  const fontFamily = isSerif
     ? `'Georgia', 'Times New Roman', serif`
-    : `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
-  const headingBorder = isHarvard ? '1.5px solid #111827' : '1px solid #cbd5e1';
+    : `'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
+  const headingBorder = isSerif ? '1.5px solid #111827' : '1px solid #cbd5e1';
   const accentColor =
-    draft.templateStyle === 'technical-impact'
+    fmt.baseTemplateStyle === 'technical-impact'
       ? '#1d4ed8'
-      : draft.templateStyle === 'modern-executive'
+      : fmt.baseTemplateStyle === 'modern-executive'
         ? '#0f172a'
         : '#111827';
+  const showPhotoSlot = fmt.photoDefault === 'traditional' || fmt.photoDefault === 'required';
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>${escapeHtml(s.fullName || draft.title)} — Resume</title>
+<title>${escapeHtml(s.fullName || draft.title)} — ${escapeHtml(country?.documentTerm || 'Resume')}</title>
 <style>
-  @page { margin: 0.55in; }
+  @page { size: ${pageSizeCss}; margin: 0.55in; }
   body {
     font-family: ${fontFamily};
     color: #111827;
-    max-width: 820px;
+    max-width: ${fmt.paperSize === 'A4' ? '794px' : '816px'};
     margin: 0 auto;
     padding: 32px 28px;
     line-height: 1.45;
@@ -280,8 +271,16 @@ function buildPrintableResumeHtml(draft: TailoredResumeDraft): string {
   }
   .toolbar {
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
     margin-bottom: 18px;
+    font-family: sans-serif;
+  }
+  .format-meta {
+    font-size: 11px;
+    color: #64748b;
   }
   .print-btn {
     background: #111827;
@@ -297,7 +296,29 @@ function buildPrintableResumeHtml(draft: TailoredResumeDraft): string {
     .toolbar { display: none; }
     body { padding: 0; }
   }
-  header { text-align: ${isHarvard ? 'center' : 'left'}; margin-bottom: 16px; }
+  header {
+    text-align: ${isCentered ? 'center' : 'left'};
+    margin-bottom: 16px;
+    display: ${showPhotoSlot ? 'flex' : 'block'};
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .photo-slot {
+    width: 82px;
+    height: 102px;
+    border: 1px dashed #94a3b8;
+    border-radius: 4px;
+    font-size: 9px;
+    font-family: sans-serif;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 4px;
+    flex-shrink: 0;
+  }
   h1 { margin: 0; font-size: 24px; letter-spacing: 0.02em; color: ${accentColor}; }
   .headline { margin: 4px 0 6px; font-size: 13.5px; color: #374151; font-weight: 600; }
   .contact { font-size: 12px; color: #4b5563; }
@@ -322,26 +343,30 @@ function buildPrintableResumeHtml(draft: TailoredResumeDraft): string {
 </head>
 <body>
   <div class="toolbar">
-    <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+    <span class="format-meta">${escapeHtml([country?.name || draft.targetCountry || 'Global', fmt.name, fmt.paperSize, country ? PHOTO_NORM_LABELS[country.photoNorm] : ''].filter(Boolean).join(' · '))}</span>
+    <button class="print-btn" onclick="window.print()">Print / Save as PDF (${escapeHtml(fmt.paperSize)})</button>
   </div>
   <header>
-    <h1>${escapeHtml(s.fullName || 'Candidate Name')}</h1>
-    ${s.headline ? `<div class="headline">${escapeHtml(s.headline)}</div>` : ''}
-    ${s.contactLine ? `<div class="contact">${escapeHtml(s.contactLine)}</div>` : ''}
+    <div>
+      <h1>${escapeHtml(s.fullName || 'Candidate Name')}</h1>
+      ${s.headline ? `<div class="headline">${escapeHtml(s.headline)}</div>` : ''}
+      ${s.contactLine ? `<div class="contact">${escapeHtml(s.contactLine)}</div>` : ''}
+    </div>
+    ${showPhotoSlot ? `<div class="photo-slot">Optional<br/>Photo<br/>(if required)</div>` : ''}
   </header>
   ${
     s.summary
-      ? `<section><h2>Professional Summary</h2><p style="margin:0;">${escapeHtml(s.summary)}</p></section>`
+      ? `<section><h2>${escapeHtml(fmt.summaryHeading)}</h2><p style="margin:0;">${escapeHtml(s.summary)}</p></section>`
       : ''
   }
   ${
     s.coreSkills.length > 0
-      ? `<section><h2>Core Skills &amp; Competencies</h2><div class="skills">${escapeHtml(s.coreSkills.join(' · '))}</div></section>`
+      ? `<section><h2>${escapeHtml(fmt.skillsHeading)}</h2><div class="skills">${escapeHtml(s.coreSkills.join(' · '))}</div></section>`
       : ''
   }
   ${
     s.experience.length > 0
-      ? `<section><h2>Professional Experience</h2>${s.experience
+      ? `<section><h2>${escapeHtml(fmt.experienceHeading)}</h2>${s.experience
           .map(
             (exp) => `<div class="exp-item">
           <div class="row">
@@ -360,7 +385,7 @@ function buildPrintableResumeHtml(draft: TailoredResumeDraft): string {
   }
   ${
     s.education.length > 0
-      ? `<section><h2>Education</h2>${s.education
+      ? `<section><h2>${escapeHtml(fmt.educationHeading)}</h2>${s.education
           .map(
             (edu) => `<div class="edu-item">
           <div class="row">
@@ -375,7 +400,7 @@ function buildPrintableResumeHtml(draft: TailoredResumeDraft): string {
   }
   ${
     s.projectsAndCertifications.length > 0
-      ? `<section><h2>Projects &amp; Certifications</h2><ul>${s.projectsAndCertifications
+      ? `<section><h2>${escapeHtml(fmt.projectsHeading)}</h2><ul>${s.projectsAndCertifications
           .map((item) => `<li>${escapeHtml(item)}</li>`)
           .join('')}</ul></section>`
       : ''
@@ -623,7 +648,15 @@ export function CareerProfileStudioView({
     INSTITUTIONAL_FRAMEWORKS[1].id,
     INSTITUTIONAL_FRAMEWORKS[2].id,
   ]);
-  const [builderTemplate, setBuilderTemplate] = useState<ResumeTemplateStyle>('harvard-classic');
+  const [builderCountryCode, setBuilderCountryCode] = useState<string>(() =>
+    getCountryResumeProfile(hub.details.targetLocations || hub.details.location || 'global').code
+  );
+  const [builderFormatId, setBuilderFormatId] = useState<string>(() => {
+    const initialCountry = getCountryResumeProfile(
+      hub.details.targetLocations || hub.details.location || 'global'
+    );
+    return initialCountry.defaultFormatId;
+  });
   const [builderLoading, setBuilderLoading] = useState(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<TailoredResumeDraft | null>(
@@ -1436,6 +1469,15 @@ export function CareerProfileStudioView({
     });
   };
 
+  const handleSelectBuilderCountry = (country: CountryResumeProfile) => {
+    setBuilderCountryCode(country.code);
+    setBuilderFormatId(country.defaultFormatId);
+  };
+
+  const handleSelectBuilderFormat = (fmt: CountryResumeFormat) => {
+    setBuilderFormatId(fmt.id);
+  };
+
   const handleBuildTailoredResume = async (e: React.FormEvent) => {
     e.preventDefault();
     const role = builderTargetRole.trim() || draftDetails.desiredRole.trim();
@@ -1445,6 +1487,8 @@ export function CareerProfileStudioView({
     }
 
     const baseDoc = resumes.find((r) => r.id === builderBaseResumeId);
+    const selectedCountry = getCountryResumeProfile(builderCountryCode);
+    const selectedFormat = getCountryResumeFormat(builderFormatId);
     setBuilderLoading(true);
     setBuilderError(null);
     try {
@@ -1455,7 +1499,11 @@ export function CareerProfileStudioView({
         baseResumeText: baseDoc?.content || profile.savedResumeText || '',
         profileDetails: draftDetails,
         institutions: builderInstitutions,
-        templateStyle: builderTemplate,
+        templateStyle: selectedFormat.baseTemplateStyle,
+        targetCountry: selectedCountry.name,
+        countryFormatId: selectedFormat.id,
+        countryFormatName: selectedFormat.name,
+        countryFormatGuidelines: buildCountryFormatSummaryForPrompt(selectedCountry, selectedFormat),
         customKeywords: builderCustomKeywords
           .split(',')
           .map((k) => k.trim())
@@ -1465,10 +1513,13 @@ export function CareerProfileStudioView({
       const draft: TailoredResumeDraft = {
         id: uid('tailor'),
         createdAt: new Date().toISOString(),
-        title: result.title || `${role || 'Tailored'} Resume`,
+        title: result.title || `${role || 'Tailored'} ${selectedCountry.documentTerm}`,
         targetRole: role,
         companyName: builderCompany.trim(),
-        templateStyle: builderTemplate,
+        targetCountry: selectedCountry.name,
+        countryFormatId: selectedFormat.id,
+        countryFormatName: selectedFormat.name,
+        templateStyle: selectedFormat.baseTemplateStyle,
         selectedInstitutions: [...builderInstitutions],
         atsMatchBefore: result.atsMatchBefore,
         atsMatchAfter: result.atsMatchAfter,
@@ -1486,7 +1537,7 @@ export function CareerProfileStudioView({
         ...prev,
         tailoredResumes: [draft, ...(prev.tailoredResumes || [])].slice(0, 12),
       }));
-      onShowToast?.('Tailored ATS-ready resume generated');
+      onShowToast?.(`Tailored ${selectedCountry.name} (${selectedFormat.shortName}) draft ready`);
     } catch (err) {
       setBuilderError(
         err instanceof Error ? err.message : 'Unable to generate tailored resume right now.'
@@ -1507,6 +1558,9 @@ export function CareerProfileStudioView({
       isPrimary: resumes.length === 0,
       source: 'ai-tailored',
       templateStyle: draft.templateStyle,
+      targetCountry: draft.targetCountry,
+      countryFormatId: draft.countryFormatId,
+      countryFormatName: draft.countryFormatName,
       createdAt: now,
       updatedAt: now,
     };
@@ -4002,6 +4056,13 @@ export function CareerProfileStudioView({
               </div>
             </div>
 
+            <CountryResumeFormatPicker
+              selectedCountryCode={builderCountryCode}
+              selectedFormatId={builderFormatId}
+              onSelectCountry={handleSelectBuilderCountry}
+              onSelectFormat={handleSelectBuilderFormat}
+            />
+
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Base Resume Source
@@ -4049,7 +4110,7 @@ export function CareerProfileStudioView({
             {/* Institutional Keyword Standards Selector */}
             <div className="space-y-2">
               <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Global Institutional Keyword &amp; Resume Standards
+                Global Institutional Keyword Taxonomies
               </div>
               <div className="space-y-1.5">
                 {INSTITUTIONAL_FRAMEWORKS.map((fw) => {
@@ -4085,34 +4146,6 @@ export function CareerProfileStudioView({
                     </button>
                   );
                 })}
-              </div>
-            </div>
-
-            {/* Format Template */}
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                ATS-Safe Resume Format Style
-              </div>
-              <div className="grid grid-cols-1 gap-1.5">
-                {RESUME_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => setBuilderTemplate(tpl.id)}
-                    className={`p-2.5 rounded-lg border text-left transition-colors ${
-                      builderTemplate === tpl.id
-                        ? 'accent-solid-border accent-soft-bg'
-                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      {tpl.label}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {tpl.description}
-                    </div>
-                  </button>
-                ))}
               </div>
             </div>
 
@@ -4170,9 +4203,10 @@ export function CareerProfileStudioView({
                   Ready to Build Your Tailored Resume
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  Paste a Job Description on the left, choose your institutional keyword standards
-                  (Harvard OCS, O*NET, WEF, IEEE/ACM, SHRM), and generate an ATS-safe resume with full
-                  source attribution and honest skill-gap checks.
+                  Choose the country you are applying to, pick an authentic institutional format
+                  (Harvard MCS, Cambridge UK CV, Oxford, Stanford, Europass, German Lebenslauf,
+                  SEEK Australia, Singapore TAFEP, or LinkedIn Executive), and paste a Job
+                  Description to build a localized ATS-safe resume.
                 </p>
               </div>
             ) : (
@@ -4279,36 +4313,73 @@ export function CareerProfileStudioView({
                 </div>
 
                 {/* Resume Document Preview Card */}
-                {previewMode === 'formatted' ? (
+                {previewMode === 'formatted' ? (() => {
+                  const activeFmt = getCountryResumeFormat(
+                    activeDraft.countryFormatId || activeDraft.templateStyle
+                  );
+                  const activeCountryProfile = activeDraft.targetCountry
+                    ? getCountryResumeProfile(activeDraft.targetCountry)
+                    : null;
+                  const showPhotoCue =
+                    activeFmt.photoDefault === 'traditional' ||
+                    activeFmt.photoDefault === 'required';
+                  return (
                   <article
                     className={`bg-white text-slate-900 border border-slate-200 rounded-xl p-6 sm:p-8 shadow-xs space-y-4 ${
-                      activeDraft.templateStyle === 'harvard-classic' ? 'font-serif' : 'font-sans'
+                      activeFmt.fontStyle === 'serif' ? 'font-serif' : 'font-sans'
                     }`}
                   >
+                    <div className="pb-2 border-b border-slate-100 text-[11px] font-sans text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span className="font-semibold text-slate-700">
+                        {activeCountryProfile?.name || activeDraft.targetCountry || 'Global'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{activeFmt.name}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{activeFmt.paperSize}</span>
+                      {activeCountryProfile && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{PHOTO_NORM_LABELS[activeCountryProfile.photoNorm]}</span>
+                        </>
+                      )}
+                    </div>
+
                     <header
                       className={
-                        activeDraft.templateStyle === 'harvard-classic' ? 'text-center' : 'text-left'
+                        showPhotoCue
+                          ? 'flex items-start justify-between gap-4 text-left'
+                          : activeFmt.headerAlign === 'center'
+                            ? 'text-center'
+                            : 'text-left'
                       }
                     >
-                      <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950">
-                        {activeDraft.structured.fullName}
-                      </h2>
-                      {activeDraft.structured.headline && (
-                        <p className="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5">
-                          {activeDraft.structured.headline}
-                        </p>
-                      )}
-                      {activeDraft.structured.contactLine && (
-                        <p className="text-[11px] text-slate-500 mt-1">
-                          {activeDraft.structured.contactLine}
-                        </p>
+                      <div className="min-w-0 flex-1">
+                        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 break-words">
+                          {activeDraft.structured.fullName}
+                        </h2>
+                        {activeDraft.structured.headline && (
+                          <p className="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5 break-words">
+                            {activeDraft.structured.headline}
+                          </p>
+                        )}
+                        {activeDraft.structured.contactLine && (
+                          <p className="text-[11px] text-slate-500 mt-1 break-words">
+                            {activeDraft.structured.contactLine}
+                          </p>
+                        )}
+                      </div>
+                      {showPhotoCue && (
+                        <div className="w-16 h-20 rounded border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-center text-[9px] font-sans text-slate-500 px-1 shrink-0">
+                          Optional Photo
+                        </div>
                       )}
                     </header>
 
                     {activeDraft.structured.summary && (
                       <div className="space-y-1">
                         <h3 className="text-[11px] font-bold uppercase tracking-widest border-b border-slate-900 pb-0.5 text-slate-900">
-                          Professional Summary
+                          {activeFmt.summaryHeading}
                         </h3>
                         <p className="text-xs leading-relaxed text-slate-800">
                           {activeDraft.structured.summary}
@@ -4319,7 +4390,7 @@ export function CareerProfileStudioView({
                     {activeDraft.structured.coreSkills.length > 0 && (
                       <div className="space-y-1">
                         <h3 className="text-[11px] font-bold uppercase tracking-widest border-b border-slate-900 pb-0.5 text-slate-900">
-                          Core Skills &amp; Competencies
+                          {activeFmt.skillsHeading}
                         </h3>
                         <p className="text-xs leading-relaxed text-slate-800">
                           {activeDraft.structured.coreSkills.join(' · ')}
@@ -4330,7 +4401,7 @@ export function CareerProfileStudioView({
                     {activeDraft.structured.experience.length > 0 && (
                       <div className="space-y-2.5">
                         <h3 className="text-[11px] font-bold uppercase tracking-widest border-b border-slate-900 pb-0.5 text-slate-900">
-                          Professional Experience
+                          {activeFmt.experienceHeading}
                         </h3>
                         {activeDraft.structured.experience.map((exp, idx) => (
                           <div key={idx} className="space-y-1">
@@ -4356,7 +4427,7 @@ export function CareerProfileStudioView({
                     {activeDraft.structured.education.length > 0 && (
                       <div className="space-y-2">
                         <h3 className="text-[11px] font-bold uppercase tracking-widest border-b border-slate-900 pb-0.5 text-slate-900">
-                          Education
+                          {activeFmt.educationHeading}
                         </h3>
                         {activeDraft.structured.education.map((edu, idx) => (
                           <div key={idx} className="text-xs">
@@ -4378,7 +4449,7 @@ export function CareerProfileStudioView({
                     {activeDraft.structured.projectsAndCertifications.length > 0 && (
                       <div className="space-y-1">
                         <h3 className="text-[11px] font-bold uppercase tracking-widest border-b border-slate-900 pb-0.5 text-slate-900">
-                          Projects &amp; Certifications
+                          {activeFmt.projectsHeading}
                         </h3>
                         <ul className="list-disc pl-4 space-y-1 text-xs text-slate-800">
                           {activeDraft.structured.projectsAndCertifications.map((item, idx) => (
@@ -4388,7 +4459,8 @@ export function CareerProfileStudioView({
                       </div>
                     )}
                   </article>
-                ) : (
+                  );
+                })() : (
                   <pre className="bg-slate-950 text-slate-100 rounded-xl p-4 text-xs font-mono overflow-x-auto whitespace-pre-wrap leading-relaxed">
                     {activeDraft.markdownContent}
                   </pre>

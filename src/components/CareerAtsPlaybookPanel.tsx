@@ -23,6 +23,7 @@ import {
   XyzCoverLetterResponse,
 } from '../services/aiClient';
 import { LexiconCoachBar } from './LexiconCoachBar';
+import { COUNTRY_RESUME_PROFILES } from '../data/countryResumeFormats';
 
 interface CareerAtsPlaybookPanelProps {
   details: CareerProfileDetails;
@@ -36,16 +37,7 @@ interface CareerAtsPlaybookPanelProps {
 }
 
 const TARGET_COUNTRIES = [
-  'Germany',
-  'Singapore',
-  'United Kingdom',
-  'Netherlands',
-  'United States',
-  'Canada',
-  'Australia',
-  'United Arab Emirates',
-  'India',
-  'EU (Default Clean EU Style)',
+  ...COUNTRY_RESUME_PROFILES.map((c) => c.name),
   'Custom',
 ];
 

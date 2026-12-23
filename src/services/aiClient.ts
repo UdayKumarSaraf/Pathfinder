@@ -702,6 +702,10 @@ export async function buildTailoredResumeWithAI(params: {
   profileDetails: CareerProfileDetails;
   institutions: string[];
   templateStyle: ResumeTemplateStyle;
+  targetCountry?: string;
+  countryFormatId?: string;
+  countryFormatName?: string;
+  countryFormatGuidelines?: string;
   customKeywords?: string[];
 }): Promise<BuildTailoredResumeResponse> {
   return postJson<BuildTailoredResumeResponse>('/api/ai/build-tailored-resume', params, 95000);
