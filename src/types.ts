@@ -26,6 +26,7 @@ export type WorkspaceView =
   | 'projects'
   | 'portfolio'
   | 'ats'
+  | 'jobs'
   | 'google-workspace'
   | 'interview'
   | 'mindset'
@@ -712,8 +713,56 @@ export interface WorkspaceProfile {
   googleWorkspace?: GoogleWorkspaceMeta;
   assistantHistory?: AssistantHistoryEntry[];
   careerProfileHub?: CareerProfileHubState;
+  jobHub?: JobHubState;
   createdAt: string;
   updatedAt: string;
+}
+
+// LinkedIn & Naukri Job Tracker & Sync Hub types
+export type JobSource = 'linkedin' | 'naukri' | 'email' | 'manual' | 'other';
+export type JobStage =
+  | 'alert'
+  | 'saved'
+  | 'applied'
+  | 'viewed'
+  | 'interview'
+  | 'offer'
+  | 'rejected'
+  | 'archived';
+export type JobWorkMode = 'remote' | 'hybrid' | 'onsite' | 'unknown';
+
+export interface TrackedJobItem {
+  id: string;
+  title: string;
+  company: string;
+  source: JobSource;
+  stage: JobStage;
+  location: string;
+  workMode: JobWorkMode;
+  salary?: string;
+  url?: string;
+  postedAt: string; // YYYY-MM-DD
+  appliedAt?: string;
+  followUpDate?: string;
+  requiredSkills: string[];
+  descriptionSnippet?: string;
+  roleBucket?: string; // User's target role category
+  recruiterName?: string;
+  emailSubject?: string;
+  gmailMessageId?: string;
+  notes?: string;
+  pushedToTracker?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface JobHubState {
+  jobs: TrackedJobItem[];
+  targetRoles: string[];
+  selectedResumeId?: string; // '' = auto primary resume / profile
+  lastGmailSyncAt?: string;
+  lastGmailSyncSummary?: string;
+  syncedGmailMessageIds?: string[];
 }
 
 export interface AppState {
@@ -912,11 +961,18 @@ export const VIEW_META: Record<
       'Customize your live portfolio profile, curate case studies synced from your projects, and export a standalone HTML site.',
   },
   ats: {
-    label: 'ATS Scanner & Outreach',
+    label: 'ATS & Outreach',
     shortLabel: 'ATS & Outreach',
     path: '/ats',
     beginnerHint:
       'Match your resume against regional ATS keywords and generate tailored cover letters and recruiter outreach messages.',
+  },
+  jobs: {
+    label: 'LinkedIn & Naukri Jobs Hub',
+    shortLabel: 'Jobs Hub',
+    path: '/jobs',
+    beginnerHint:
+      'Connect LinkedIn, sync real job alerts and applications from Gmail, or paste/import LinkedIn & Naukri jobs. Every listing is categorized automatically by time, resume match, and target role.',
   },
   'google-workspace': {
     label: 'Google Workspace Suite',

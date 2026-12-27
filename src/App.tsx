@@ -33,6 +33,7 @@ import {
   Lock,
   Mail,
   FolderOpen,
+  Briefcase,
 } from 'lucide-react';
 import {
   ACCENT_META,
@@ -126,6 +127,9 @@ const PortfolioView = React.lazy(() =>
 );
 const AtsOutreachView = React.lazy(() =>
   import('./components/AtsOutreachView').then((m) => ({ default: m.AtsOutreachView }))
+);
+const LinkedInNaukriHubView = React.lazy(() =>
+  import('./components/LinkedInNaukriHubView').then((m) => ({ default: m.LinkedInNaukriHubView }))
 );
 const GoogleWorkspaceHubView = React.lazy(() =>
   import('./components/GoogleWorkspaceHubView').then((m) => ({ default: m.GoogleWorkspaceHubView }))
@@ -259,6 +263,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: <FileSearch className="w-4 h-4 shrink-0" />,
   },
   {
+    id: 'jobs',
+    group: 'career',
+    label: 'LinkedIn & Naukri Jobs',
+    shortLabel: 'Jobs',
+    icon: <Briefcase className="w-4 h-4 shrink-0" />,
+  },
+  {
     id: 'google-workspace',
     group: 'career',
     label: 'Google Workspace Suite',
@@ -293,7 +304,8 @@ const NEXT_VIEW_MAP: Record<WorkspaceView, WorkspaceView> = {
   'well-kept-secrets': 'projects',
   projects: 'portfolio',
   portfolio: 'ats',
-  ats: 'google-workspace',
+  ats: 'jobs',
+  jobs: 'google-workspace',
   'google-workspace': 'interview',
   interview: 'mindset',
   mindset: 'overview',
@@ -335,6 +347,9 @@ function resolveRouteFromPathname(
     '/interview': 'interview',
     '/career-profile': 'profile',
     '/workspace-sync': 'google-workspace',
+    '/linkedin': 'jobs',
+    '/naukri': 'jobs',
+    '/job-tracker': 'jobs',
   };
   if (ROUTE_ALIASES[clean]) {
     return {
@@ -2084,6 +2099,13 @@ export default function App() {
                 )}
                 {activeView === 'ats' && (
                   <AtsOutreachView
+                    profile={activeProfile}
+                    onUpdateProfile={updateActiveProfile}
+                    onShowToast={showToast}
+                  />
+                )}
+                {activeView === 'jobs' && (
+                  <LinkedInNaukriHubView
                     profile={activeProfile}
                     onUpdateProfile={updateActiveProfile}
                     onShowToast={showToast}

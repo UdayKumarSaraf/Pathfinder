@@ -829,5 +829,33 @@ export async function generateFutureSkillsAdvisorWithAI(params: {
   );
 }
 
+export interface ParsedJobItemDto {
+  title: string;
+  company: string;
+  source: 'linkedin' | 'naukri' | 'email' | 'manual' | 'other';
+  stage: 'alert' | 'saved' | 'applied' | 'viewed' | 'interview' | 'offer' | 'rejected' | 'archived';
+  location: string;
+  workMode: 'remote' | 'hybrid' | 'onsite' | 'unknown';
+  salary: string;
+  postedAt: string;
+  url: string;
+  requiredSkills: string[];
+  descriptionSnippet: string;
+  suggestedRoleBucket: string;
+  recruiterName: string;
+  emailSubject: string;
+}
 
-
+export async function parseJobsWithAI(params: {
+  rawText?: string;
+  sourceHint?: string;
+  targetRoles?: string[];
+  resumeSkills?: string[];
+  items?: { subject: string; from: string; date: string; body: string }[];
+}): Promise<{ jobs: ParsedJobItemDto[]; skippedCount: number }> {
+  return postJson<{ jobs: ParsedJobItemDto[]; skippedCount: number }>(
+    '/api/ai/parse-jobs',
+    params,
+    95000
+  );
+}

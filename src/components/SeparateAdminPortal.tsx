@@ -62,6 +62,7 @@ import {
   updateSupportTicketStatus,
   upsertUserPlanOverride,
 } from '../services/platformClient';
+import { AdminAppStatusReportSection } from './admin/AdminAppStatusReportSection';
 
 type PortalTab = 'features' | 'plans' | 'users' | 'support' | 'qa-reports' | 'accounts';
 
@@ -1032,7 +1033,7 @@ export function SeparateAdminPortal({
                 },
                 {
                   id: 'qa-reports',
-                  label: 'QA Reports (.xlsx)',
+                  label: 'QA & Status Reports',
                   icon: <FileSpreadsheet className="w-3.5 h-3.5" />,
                 },
                 { id: 'accounts', label: 'Admin Accounts', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
@@ -2388,6 +2389,9 @@ export function SeparateAdminPortal({
                 </p>
               )}
             </div>
+
+            {/* Dated App Overall Status & Feature Verification Report (Admin Control Panel Only) */}
+            <AdminAppStatusReportSection onNotify={flashNotice} />
           </div>
         )}
 

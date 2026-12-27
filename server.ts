@@ -11,6 +11,8 @@ import { registerPlatformControlRoutes } from './server/platformControl.ts';
 import { registerWorkspaceSuiteRoutes } from './server/workspaceSuite.ts';
 import { registerProjectDocsRoutes } from './server/projectDocs.ts';
 import { registerAuthSecurityRoutes } from './server/authSecurity.ts';
+import { registerLinkedInOAuthRoutes } from './server/linkedinOAuth.ts';
+import { registerJobHubAiRoutes } from './server/jobHubAi.ts';
 import { requireOwnerFirebaseAuth } from './server/ownerAuth.ts';
 import {
   analyzeCareerTextWithLexicon,
@@ -1240,6 +1242,13 @@ async function startServer() {
 
   // Register Auth Security Precheck & Progressive Lockout Endpoints
   registerAuthSecurityRoutes(app);
+
+  // Register Official LinkedIn OAuth 2.0 / OpenID Connect & AI Job Parsing Routes
+  registerLinkedInOAuthRoutes(app);
+  registerJobHubAiRoutes(app, {
+    getAiClient,
+    extractErrorDetails,
+  });
 
   // Register End-to-End SDLC Project Documentation Browser & ZIP Bundle Download (Paid/Premium max 2 downloads; Admin unlimited)
   registerProjectDocsRoutes(app, {
