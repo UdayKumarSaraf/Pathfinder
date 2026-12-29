@@ -13,8 +13,14 @@ import {
   Mail,
   X,
   FileEdit,
+  Briefcase,
 } from 'lucide-react';
-import { AtsKeywordItem, OutreachAudience, WorkspaceProfile } from '../types';
+import {
+  AtsKeywordItem,
+  JobHandoffPayload,
+  OutreachAudience,
+  WorkspaceProfile,
+} from '../types';
 import {
   AtsGapBulletsResponse,
   OutreachKitResponse,
@@ -40,6 +46,8 @@ interface AtsOutreachViewProps {
   profile: WorkspaceProfile;
   onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
   onShowToast?: (text: string, type?: 'success' | 'error') => void;
+  jobHandoff?: JobHandoffPayload | null;
+  onConsumeJobHandoff?: () => void;
 }
 
 const ROLE_PRESETS = [
@@ -80,7 +88,13 @@ function keywordMatchesResume(term: string, normalizedResume: string): boolean {
   return false;
 }
 
-export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOutreachViewProps) {
+export function AtsOutreachView({
+  profile,
+  onUpdateProfile,
+  onShowToast,
+  jobHandoff,
+  onConsumeJobHandoff,
+}: AtsOutreachViewProps) {
   const {
     googleAccessToken,
     hasGoogleWorkspaceAccess,
@@ -255,6 +269,30 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
   const [outreachLoading, setOutreachLoading] = useState(false);
   const [outreachError, setOutreachError] = useState<string | null>(null);
   const [outreachResult, setOutreachResult] = useState<OutreachKitResponse | null>(null);
+  const [activeHandoffBanner, setActiveHandoffBanner] = useState<JobHandoffPayload | null>(null);
+
+  useEffect(() => {
+    if (!jobHandoff) return;
+    if (jobHandoff.target !== 'ats-scan' && jobHandoff.target !== 'outreach') return;
+    setSubTab(jobHandoff.target === 'outreach' ? 'outreach' : 'ats');
+    if (jobHandoff.title) setAtsRole(jobHandoff.title);
+    if (jobHandoff.company) setTargetCompany(jobHandoff.company);
+    if (jobHandoff.descriptionText) setJobDescription(jobHandoff.descriptionText);
+
+    const locLow = `${jobHandoff.location} ${jobHandoff.source}`.toLowerCase();
+    if (locLow.includes('naukri') || locLow.includes('india') || locLow.includes('bengaluru') || locLow.includes('bangalore') || locLow.includes('hyderabad') || locLow.includes('mumbai') || locLow.includes('pune') || locLow.includes('delhi') || locLow.includes('chennai')) {
+      setAtsRegion('India - Naukri/LinkedIn');
+    } else if (locLow.includes('germany') || locLow.includes('europe') || locLow.includes('berlin') || locLow.includes('munich') || locLow.includes('france') || locLow.includes('netherlands')) {
+      setAtsRegion('Europe/Germany - StepStone/Xing');
+    } else if (locLow.includes('uae') || locLow.includes('dubai') || locLow.includes('abu dhabi') || locLow.includes('saudi') || locLow.includes('qatar')) {
+      setAtsRegion('UAE/Middle East');
+    } else if (locLow.includes('us') || locLow.includes('united states') || locLow.includes('uk') || locLow.includes('london') || locLow.includes('new york')) {
+      setAtsRegion('US/UK - Workday/Greenhouse');
+    }
+
+    setActiveHandoffBanner(jobHandoff);
+    onConsumeJobHandoff?.();
+  }, [jobHandoff?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const atsVault = profile.atsVault || null;
   const interlinkBundle = useMemo(() => buildResumeInterlinkBundle(profile), [profile]);
@@ -465,6 +503,25 @@ export function AtsOutreachView({ profile, onUpdateProfile, onShowToast }: AtsOu
 
   return (
     <div className="space-y-6 cq-panel">
+      {activeHandoffBanner && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/30 text-xs">
+          <div className="flex items-center gap-2 min-w-0 text-emerald-900 dark:text-emerald-200">
+            <Briefcase className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span className="truncate">
+              Loaded from Jobs Hub: <strong>{activeHandoffBanner.title}</strong>
+              {activeHandoffBanner.company ? ` at ${activeHandoffBanner.company}` : ''} — role, region, company &amp; job description are pre-filled.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveHandoffBanner(null)}
+            aria-label="Dismiss loaded job banner"
+            className="p-1 rounded-md text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="font-display fluid-h1 font-bold tracking-tight text-slate-900 dark:text-slate-100 break-words">

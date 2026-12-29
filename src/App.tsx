@@ -43,6 +43,9 @@ import {
   COACH_TONE_META,
   ExperienceLevel,
   FRAMEWORK_META,
+  JobHandoffPayload,
+  JobHandoffTarget,
+  TrackedJobItem,
   UiDesignStyle,
   UserProjectItem,
   VIEW_META,
@@ -445,6 +448,7 @@ export default function App() {
   } | null>(null);
   const [focusedSecurityChapterId, setFocusedSecurityChapterId] = useState<string | null>(null);
   const [workspaceHubInitialTab, setWorkspaceHubInitialTab] = useState<WorkspaceHubTab>('overview');
+  const [jobHandoff, setJobHandoff] = useState<JobHandoffPayload | null>(null);
   const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
   const [supportPromptTrigger, setSupportPromptTrigger] = useState<{ id: number; text?: string } | null>(null);
   const [installGuideTrigger, setInstallGuideTrigger] = useState<number>(0);
@@ -1293,6 +1297,49 @@ export default function App() {
 
   const completedTasks = activeProfile.tasks.filter((t) => t.completed).length;
   const nextSuggestedView = NEXT_VIEW_MAP[activeView];
+
+  const handleJobHandoff = (job: TrackedJobItem, target: JobHandoffTarget) => {
+    const descParts = [
+      `Role: ${job.title}`,
+      job.company ? `Company: ${job.company}` : '',
+      job.location ? `Location: ${job.location}${job.workMode ? ` (${job.workMode})` : ''}` : '',
+      job.salary ? `Compensation: ${job.salary}` : '',
+      job.requiredSkills?.length ? `Key Skills: ${job.requiredSkills.join(', ')}` : '',
+      job.descriptionSnippet ? `\nDescription:\n${job.descriptionSnippet}` : '',
+      job.emailSubject ? `\nAlert Subject: ${job.emailSubject}` : '',
+      job.notes ? `\nTracker Notes: ${job.notes}` : '',
+    ].filter(Boolean);
+
+    const payload: JobHandoffPayload = {
+      seq: Date.now(),
+      target,
+      jobId: job.id,
+      title: job.title,
+      company: job.company,
+      location: job.location || '',
+      source: job.source,
+      salary: job.salary,
+      url: job.url,
+      requiredSkills: job.requiredSkills || [],
+      descriptionText: descParts.join('\n'),
+      recruiterName: job.recruiterName,
+    };
+
+    setJobHandoff(payload);
+    if (target === 'tailor-resume') {
+      navigateToView('profile');
+      showToast(`Loaded "${job.title}" into AI Tailored Resume Builder.`, 'success');
+    } else if (target === 'ats-scan') {
+      navigateToView('ats');
+      showToast(`Loaded "${job.title}" into ATS Scanner.`, 'success');
+    } else if (target === 'outreach') {
+      navigateToView('ats');
+      showToast(`Loaded "${job.title}" into Outreach Studio.`, 'success');
+    } else {
+      navigateToView('interview');
+      showToast(`Loaded "${job.title}" into Live Scenario Mock Interview.`, 'success');
+    }
+  };
   const gatedFeatureKey = GATED_VIEW_FEATURE_MAP[activeView];
   const activeFeatureAccess = gatedFeatureKey
     ? checkFeatureAccess(gatedFeatureKey)
@@ -2019,6 +2066,8 @@ export default function App() {
                     accountPhotoUrl={user?.photoURL || ''}
                     onUpdateProfile={updateActiveProfile}
                     onShowToast={showToast}
+                    jobHandoff={jobHandoff?.target === 'tailor-resume' ? jobHandoff : null}
+                    onConsumeJobHandoff={() => setJobHandoff(null)}
                   />
                 )}
                 {activeView === 'brain-dump' && (
@@ -2102,6 +2151,13 @@ export default function App() {
                     profile={activeProfile}
                     onUpdateProfile={updateActiveProfile}
                     onShowToast={showToast}
+                    jobHandoff={
+                      jobHandoff &&
+                      (jobHandoff.target === 'ats-scan' || jobHandoff.target === 'outreach')
+                        ? jobHandoff
+                        : null
+                    }
+                    onConsumeJobHandoff={() => setJobHandoff(null)}
                   />
                 )}
                 {activeView === 'jobs' && (
@@ -2109,6 +2165,7 @@ export default function App() {
                     profile={activeProfile}
                     onUpdateProfile={updateActiveProfile}
                     onShowToast={showToast}
+                    onHandoffJob={handleJobHandoff}
                   />
                 )}
                 {activeView === 'google-workspace' && (
@@ -2125,6 +2182,8 @@ export default function App() {
                     profile={activeProfile}
                     onUpdateProfile={updateActiveProfile}
                     onOpenMindset={() => navigateToView('mindset')}
+                    jobHandoff={jobHandoff?.target === 'interview' ? jobHandoff : null}
+                    onConsumeJobHandoff={() => setJobHandoff(null)}
                   />
                 )}
                 {activeView === 'mindset' && (

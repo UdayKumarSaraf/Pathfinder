@@ -44,6 +44,7 @@ import {
   CareerProfileDetails,
   CareerProfileHubState,
   CareerWorkMode,
+  JobHandoffPayload,
   ProfileOptimizationReport,
   TailoredResumeDraft,
   WorkspaceProfile,
@@ -55,6 +56,12 @@ import {
 } from '../services/aiClient';
 import { createEmptyCareerProfileHub } from '../store/storage';
 import { downloadTextFile, uid } from '../utils/workspaceHelpers';
+import {
+  exportMarkdownDocumentAsDocx,
+  exportMarkdownDocumentAsPdf,
+  exportTailoredResumeAsDocx,
+  exportTailoredResumeAsPdf,
+} from '../utils/resumeDocumentExport';
 import {
   applyAllMindMapBranchesToProfile,
   applyAllMilestonesToProfile,
@@ -88,6 +95,8 @@ interface CareerProfileStudioViewProps {
   accountPhotoUrl?: string;
   onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
   onShowToast?: (text: string, type?: 'success' | 'error') => void;
+  jobHandoff?: JobHandoffPayload | null;
+  onConsumeJobHandoff?: () => void;
 }
 
 type StudioTab =
@@ -449,6 +458,8 @@ export function CareerProfileStudioView({
   accountPhotoUrl,
   onUpdateProfile,
   onShowToast,
+  jobHandoff,
+  onConsumeJobHandoff,
 }: CareerProfileStudioViewProps) {
   const hub: CareerProfileHubState = useMemo(() => {
     const hasHub = Boolean(profile.careerProfileHub);
@@ -475,6 +486,7 @@ export function CareerProfileStudioView({
 
   const [activeTab, setActiveTab] = useState<StudioTab>('profile');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
 
   // ---- TAB 1: User Profile Editable Form State ----
   const [draftDetails, setDraftDetails] = useState<CareerProfileDetails>(hub.details);
@@ -657,6 +669,27 @@ export function CareerProfileStudioView({
     );
     return initialCountry.defaultFormatId;
   });
+  const [activeHandoffBanner, setActiveHandoffBanner] = useState<JobHandoffPayload | null>(null);
+
+  useEffect(() => {
+    if (!jobHandoff || jobHandoff.target !== 'tailor-resume') return;
+    setActiveTab('builder');
+    if (jobHandoff.title) setBuilderTargetRole(jobHandoff.title);
+    if (jobHandoff.company) setBuilderCompany(jobHandoff.company);
+    if (jobHandoff.descriptionText) setBuilderJd(jobHandoff.descriptionText);
+    if (jobHandoff.requiredSkills.length > 0) {
+      setBuilderCustomKeywords(jobHandoff.requiredSkills.join(', '));
+    }
+    if (jobHandoff.location) {
+      const inferred = getCountryResumeProfile(jobHandoff.location);
+      if (inferred && inferred.code !== 'global') {
+        setBuilderCountryCode(inferred.code);
+        setBuilderFormatId(inferred.defaultFormatId);
+      }
+    }
+    setActiveHandoffBanner(jobHandoff);
+    onConsumeJobHandoff?.();
+  }, [jobHandoff?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
   const [builderLoading, setBuilderLoading] = useState(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<TailoredResumeDraft | null>(
@@ -3561,6 +3594,48 @@ export function CareerProfileStudioView({
                       </button>
                       <button
                         type="button"
+                        onClick={() => {
+                          try {
+                            const { fileName, paperSize } = exportMarkdownDocumentAsPdf(docItem);
+                            onShowToast?.(
+                              `Downloaded ATS PDF: ${fileName} (${paperSize.toUpperCase()})`,
+                              'success'
+                            );
+                          } catch {
+                            onShowToast?.('Could not generate PDF file.', 'error');
+                          }
+                        }}
+                        title="Download ATS PDF (Selectable Text)"
+                        className="px-1.5 py-1 rounded-md text-[10px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70"
+                      >
+                        PDF
+                      </button>
+                      <button
+                        type="button"
+                        disabled={exportingKey === `doc-docx-${docItem.id}`}
+                        onClick={async () => {
+                          const key = `doc-docx-${docItem.id}`;
+                          setExportingKey(key);
+                          try {
+                            const { fileName, paperSize } =
+                              await exportMarkdownDocumentAsDocx(docItem);
+                            onShowToast?.(
+                              `Downloaded Word file: ${fileName} (${paperSize.toUpperCase()})`,
+                              'success'
+                            );
+                          } catch {
+                            onShowToast?.('Could not generate DOCX file.', 'error');
+                          } finally {
+                            setExportingKey((prev) => (prev === key ? null : prev));
+                          }
+                        }}
+                        title="Download Microsoft Word (.docx)"
+                        className="px-1.5 py-1 rounded-md text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 disabled:opacity-50"
+                      >
+                        DOCX
+                      </button>
+                      <button
+                        type="button"
                         onClick={() =>
                           downloadTextFile(
                             `${docItem.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`,
@@ -3978,6 +4053,25 @@ export function CareerProfileStudioView({
       {/* ==================== TAB 4: AI RESUME BUILDER (JD + GLOBAL INSTITUTIONS) ==================== */}
       {activeTab === 'builder' && (
         <div className="space-y-4">
+          {activeHandoffBanner && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/80 dark:bg-indigo-950/30 text-xs">
+              <div className="flex items-center gap-2 min-w-0 text-indigo-900 dark:text-indigo-200">
+                <Briefcase className="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                <span className="truncate">
+                  Loaded from Jobs Hub: <strong>{activeHandoffBanner.title}</strong>
+                  {activeHandoffBanner.company ? ` at ${activeHandoffBanner.company}` : ''} — role, company, target keywords, country format &amp; JD are pre-filled.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveHandoffBanner(null)}
+                aria-label="Dismiss loaded job banner"
+                className="p-1 rounded-md text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           {/* Mobile / Tablet Pane Switcher (< 1024px) */}
           <div
             role="tablist"
@@ -4248,6 +4342,52 @@ export function CareerProfileStudioView({
                       </button>
                       <button
                         type="button"
+                        onClick={() => {
+                          try {
+                            const { fileName, paperSize } = exportTailoredResumeAsPdf(activeDraft);
+                            onShowToast?.(
+                              `Downloaded ATS PDF: ${fileName} (${paperSize.toUpperCase()})`,
+                              'success'
+                            );
+                          } catch {
+                            onShowToast?.('Could not generate ATS PDF.', 'error');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-500 text-white"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        ATS PDF
+                      </button>
+                      <button
+                        type="button"
+                        disabled={exportingKey === `draft-docx-${activeDraft.id}`}
+                        onClick={async () => {
+                          const key = `draft-docx-${activeDraft.id}`;
+                          setExportingKey(key);
+                          try {
+                            const { fileName, paperSize } =
+                              await exportTailoredResumeAsDocx(activeDraft);
+                            onShowToast?.(
+                              `Downloaded Word resume: ${fileName} (${paperSize.toUpperCase()})`,
+                              'success'
+                            );
+                          } catch {
+                            onShowToast?.('Could not generate Word (.docx) resume.', 'error');
+                          } finally {
+                            setExportingKey((prev) => (prev === key ? null : prev));
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50"
+                      >
+                        {exportingKey === `draft-docx-${activeDraft.id}` ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        .docx
+                      </button>
+                      <button
+                        type="button"
                         onClick={() =>
                           downloadTextFile(
                             `${activeDraft.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`,
@@ -4272,7 +4412,7 @@ export function CareerProfileStudioView({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        Print HTML / PDF
+                        HTML
                       </button>
                       <button
                         type="button"

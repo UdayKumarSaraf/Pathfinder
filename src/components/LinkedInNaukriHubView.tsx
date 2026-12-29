@@ -22,8 +22,17 @@ import {
   AlertCircle,
   CheckCircle2,
   Link2,
+  FileSearch,
+  Send,
+  Mic,
+  Wand2,
+  Bookmark,
+  BarChart3,
+  CalendarPlus,
+  CheckSquare,
 } from 'lucide-react';
 import {
+  JobHandoffTarget,
   JobHubState,
   JobSource,
   JobStage,
@@ -34,12 +43,15 @@ import {
 import { useAuth } from '../context/AuthContext';
 import {
   WorkspaceApiError,
+  createGoogleTaskReminder,
   getGmailMessageDetail,
   listGmailMessages,
 } from '../services/googleWorkspace';
 import { parseJobsWithAI } from '../services/aiClient';
 import { downloadTextFile, uid } from '../utils/workspaceHelpers';
 import {
+  GMAIL_SYNC_PLATFORM_META,
+  GmailSyncPlatform,
   JOB_SOURCE_LABELS,
   JOB_STAGE_META,
   ResumeMatchResult,
@@ -48,6 +60,7 @@ import {
   TIME_BUCKET_META,
   TimeBucketId,
   assignTargetRoleBucket,
+  buildAllJobBoardLaunchers,
   buildGmailSyncQuery,
   buildJobDedupeKey,
   buildLinkedInJobSearchUrl,
@@ -62,11 +75,21 @@ import {
   sanitizeHttpUrl,
 } from '../utils/jobTrackerEngine';
 import { ModalPortal } from './ModalPortal';
+import { JobClipperModal } from './JobClipperModal';
+import { parseClippedJobFromSearchParams } from '../utils/jobClipperKit';
+import { JobFunnelAnalyticsPanel } from './JobFunnelAnalyticsPanel';
+import {
+  addDaysYmd,
+  buildGoogleCalendarFollowUpUrl,
+  computeJobFunnelAnalytics,
+  downloadFollowUpIcs,
+} from '../utils/jobAnalyticsAndCalendar';
 
 interface LinkedInNaukriHubViewProps {
   profile: WorkspaceProfile;
   onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
   onShowToast?: (text: string, type?: 'success' | 'error') => void;
+  onHandoffJob?: (job: TrackedJobItem, target: JobHandoffTarget) => void;
 }
 
 interface LinkedInOAuthStatus {
@@ -82,7 +105,7 @@ interface LinkedInOAuthStatus {
   } | null;
 }
 
-type ViewMode = 'table' | 'board' | 'timeline';
+type ViewMode = 'table' | 'board' | 'timeline' | 'analytics';
 type SortMode = 'newest' | 'match' | 'updated' | 'company';
 type AddModalTab = 'paste' | 'manual' | 'csv';
 
@@ -99,6 +122,7 @@ export function LinkedInNaukriHubView({
   profile,
   onUpdateProfile,
   onShowToast,
+  onHandoffJob,
 }: LinkedInNaukriHubViewProps) {
   const {
     googleAccessToken,
@@ -233,8 +257,8 @@ export function LinkedInNaukriHubView({
     }
   };
 
-  // Gmail Auto-Sync for LinkedIn & Naukri
-  const [syncPlatform, setSyncPlatform] = useState<'both' | 'linkedin' | 'naukri'>('both');
+  // Gmail Auto-Sync across LinkedIn, Naukri, India Tech stack & Indeed
+  const [syncPlatform, setSyncPlatform] = useState<GmailSyncPlatform>('all');
   const [syncWindowDays, setSyncWindowDays] = useState<7 | 30 | 90>(30);
   const [syncLoading, setSyncLoading] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -319,6 +343,24 @@ export function LinkedInNaukriHubView({
     [commitJobHub]
   );
 
+  // Auto-ingest jobs sent from the 1-Click Bookmarklet or Chrome/Edge Extension (/jobs?clip=1&...)
+  const clipHandledRef = useRef(false);
+  useEffect(() => {
+    if (clipHandledRef.current || typeof window === 'undefined') return;
+    if (!window.location.search.includes('clip=1')) return;
+    clipHandledRef.current = true;
+    const clipped = parseClippedJobFromSearchParams(window.location.search);
+    window.history.replaceState({}, '', window.location.pathname);
+    if (!clipped) return;
+    const { added } = mergeParsedJobs([clipped]);
+    onShowToast?.(
+      added > 0
+        ? `Clipped "${clipped.title}" (${clipped.company}) into your Jobs Hub.`
+        : `Updated existing job "${clipped.title}" (${clipped.company}).`,
+      'success'
+    );
+  }, [mergeParsedJobs, onShowToast]);
+
   const handleGmailSync = async () => {
     setSyncError(null);
     let token = googleAccessToken;
@@ -336,7 +378,9 @@ export function LinkedInNaukriHubView({
     }
     if (!token) {
       setSyncLoading(false);
-      setSyncError('Connect Google Gmail first to auto-sync LinkedIn and Naukri job alerts.');
+      setSyncError(
+        'Connect Google Gmail first to auto-sync alerts from LinkedIn, Naukri, India tech boards, and Indeed.'
+      );
       return;
     }
 
@@ -346,12 +390,13 @@ export function LinkedInNaukriHubView({
       const summaries = await listGmailMessages(token, { q, maxResults: 15 });
       const alreadySynced = new Set(jobHub.syncedGmailMessageIds || []);
       const fresh = summaries.filter((m) => !alreadySynced.has(m.id));
+      const platformMeta = GMAIL_SYNC_PLATFORM_META[syncPlatform];
 
       if (fresh.length === 0) {
         const msg =
           summaries.length === 0
-            ? `No ${syncPlatform === 'both' ? 'LinkedIn or Naukri' : syncPlatform} emails found in the last ${syncWindowDays} days.`
-            : `All ${summaries.length} recent LinkedIn/Naukri emails are already synced.`;
+            ? `No ${platformMeta.shortLabel} emails found in the last ${syncWindowDays} days.`
+            : `All ${summaries.length} recent ${platformMeta.shortLabel} emails are already synced.`;
         commitJobHub((prev) => ({
           ...prev,
           lastGmailSyncAt: new Date().toISOString(),
@@ -373,7 +418,8 @@ export function LinkedInNaukriHubView({
       }));
 
       const parsed = await parseJobsWithAI({
-        sourceHint: syncPlatform === 'both' ? 'auto' : syncPlatform,
+        sourceHint:
+          syncPlatform === 'linkedin' || syncPlatform === 'naukri' ? syncPlatform : 'auto',
         targetRoles: jobHub.targetRoles,
         resumeSkills: activeResumeInfo.skills,
         items: payloadItems,
@@ -530,6 +576,8 @@ export function LinkedInNaukriHubView({
 
   // Add / Import Modal
   const [addOpen, setAddOpen] = useState(false);
+  const [clipperOpen, setClipperOpen] = useState(false);
+  const [taskBusyJobId, setTaskBusyJobId] = useState<string | null>(null);
   const [addTab, setAddTab] = useState<AddModalTab>('paste');
   const [pasteText, setPasteText] = useState('');
   const [pasteSourceHint, setPasteSourceHint] = useState<'auto' | 'linkedin' | 'naukri'>('auto');
@@ -736,6 +784,52 @@ export function LinkedInNaukriHubView({
     onShowToast?.(`Sent "${job.title}" to Daily Focus & Tracker.`, 'success');
   };
 
+  const funnelAnalytics = useMemo(
+    () => computeJobFunnelAnalytics(jobHub.jobs, matchMap),
+    [jobHub.jobs, matchMap]
+  );
+
+  const handleAddGoogleTask = async (job: TrackedJobItem) => {
+    setTaskBusyJobId(job.id);
+    try {
+      let token = googleAccessToken;
+      if (!token || !hasGoogleWorkspaceAccess) {
+        token = await connectGoogleWorkspace();
+      }
+      if (!token) {
+        throw new Error('Google sign-in is required to create a Google Task.');
+      }
+      const dueYmd = job.followUpDate || addDaysYmd(5);
+      const matchPct = matchMap.get(job.id)?.matchPct;
+      await createGoogleTaskReminder(token, {
+        title: `Follow up: ${job.title} — ${job.company}`,
+        dueYmd,
+        notes: [
+          `Source: ${JOB_SOURCE_LABELS[job.source]}`,
+          matchPct !== undefined ? `Resume Match: ${matchPct}%` : '',
+          job.url ? `Posting: ${sanitizeHttpUrl(job.url)}` : '',
+          job.notes || '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      });
+      if (!job.followUpDate) {
+        handleUpdateJob(job.id, { followUpDate: dueYmd });
+      }
+      onShowToast?.(`Added follow-up task to Google Tasks (due ${dueYmd}).`, 'success');
+    } catch (err) {
+      if (err instanceof WorkspaceApiError && err.isAuthError) {
+        clearGoogleAccessToken();
+      }
+      onShowToast?.(
+        err instanceof Error ? err.message : 'Could not create Google Task reminder.',
+        'error'
+      );
+    } finally {
+      setTaskBusyJobId((prev) => (prev === job.id ? null : prev));
+    }
+  };
+
   // Detail modal
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const selectedJob = useMemo(
@@ -764,6 +858,14 @@ export function LinkedInNaukriHubView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setClipperOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+          >
+            <Bookmark className="w-3.5 h-3.5" />
+            1-Click Clipper
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -905,33 +1007,37 @@ export function LinkedInNaukriHubView({
           </div>
         </section>
 
-        {/* Gmail Auto-Sync Card (Real LinkedIn + Naukri Alerts & Confirmations) */}
+        {/* Gmail Auto-Sync Card (LinkedIn, Naukri, India Tech & Indeed) */}
         <section className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 accent-text" />
-                Gmail Auto-Sync (LinkedIn + Naukri)
+                Gmail Auto-Sync (All Boards)
               </div>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 {hasGoogleWorkspaceAccess ? 'Gmail Ready' : 'Sign in needed'}
               </span>
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-              Scans real job alerts, application confirmations, recruiter InMails, and interview
-              invites from <strong className="font-semibold">linkedin.com</strong> and{' '}
-              <strong className="font-semibold">naukri.com</strong> in your Gmail inbox.
+              Scans job alerts, confirmations, recruiter messages, and interview invites from{' '}
+              <strong className="font-semibold">
+                {GMAIL_SYNC_PLATFORM_META[syncPlatform].description}
+              </strong>{' '}
+              in your Gmail inbox.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={syncPlatform}
-                onChange={(e) => setSyncPlatform(e.target.value as 'both' | 'linkedin' | 'naukri')}
+                onChange={(e) => setSyncPlatform(e.target.value as GmailSyncPlatform)}
                 aria-label="Sync platform filter"
-                className="px-2 py-1 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                className="max-w-full px-2 py-1 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200"
               >
-                <option value="both">Both Platforms</option>
-                <option value="linkedin">LinkedIn Only</option>
-                <option value="naukri">Naukri Only</option>
+                {(Object.keys(GMAIL_SYNC_PLATFORM_META) as GmailSyncPlatform[]).map((key) => (
+                  <option key={key} value={key}>
+                    {GMAIL_SYNC_PLATFORM_META[key].label}
+                  </option>
+                ))}
               </select>
               <select
                 value={syncWindowDays}
@@ -1015,6 +1121,43 @@ export function LinkedInNaukriHubView({
           </div>
         </section>
       </div>
+
+      {/* Job Board Quick Launchers (Pre-Filled Search across India & Global Stack) */}
+      <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+            Job Board Quick Launchers
+            <span className="ml-2 font-normal text-[11px] text-slate-500 dark:text-slate-400">
+              Pre-filled for <strong className="font-medium text-slate-700 dark:text-slate-300">{primaryRoleForSearch}</strong>
+              {defaultLocForSearch ? ` · ${defaultLocForSearch}` : ''}
+            </span>
+          </div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            Use 1-Click Clipper on any listing to save it here
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          {buildAllJobBoardLaunchers(primaryRoleForSearch, defaultLocForSearch).map((board) => (
+            <a
+              key={board.id}
+              href={board.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group min-w-0 flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:border-indigo-400/70 dark:hover:border-indigo-500/60 hover:bg-white dark:hover:bg-slate-900 transition-colors"
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                  {board.label}
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {board.bestFor}
+                </div>
+              </div>
+              <ArrowUpRight className="w-3.5 h-3.5 shrink-0 text-slate-400 group-hover:text-indigo-500 transition-colors" />
+            </a>
+          ))}
+        </div>
+      </section>
 
       {/* Resume Match Source + Target Role Buckets */}
       <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
@@ -1203,6 +1346,7 @@ export function LinkedInNaukriHubView({
                 { id: 'table', label: 'Table', icon: List },
                 { id: 'board', label: 'Board', icon: Kanban },
                 { id: 'timeline', label: 'By Time', icon: Clock },
+                { id: 'analytics', label: 'Analytics', icon: BarChart3 },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -1263,6 +1407,19 @@ export function LinkedInNaukriHubView({
             </button>
           </div>
         </div>
+      ) : viewMode === 'analytics' ? (
+        <JobFunnelAnalyticsPanel
+          analytics={funnelAnalytics}
+          matchMap={matchMap}
+          onSelectJob={(jobId) => setSelectedJobId(jobId)}
+          onSetFollowUpDate={(jobId, ymd) => {
+            handleUpdateJob(jobId, { followUpDate: ymd });
+            onShowToast?.(`Scheduled follow-up for ${ymd}.`, 'success');
+          }}
+          onAddGoogleTask={handleAddGoogleTask}
+          taskBusyJobId={taskBusyJobId}
+          onShowToast={onShowToast}
+        />
       ) : filteredJobs.length === 0 ? (
         <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-2">
           <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -1964,6 +2121,61 @@ export function LinkedInNaukriHubView({
                       }
                       className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                     />
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                      {[3, 5, 7].map((days) => (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => {
+                            const nextDate = addDaysYmd(days);
+                            handleUpdateJob(selectedJob.id, { followUpDate: nextDate });
+                            onShowToast?.(`Follow-up set for ${nextDate}.`, 'success');
+                          }}
+                          className="px-2 py-0.5 text-[10px] font-semibold rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          +{days}d
+                        </button>
+                      ))}
+                      <a
+                        href={buildGoogleCalendarFollowUpUrl(
+                          selectedJob,
+                          matchMap.get(selectedJob.id)?.matchPct
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold rounded border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                      >
+                        <CalendarPlus className="w-3 h-3" />
+                        Google Cal
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const f = downloadFollowUpIcs(
+                            selectedJob,
+                            matchMap.get(selectedJob.id)?.matchPct
+                          );
+                          onShowToast?.(`Downloaded ${f}`, 'success');
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold rounded border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <Download className="w-3 h-3" />
+                        .ics
+                      </button>
+                      <button
+                        type="button"
+                        disabled={taskBusyJobId === selectedJob.id}
+                        onClick={() => handleAddGoogleTask(selectedJob)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold rounded border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-50"
+                      >
+                        {taskBusyJobId === selectedJob.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <CheckSquare className="w-3 h-3" />
+                        )}
+                        Tasks
+                      </button>
+                    </div>
                   </div>
                   {selectedJob.salary && (
                     <div>
@@ -1989,6 +2201,60 @@ export function LinkedInNaukriHubView({
                     className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   />
                 </div>
+
+                {onHandoffJob && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      1-Click Action Workflow (Pre-Loads This Job)
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedJobId(null);
+                          onHandoffJob(selectedJob, 'tailor-resume');
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 transition-colors"
+                      >
+                        <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Tailor Resume</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedJobId(null);
+                          onHandoffJob(selectedJob, 'ats-scan');
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 transition-colors"
+                      >
+                        <FileSearch className="w-3.5 h-3.5 shrink-0" />
+                        <span>ATS Scan</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedJobId(null);
+                          onHandoffJob(selectedJob, 'outreach');
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 transition-colors"
+                      >
+                        <Send className="w-3.5 h-3.5 shrink-0" />
+                        <span>Draft Outreach</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedJobId(null);
+                          onHandoffJob(selectedJob, 'interview');
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70 transition-colors"
+                      >
+                        <Mic className="w-3.5 h-3.5 shrink-0" />
+                        <span>Mock Interview</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="sticky bottom-0 bg-white dark:bg-[#111827] px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
@@ -2034,6 +2300,13 @@ export function LinkedInNaukriHubView({
           </ModalPortal>
         );
       })()}
+
+      {clipperOpen && (
+        <JobClipperModal
+          onClose={() => setClipperOpen(false)}
+          onShowToast={onShowToast}
+        />
+      )}
     </div>
   );
 }

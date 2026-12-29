@@ -25,12 +25,14 @@ import {
   Clock,
   AlertTriangle,
   Activity,
+  Briefcase,
 } from 'lucide-react';
 import {
   InterviewDifficulty,
   InterviewQA,
   InterviewReport,
   InterviewTrack,
+  JobHandoffPayload,
   ScenarioSignalScores,
   ScenarioTurn,
   WorkspaceProfile,
@@ -45,11 +47,18 @@ import { MindsetAmbienceEngine, splitScriptForSpeech } from '../utils/mindsetAud
 import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
 import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 import { LexiconCoachBar } from './LexiconCoachBar';
+import {
+  SpeechDeliveryCoachBar,
+  SpeechDeliverySummaryCard,
+} from './SpeechDeliveryCoachBar';
+import { summarizeSessionDelivery } from '../utils/speechDeliveryCoach';
 
 interface MockInterviewerViewProps {
   profile: WorkspaceProfile;
   onUpdateProfile: (updater: (prev: WorkspaceProfile) => WorkspaceProfile) => void;
   onOpenMindset?: () => void;
+  jobHandoff?: JobHandoffPayload | null;
+  onConsumeJobHandoff?: () => void;
 }
 
 const TOTAL_QUESTIONS = 6;
@@ -177,6 +186,8 @@ export function MockInterviewerView({
   profile,
   onUpdateProfile,
   onOpenMindset,
+  jobHandoff,
+  onConsumeJobHandoff,
 }: MockInterviewerViewProps) {
   const isGuided = profile.preferences.experienceLevel === 'beginner';
 
@@ -317,6 +328,35 @@ export function MockInterviewerView({
   const [useCustomScenario, setUseCustomScenario] = useState(false);
   const [customScenarioTitle, setCustomScenarioTitle] = useState('');
   const [customScenarioBrief, setCustomScenarioBrief] = useState('');
+  const [activeHandoffBanner, setActiveHandoffBanner] = useState<JobHandoffPayload | null>(null);
+
+  useEffect(() => {
+    if (!jobHandoff || jobHandoff.target !== 'interview') return;
+    setMode('setup');
+    setInterviewFormat('scenario');
+    setUseCustomScenario(true);
+    setCustomScenarioTitle(
+      jobHandoff.company
+        ? `${jobHandoff.title} — ${jobHandoff.company}`
+        : jobHandoff.title
+    );
+    const briefLines = [
+      `Target Role: ${jobHandoff.title}`,
+      jobHandoff.company ? `Company: ${jobHandoff.company}` : '',
+      jobHandoff.location ? `Location: ${jobHandoff.location}` : '',
+      jobHandoff.requiredSkills.length > 0
+        ? `Core Skills Tested: ${jobHandoff.requiredSkills.join(', ')}`
+        : '',
+      '',
+      `Interview Context & Job Description:\n${jobHandoff.descriptionText}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    setCustomScenarioBrief(briefLines);
+    setActiveHandoffBanner(jobHandoff);
+    onConsumeJobHandoff?.();
+  }, [jobHandoff?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [activeScenarioTitle, setActiveScenarioTitle] = useState('');
   const [activeScenarioBrief, setActiveScenarioBrief] = useState('');
   const [scenarioTurns, setScenarioTurns] = useState<ScenarioTurn[]>([]);
@@ -340,6 +380,38 @@ export function MockInterviewerView({
   const speechSupported = Boolean(getSpeechRecognitionCtor());
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+
+  // Live Speech Delivery Coach timing & session transcript history
+  const [turnElapsedSec, setTurnElapsedSec] = useState(0);
+  const [sessionSpeechLog, setSessionSpeechLog] = useState<{ text: string; elapsedSec: number }[]>([]);
+  const turnStartMsRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'scenario-live' && mode !== 'session') {
+      turnStartMsRef.current = null;
+      setTurnElapsedSec(0);
+      return;
+    }
+    if (!answerDraft.trim() && !isListening) {
+      turnStartMsRef.current = null;
+      setTurnElapsedSec(0);
+      return;
+    }
+    if (turnStartMsRef.current === null) {
+      turnStartMsRef.current = Date.now();
+    }
+    const id = window.setInterval(() => {
+      if (turnStartMsRef.current !== null) {
+        setTurnElapsedSec(Math.max(1, Math.round((Date.now() - turnStartMsRef.current) / 1000)));
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [mode, answerDraft.length > 0, isListening]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sessionDeliveryMetrics = useMemo(
+    () => summarizeSessionDelivery(sessionSpeechLog),
+    [sessionSpeechLog]
+  );
 
   useEffect(() => {
     return () => {
@@ -445,6 +517,7 @@ export function MockInterviewerView({
     setActiveScenarioTitle(title);
     setActiveScenarioBrief(brief);
     setScenarioTurns([]);
+    setSessionSpeechLog([]);
     setCurrentTurn(null);
     setAnswerDraft('');
     setScenarioElapsedSec(0);
@@ -531,6 +604,12 @@ export function MockInterviewerView({
     e.preventDefault();
     const cleaned = answerDraft.trim();
     if (!cleaned || !currentTurn) return;
+    setSessionSpeechLog((prev) => [
+      ...prev,
+      { text: cleaned, elapsedSec: Math.max(1, turnElapsedSec || 30) },
+    ]);
+    turnStartMsRef.current = null;
+    setTurnElapsedSec(0);
     stopVoice();
 
     const completedTurn: ScenarioTurn = {
@@ -599,6 +678,7 @@ export function MockInterviewerView({
     setError(null);
     setSessionLoading(true);
     setHistory([]);
+    setSessionSpeechLog([]);
     setAnswerDraft('');
     setInterviewerReaction('');
     setDepthCheckNote('');
@@ -662,6 +742,12 @@ export function MockInterviewerView({
     e.preventDefault();
     const cleanedAnswer = answerDraft.trim();
     if (!cleanedAnswer || !currentQuestion) return;
+    setSessionSpeechLog((prev) => [
+      ...prev,
+      { text: cleanedAnswer, elapsedSec: Math.max(1, turnElapsedSec || 30) },
+    ]);
+    turnStartMsRef.current = null;
+    setTurnElapsedSec(0);
     stopVoice();
 
     const updatedHistory: InterviewQA[] = [
@@ -766,6 +852,25 @@ export function MockInterviewerView({
 
   return (
     <div className="space-y-6 cq-panel">
+      {activeHandoffBanner && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 text-xs">
+          <div className="flex items-center gap-2 min-w-0 text-amber-900 dark:text-amber-200">
+            <Briefcase className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span className="truncate">
+              Loaded from Jobs Hub: <strong>{activeHandoffBanner.title}</strong>
+              {activeHandoffBanner.company ? ` at ${activeHandoffBanner.company}` : ''} — custom live scenario is pre-configured below.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveHandoffBanner(null)}
+            aria-label="Dismiss loaded job banner"
+            className="p-1 rounded-md text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="min-w-0">
@@ -1591,6 +1696,12 @@ export function MockInterviewerView({
                         setAnswerDraft((prev) => (prev.trim() ? `${prev.trim()} I ${tok.toLowerCase()} ` : `I ${tok.toLowerCase()} `))
                       }
                     />
+                    <SpeechDeliveryCoachBar
+                      text={answerDraft + (interimTranscript ? ` ${interimTranscript}` : '')}
+                      elapsedSeconds={turnElapsedSec}
+                      isListening={isListening}
+                      compact
+                    />
 
                     {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
 
@@ -1834,6 +1945,12 @@ export function MockInterviewerView({
                       setAnswerDraft((prev) => (prev.trim() ? `${prev.trim()} I ${tok.toLowerCase()} ` : `I ${tok.toLowerCase()} `))
                     }
                   />
+                  <SpeechDeliveryCoachBar
+                    text={answerDraft + (interimTranscript ? ` ${interimTranscript}` : '')}
+                    elapsedSeconds={turnElapsedSec}
+                    isListening={isListening}
+                    compact={false}
+                  />
 
                   {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
 
@@ -1953,6 +2070,10 @@ export function MockInterviewerView({
               />
             </div>
           </div>
+
+          {sessionDeliveryMetrics && (
+            <SpeechDeliverySummaryCard metrics={sessionDeliveryMetrics} />
+          )}
 
           <div className="auto-grid gap-6">
             <div className="min-w-0 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">

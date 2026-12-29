@@ -765,6 +765,23 @@ export interface JobHubState {
   syncedGmailMessageIds?: string[];
 }
 
+export type JobHandoffTarget = 'tailor-resume' | 'ats-scan' | 'outreach' | 'interview';
+
+export interface JobHandoffPayload {
+  seq: number;
+  target: JobHandoffTarget;
+  jobId: string;
+  title: string;
+  company: string;
+  location: string;
+  source: JobSource;
+  salary?: string;
+  url?: string;
+  requiredSkills: string[];
+  descriptionText: string;
+  recruiterName?: string;
+}
+
 export interface AppState {
   version: 2;
   activeProfileId: string;

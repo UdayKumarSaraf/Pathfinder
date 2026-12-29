@@ -348,6 +348,61 @@ export function deriveDefaultTargetRoles(profile: WorkspaceProfile): string[] {
   return unique.slice(0, 6);
 }
 
+export type GmailSyncPlatform = 'all' | 'both' | 'linkedin' | 'naukri' | 'india-tech' | 'indeed';
+
+export const GMAIL_SYNC_PLATFORM_META: Record<
+  GmailSyncPlatform,
+  { label: string; shortLabel: string; description: string }
+> = {
+  all: {
+    label: 'All Boards (LinkedIn, Naukri, India Tech, Indeed)',
+    shortLabel: 'all job board',
+    description: 'LinkedIn, Naukri, Instahyre, Cutshort, Wellfound, Foundit, and Indeed',
+  },
+  both: {
+    label: 'LinkedIn + Naukri Only',
+    shortLabel: 'LinkedIn or Naukri',
+    description: 'linkedin.com and naukri.com',
+  },
+  linkedin: {
+    label: 'LinkedIn Only',
+    shortLabel: 'LinkedIn',
+    description: 'linkedin.com',
+  },
+  naukri: {
+    label: 'Naukri Only',
+    shortLabel: 'Naukri',
+    description: 'naukri.com',
+  },
+  'india-tech': {
+    label: 'India Tech (Instahyre, Cutshort, Wellfound, Foundit)',
+    shortLabel: 'India tech board',
+    description: 'instahyre.com, cutshort.io, wellfound.com, and foundit.in',
+  },
+  indeed: {
+    label: 'Indeed Only',
+    shortLabel: 'Indeed',
+    description: 'indeed.com and indeedemail.com',
+  },
+};
+
+export interface JobBoardLauncher {
+  id: 'linkedin' | 'naukri' | 'instahyre' | 'cutshort' | 'wellfound' | 'foundit' | 'indeed';
+  label: string;
+  bestFor: string;
+  url: string;
+}
+
+function slugifyBoardSegment(val: string): string {
+  return val
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+const INDIA_LOCATION_RE =
+  /\b(india|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|ncr|noida|gurgaon|gurugram|chennai|kolkata|ahmedabad|kochi|jaipur|indore|chandigarh|coimbatore|trivandrum|thiruvananthapuram)\b/i;
+
 export function buildLinkedInJobSearchUrl(role: string, location?: string, timeRange?: '24h' | '7d' | '30d'): string {
   const params = new URLSearchParams();
   if (role.trim()) params.set('keywords', role.trim());
@@ -360,13 +415,8 @@ export function buildLinkedInJobSearchUrl(role: string, location?: string, timeR
 }
 
 export function buildNaukriJobSearchUrl(role: string, location?: string, freshnessDays?: 1 | 3 | 7 | 15 | 30): string {
-  const slugify = (val: string) =>
-    val
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  const roleSlug = slugify(role || 'software-engineer');
-  const locSlug = location?.trim() ? slugify(location) : '';
+  const roleSlug = slugifyBoardSegment(role || 'software-engineer');
+  const locSlug = location?.trim() ? slugifyBoardSegment(location) : '';
   const path = locSlug ? `${roleSlug}-jobs-in-${locSlug}` : `${roleSlug}-jobs`;
   const params = new URLSearchParams();
   if (freshnessDays) params.set('jobAge', String(freshnessDays));
@@ -374,18 +424,138 @@ export function buildNaukriJobSearchUrl(role: string, location?: string, freshne
   return `https://www.naukri.com/${path}${qs ? `?${qs}` : ''}`;
 }
 
+export function buildInstahyreJobSearchUrl(role: string, location?: string): string {
+  const params = new URLSearchParams();
+  const trimmedRole = role.trim();
+  const trimmedLoc = location?.trim() || '';
+  if (trimmedRole) params.set('search', trimmedRole);
+  if (trimmedLoc) params.set('locations', trimmedLoc);
+  const qs = params.toString();
+  return `https://www.instahyre.com/search-jobs/${qs ? `?${qs}` : ''}`;
+}
+
+export function buildCutshortJobSearchUrl(role: string): string {
+  const roleSlug = slugifyBoardSegment(role || '');
+  return roleSlug ? `https://cutshort.io/jobs/${roleSlug}-jobs` : 'https://cutshort.io/jobs';
+}
+
+export function buildWellfoundJobSearchUrl(role: string): string {
+  const roleSlug = slugifyBoardSegment(role || '');
+  return roleSlug ? `https://wellfound.com/role/${roleSlug}` : 'https://wellfound.com/jobs';
+}
+
+export function buildFounditJobSearchUrl(role: string, location?: string): string {
+  const params = new URLSearchParams();
+  const trimmedRole = role.trim();
+  const trimmedLoc = location?.trim() || '';
+  if (trimmedRole) params.set('query', trimmedRole);
+  if (trimmedLoc) params.set('locations', trimmedLoc);
+  const qs = params.toString();
+  return `https://www.foundit.in/srp/results${qs ? `?${qs}` : ''}`;
+}
+
+export function buildIndeedJobSearchUrl(role: string, location?: string): string {
+  const trimmedRole = role.trim();
+  const trimmedLoc = location?.trim() || '';
+  const useIndiaHost = !trimmedLoc || INDIA_LOCATION_RE.test(trimmedLoc);
+  const host = useIndiaHost ? 'https://in.indeed.com' : 'https://www.indeed.com';
+  const params = new URLSearchParams();
+  if (trimmedRole) params.set('q', trimmedRole);
+  if (trimmedLoc) params.set('l', trimmedLoc);
+  params.set('sort', 'date');
+  return `${host}/jobs?${params.toString()}`;
+}
+
+export function buildAllJobBoardLaunchers(role: string, location?: string): JobBoardLauncher[] {
+  return [
+    {
+      id: 'linkedin',
+      label: 'LinkedIn',
+      bestFor: 'Global & Referral',
+      url: buildLinkedInJobSearchUrl(role, location, '7d'),
+    },
+    {
+      id: 'naukri',
+      label: 'Naukri',
+      bestFor: 'India Enterprise',
+      url: buildNaukriJobSearchUrl(role, location, 7),
+    },
+    {
+      id: 'instahyre',
+      label: 'Instahyre',
+      bestFor: 'Curated Product',
+      url: buildInstahyreJobSearchUrl(role, location),
+    },
+    {
+      id: 'cutshort',
+      label: 'Cutshort',
+      bestFor: 'Tech Startups',
+      url: buildCutshortJobSearchUrl(role),
+    },
+    {
+      id: 'wellfound',
+      label: 'Wellfound',
+      bestFor: 'Seed–Series C',
+      url: buildWellfoundJobSearchUrl(role),
+    },
+    {
+      id: 'foundit',
+      label: 'Foundit',
+      bestFor: 'India & APAC',
+      url: buildFounditJobSearchUrl(role, location),
+    },
+    {
+      id: 'indeed',
+      label: 'Indeed',
+      bestFor: 'Broad Listings',
+      url: buildIndeedJobSearchUrl(role, location),
+    },
+  ];
+}
+
 export function buildGmailSyncQuery(
-  platform: 'both' | 'linkedin' | 'naukri',
+  platform: GmailSyncPlatform,
   windowDays: 7 | 30 | 90
 ): string {
   const newerClause = `newer_than:${windowDays}d`;
+  const linkedinClauses = [
+    'from:linkedin.com',
+    'from:jobalerts-noreply@linkedin.com',
+    'from:jobs-noreply@linkedin.com',
+  ];
+  const naukriClauses = ['from:naukri.com', 'from:naukrialerts.com', 'from:infoedge.com'];
+  const indiaTechClauses = [
+    'from:instahyre.com',
+    'from:cutshort.io',
+    'from:wellfound.com',
+    'from:angel.co',
+    'from:foundit.in',
+    'from:monsterindia.com',
+  ];
+  const indeedClauses = ['from:indeed.com', 'from:indeedemail.com'];
+
   if (platform === 'linkedin') {
-    return `(from:linkedin.com OR from:jobalerts-noreply@linkedin.com OR from:jobs-noreply@linkedin.com) ${newerClause}`;
+    return `(${linkedinClauses.join(' OR ')}) ${newerClause}`;
   }
   if (platform === 'naukri') {
-    return `(from:naukri.com OR from:naukrialerts.com OR from:infoedge.com) ${newerClause}`;
+    return `(${naukriClauses.join(' OR ')}) ${newerClause}`;
   }
-  return `(from:linkedin.com OR from:jobalerts-noreply@linkedin.com OR from:jobs-noreply@linkedin.com OR from:naukri.com OR from:naukrialerts.com) ${newerClause}`;
+  if (platform === 'both') {
+    return `(from:linkedin.com OR from:jobalerts-noreply@linkedin.com OR from:jobs-noreply@linkedin.com OR from:naukri.com OR from:naukrialerts.com) ${newerClause}`;
+  }
+  if (platform === 'india-tech') {
+    return `(${indiaTechClauses.join(' OR ')}) ${newerClause}`;
+  }
+  if (platform === 'indeed') {
+    return `(${indeedClauses.join(' OR ')}) ${newerClause}`;
+  }
+  return `(${[
+    ...linkedinClauses,
+    'from:naukri.com',
+    'from:naukrialerts.com',
+    ...indiaTechClauses,
+    ...indeedClauses,
+  ].join(' OR ')}) ${newerClause}`;
 }
 
 function escapeCsvCell(raw: string): string {

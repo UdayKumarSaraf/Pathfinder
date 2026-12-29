@@ -902,3 +902,28 @@ export function parseSheetMatrixToTracker(values: string[][]): {
 
   return { columns, rows };
 }
+
+export async function createGoogleTaskReminder(
+  accessToken: string,
+  params: { title: string; notes?: string; dueYmd?: string }
+): Promise<{ id: string; title: string }> {
+  const body: Record<string, string> = {
+    title: params.title.slice(0, 1024),
+  };
+  if (params.notes) {
+    body.notes = params.notes.slice(0, 4000);
+  }
+  if (params.dueYmd && /^\d{4}-\d{2}-\d{2}$/.test(params.dueYmd)) {
+    body.due = `${params.dueYmd}T09:00:00.000Z`;
+  }
+  return googleFetchJson<{ id: string; title: string }>(
+    'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks',
+    accessToken,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
