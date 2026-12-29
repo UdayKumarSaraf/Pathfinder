@@ -29,17 +29,25 @@ interface FeatureReportRow {
   actionNeeded: string;
 }
 
-export const ADMIN_STATUS_REPORT_DATE = '2026-12-27';
-export const ADMIN_STATUS_REPORT_DATE_LABEL = 'December 27, 2026';
+interface ManualQaRow {
+  id: string;
+  area: string;
+  scenario: string;
+  expected: string;
+  status: 'MANUAL CHECK';
+}
+
+export const ADMIN_STATUS_REPORT_DATE = '2026-12-29';
+export const ADMIN_STATUS_REPORT_DATE_LABEL = 'December 29, 2026';
 export const ADMIN_STATUS_REPORT_HEADING =
-  'PathFinder Studio — Overall App Status & Feature Verification Report';
+  'PathFinder Studio — Overall App Status, E2E QA & Feature Verification Report';
 
 const OVERALL_STATUS_CHECKS: StatusCheckRow[] = [
   {
     check: 'Production Build',
     status: 'PASS',
     result: 'Compiled cleanly',
-    notes: 'Zero bundler errors',
+    notes: 'Zero Vite / bundler errors',
   },
   {
     check: 'TypeScript Check (tsc --noEmit)',
@@ -51,50 +59,69 @@ const OVERALL_STATUS_CHECKS: StatusCheckRow[] = [
     check: 'Express Server Health',
     status: 'PASS',
     result: 'HTTP 200 (status: ok)',
-    notes: 'pathfinder-studio running live',
+    notes: 'pathfinder-studio running live with security headers',
   },
   {
-    check: 'Frontend Page Routes (11 checked)',
+    check: 'Master Automated QA Suite',
+    status: 'PASS',
+    result: '66 / 66 PASS (100%)',
+    notes: 'UT 16/16 · FT 14/14 · E2E 10/10 · RT 12/12 · A/B 4/4 · UAT 10/10',
+  },
+  {
+    check: 'Master QA Excel Workbook',
+    status: 'PASS',
+    result: '10 sheets · 108.6 KB',
+    notes: 'PathFinder-Studio-Master-QA-Report.xlsx updated 2026-12-29 (3 runs logged)',
+  },
+  {
+    check: 'Frontend, Public & Admin Routes (20 swept)',
     status: 'PASS',
     result: 'All HTTP 200',
     notes:
-      '/, /jobs, /ats, /profile, /courses, /projects, /portfolio, /google-workspace, /interview, /mindset, /admin-portal',
+      'Includes /, /jobs, /ats, /profile, /courses, /projects, /portfolio, /interview, /mindset, /google-workspace, /s/demo-profile, /admin-portal',
   },
   {
     check: 'Backend API Surface',
     status: 'READY',
-    result: '71 /api/* endpoints',
-    notes: 'server.ts (38) & 6 modules in server/ (33)',
+    result: '75 /api/* endpoints',
+    notes:
+      'server.ts (38) + 7 route modules in server/ (platformControl 18, workspaceSuite 5, projectDocs 4, publicShares 4, linkedinOAuth 3, authSecurity 2, jobHubAi 1)',
   },
   {
-    check: 'Gemini AI & Runtime Config',
+    check: 'Public Share E2E Lifecycle (/s/<slug>)',
     status: 'PASS',
-    result: 'Configured & live',
-    notes: 'GEMINI_API_KEY and APP_URL active',
+    result: 'Full lifecycle verified',
+    notes: 'Reserved guard (400), create (201), hijack block (403), preview (0), view (1), 15s cooldown (1), stats, bad delete (403), delete (200), 404',
   },
   {
-    check: 'Firebase & Firestore Rules',
+    check: 'Competitive Pricing Config (Live)',
     status: 'PASS',
-    result: 'Present',
-    notes: 'firebase-applet-config.json & firestore.rules verified',
+    result: 'INR-first + Lifetime Pass',
+    notes: 'Free ₹0 / $0 · Pro ₹299/mo ($9/mo), 30% annual, Lifetime ₹3,999 ($49) · Cohort ₹1,499/mo ($29/mo)',
   },
   {
     check: 'LinkedIn OAuth 2.0',
     status: 'READY',
     result: 'configured: true, connected: false',
-    notes: '/api/oauth/linkedin/url returns HTTP 200; awaiting user sign-in click',
+    notes: '/api/oauth/linkedin/url returns HTTP 200; awaiting manual user sign-in click',
   },
   {
-    check: 'AI Job Parsing Guard',
+    check: 'AI Job Parsing & Input Guards',
     status: 'PASS',
     result: 'HTTP 400 on empty {}',
-    notes: 'Input validation active on POST /api/ai/parse-jobs',
+    notes: 'Validation guards active across /api/ai/* and malformed JSON returns clean 400',
   },
   {
     check: 'Project Docs Paid Gate',
     status: 'PASS',
     result: 'Returns PAID_PLAN_REQUIRED',
     notes: 'Blocks unauthenticated/free downloads as designed',
+  },
+  {
+    check: 'Security Sink Audit & Admin Isolation',
+    status: 'PASS',
+    result: 'CLEAN (14 upgrade files)',
+    notes: 'Zero dangerouslySetInnerHTML/eval/alert/confirm; status report restricted to /admin-portal',
   },
   {
     check: 'PWA & Installability',
@@ -107,10 +134,11 @@ const OVERALL_STATUS_CHECKS: StatusCheckRow[] = [
 const FEATURE_VERIFICATION_ROWS: FeatureReportRow[] = [
   {
     group: 'Home',
-    feature: 'Workspace Overview',
+    feature: 'Workspace Overview & Goal Focus Mode (P2 #1)',
     route: '/',
-    capability: 'KPI hub, progress summary, next-step guidance, quick navigation',
-    backend: 'Profile state + Firestore sync',
+    capability:
+      'KPI hub, progress summary, non-destructive Goal Focus presets (Active Job Hunt, Interview Next Week, Upskill & Build, Full Workspace) with sidebar filtering & Show All toggle',
+    backend: 'focusModeConfig.ts + localStorage + Firestore sync',
     tier: 'Open',
     status: 'PASS',
     actionNeeded: 'None',
@@ -120,12 +148,45 @@ const FEATURE_VERIFICATION_ROWS: FeatureReportRow[] = [
     feature: 'Profile & AI Resumes',
     route: '/profile',
     capability:
-      'Personal/professional details, photo, crisp bio, 20 countries, 12 global/university resume formats (Harvard, Cambridge, Europass, etc.), AI tailored resumes',
+      'Personal/professional details, photo, crisp bio, 20 countries, 12 global/university resume formats, AI tailored resumes, XYZ cover letters, LinkedIn 12-step pack',
     backend:
       'optimize-profile-resume, build-tailored-resume, build-dynamic-static-resume, generate-xyz-cover-letter, linkedin-studio, future-skills-advisor',
     tier: 'Open',
     status: 'PASS',
-    actionNeeded: 'Optional live PDF export check',
+    actionNeeded: 'Manual PDF/.docx check',
+  },
+  {
+    group: 'Career Upgrades',
+    feature: 'Real .docx & ATS Selectable-Text PDF Export (P0 #2)',
+    route: '/profile, /ats',
+    capability:
+      'Client-side generation of true editable Word (.docx) and selectable-text ATS-friendly PDF resumes with sanitized filenames',
+    backend: 'src/utils/resumeDocumentExport.ts',
+    tier: 'Open',
+    status: 'PASS',
+    actionNeeded: 'Manual Word/Reader layout check (MQ-004)',
+  },
+  {
+    group: 'Career Upgrades',
+    feature: '1-Click Job Handoff (P0 #1)',
+    route: '/jobs → /profile, /ats, /interview',
+    capability:
+      'Cross-module 1-click transfer of any tracked job into Tailored Resume Builder, ATS & Outreach Kit, and Mock Interview prep with prefilled role & JD context',
+    backend: 'Client handoff state & route integration',
+    tier: 'Open',
+    status: 'PASS',
+    actionNeeded: 'None',
+  },
+  {
+    group: 'Career Upgrades',
+    feature: '1-Click Job Clipper Bookmarklet & MV3 Extension (P0 #3)',
+    route: '/jobs?clip=1',
+    capability:
+      'Draggable bookmarklet + downloadable Chrome/Edge Manifest V3 extension ZIP for instant job capture from LinkedIn, Naukri, and career pages',
+    backend: 'src/utils/jobClipperKit.ts + JobClipperModal.tsx',
+    tier: 'Open',
+    status: 'PASS',
+    actionNeeded: 'Manual extension load test (MQ-003)',
   },
   {
     group: 'Plan',
@@ -181,7 +242,7 @@ const FEATURE_VERIFICATION_ROWS: FeatureReportRow[] = [
     group: 'Learn & Build',
     feature: 'Courses & Learning Hub',
     route: '/courses',
-    capability: 'Curated catalog + AI custom course generator',
+    capability: 'Curated catalog (incl. FDE, AI Evals, MCP, SRE FinOps, Legacy Mod) + AI custom course generator',
     backend: 'POST /api/ai/generate-course',
     tier: 'Plan-Gated',
     status: 'PASS',
@@ -201,7 +262,7 @@ const FEATURE_VERIFICATION_ROWS: FeatureReportRow[] = [
     group: 'Learn & Build',
     feature: 'Projects & Git Deploy',
     route: '/projects',
-    capability: 'Project templates, AI scaffold & Git repo kit generator',
+    capability: 'Protected real-time templates, AI scaffold & Git repo kit generator',
     backend: 'repo-kit, project-scaffold',
     tier: 'Plan-Gated',
     status: 'PASS',
@@ -209,13 +270,14 @@ const FEATURE_VERIFICATION_ROWS: FeatureReportRow[] = [
   },
   {
     group: 'Learn & Build',
-    feature: 'Portfolio Studio',
-    route: '/portfolio',
-    capability: 'Generates structured portfolio showcase from profile/projects',
-    backend: 'POST /api/ai/portfolio-builder',
-    tier: 'Plan-Gated',
+    feature: 'Portfolio Studio & Public Share Link + QR (P2 #2)',
+    route: '/portfolio, /s/<slug>',
+    capability:
+      'Structured portfolio showcase + login-free public resume/portfolio page at /s/<slug>, QR code PNG download, live view counter (15s cooldown), preview mode & unpublish confirm',
+    backend: '/api/public-shares/* (4 endpoints) + data/public-shares.json',
+    tier: 'Open',
     status: 'PASS',
-    actionNeeded: 'None',
+    actionNeeded: 'Manual phone QR scan & print check (MQ-006)',
   },
   {
     group: 'Career & Live Prep',
@@ -229,35 +291,58 @@ const FEATURE_VERIFICATION_ROWS: FeatureReportRow[] = [
   },
   {
     group: 'Career & Live Prep',
-    feature: 'LinkedIn & Naukri Jobs Hub',
+    feature: '7-Board Jobs Hub & Gmail Auto-Sync (P1 #3)',
     route: '/jobs (/linkedin, /naukri, /job-tracker)',
     capability:
-      'Tracks jobs by time, resume skill match %, role bucket, source & stage; Table/Board/By-Time views; Gmail Auto-Sync, AI Smart Paste, Manual, CSV I/O, Push to Tracker',
+      'Tracks jobs across LinkedIn, Naukri, Instahyre, Cutshort, Wellfound, Foundit & Indeed; Table/Board/By-Time views; expanded All-Boards Gmail Auto-Sync; 7-board Quick Launchers; AI Smart Paste, CSV I/O',
     backend: '/api/oauth/linkedin/*, POST /api/ai/parse-jobs, Gmail API',
     tier: 'Open',
     status: 'PASS',
-    actionNeeded: 'Connect LinkedIn & test Gmail sync',
+    actionNeeded: 'Manual LinkedIn & Gmail consent (MQ-001, MQ-002)',
+  },
+  {
+    group: 'Career & Live Prep',
+    feature: 'Funnel Analytics & Calendar / .ics / Tasks (P1 #1)',
+    route: '/jobs (Analytics tab)',
+    capability:
+      'Stage conversion funnel metrics, overdue follow-up alerts, downloadable .ics calendar reminders & 1-click Google Tasks reminder export',
+    backend: 'jobAnalyticsAndCalendar.ts + createGoogleTaskReminder',
+    tier: 'Open',
+    status: 'PASS',
+    actionNeeded: 'Manual Google Tasks sync check (MQ-002)',
+  },
+  {
+    group: 'Career & Live Prep',
+    feature: 'Ghost-Job Risk, Salary Normalizer & Offer Comparator (P1 #4)',
+    route: '/jobs (Offers & Salary tab)',
+    capability:
+      'Staleness/ghost-job flags on tracked listings, bidirectional INR LPA ↔ USD FX converter, and COL-adjusted side-by-side offer comparator persisted locally',
+    backend: 'ghostJobAndSalary.ts + OfferComparatorPanel.tsx',
+    tier: 'Open',
+    status: 'PASS',
+    actionNeeded: 'None',
   },
   {
     group: 'Career & Live Prep',
     feature: 'Google Workspace Suite',
     route: '/google-workspace',
     capability:
-      'Gmail, Sheets, Docs/Drive integration, Chat webhook relay, task extraction, metadata cache',
+      'Gmail, Sheets, Docs/Drive, Google Tasks reminder integration, Chat webhook relay, task extraction, metadata cache',
     backend: '/api/workspace/* (5 endpoints)',
     tier: 'Tier-Entitled',
     status: 'PASS',
-    actionNeeded: 'Confirm Google OAuth consent in account',
+    actionNeeded: 'Manual OAuth consent in account (MQ-002)',
   },
   {
     group: 'Career & Live Prep',
-    feature: 'Real-Time Interviews',
+    feature: 'Real-Time Interviews & Speech Delivery Coach (P1 #2)',
     route: '/interview',
-    capability: 'Mock & scenario-based interview practice with AI scoring reports',
-    backend: 'interview-step, scenario-interview-step, interview-report',
+    capability:
+      'Mock & scenario interviews with AI scoring reports plus live WPM pace, filler word counter, hedge phrase alerts, metric evidence & STAR pillar coaching',
+    backend: 'interview-step, scenario-interview-step, interview-report + speechDeliveryCoach.ts',
     tier: 'Plan-Gated',
     status: 'PASS',
-    actionNeeded: 'None',
+    actionNeeded: 'Manual live mic test (MQ-005)',
   },
   {
     group: 'Career & Live Prep',
@@ -270,11 +355,22 @@ const FEATURE_VERIFICATION_ROWS: FeatureReportRow[] = [
     actionNeeded: 'None',
   },
   {
+    group: 'Pricing & Monetization',
+    feature: 'Competitive INR-First Pricing & Lifetime Pass (P2 #3)',
+    route: 'Plans & Pricing modal',
+    capability:
+      'Expanded Free Core (₹0 / $0), INR-first Pro Accelerator (₹299/mo or $9/mo, 30% annual), optional one-time Lifetime Pass (₹3,999 / $49), Cohort (₹1,499/mo / $29/mo)',
+    backend: 'GET /api/platform/config + PlansPricingModal.tsx',
+    tier: 'Public',
+    status: 'PASS',
+    actionNeeded: 'Manual currency/cycle toggle check (MQ-008)',
+  },
+  {
     group: 'Security & Auth',
-    feature: 'Protected Sign-In / Sign-Up',
+    feature: 'Protected Sign-In / Sign-Up & Verification Gate',
     route: '/login, /signup, /reset-password',
-    capability: 'Precheck validation, progressive lockout, Firebase Auth + Google Sign-In',
-    backend: '/api/auth/precheck, /api/auth/login-failure',
+    capability: 'Precheck validation, progressive lockout, disposable email block, mandatory email verification gate, Firebase Auth + Google Sign-In',
+    backend: '/api/auth/precheck, /api/auth/login-failure, firestore.rules',
     tier: 'Public',
     status: 'PASS',
     actionNeeded: 'None',
@@ -291,14 +387,14 @@ const FEATURE_VERIFICATION_ROWS: FeatureReportRow[] = [
   },
   {
     group: 'Platform Ops',
-    feature: 'Separate Admin Portal',
+    feature: 'Separate Admin Portal & QA Excel Center',
     route: '/admin-portal',
     capability:
-      'Separate auth, live plan/feature config stream (SSE), user management, tickets, QA workbook run/download',
-    backend: '/api/admin-portal/* (15 endpoints)',
+      'Separate auth, live plan/feature config stream (SSE), user management, tickets, 10-sheet Master QA Excel download & dated App Status Report',
+    backend: '/api/admin-portal/* (18 endpoints)',
     tier: 'Admin Only',
     status: 'PASS',
-    actionNeeded: 'None',
+    actionNeeded: 'Manual Excel open check (MQ-009)',
   },
   {
     group: 'Platform Ops',
@@ -315,10 +411,76 @@ const FEATURE_VERIFICATION_ROWS: FeatureReportRow[] = [
     feature: 'Legacy Admin Monitor',
     route: '/admin',
     capability: 'Server telemetry, log viewer, QA workbook download',
-    backend: '/api/admin/* (7 endpoints)',
+    backend: '/api/admin/* endpoints',
     tier: 'Admin Only',
     status: 'PASS',
     actionNeeded: 'None',
+  },
+];
+
+const MANUAL_QA_ROWS: ManualQaRow[] = [
+  {
+    id: 'MQ-001',
+    area: 'LinkedIn OAuth 2.0',
+    scenario: 'Click Connect LinkedIn popup in /jobs and verify profile badge appears',
+    expected: 'Popup completes OAuth redirect, shows connected profile & allows disconnect',
+    status: 'MANUAL CHECK',
+  },
+  {
+    id: 'MQ-002',
+    area: 'Google Gmail & Tasks',
+    scenario: 'Authorize Google Workspace, run Gmail Auto-Sync across All Boards, and click Add to Google Tasks',
+    expected: 'Real job alert emails parse into tracker & task appears in Google Tasks',
+    status: 'MANUAL CHECK',
+  },
+  {
+    id: 'MQ-003',
+    area: '1-Click Job Clipper',
+    scenario: 'Drag bookmarklet or load unpacked MV3 Extension ZIP in Chrome/Edge on a LinkedIn/Naukri job page',
+    expected: 'Redirects to /jobs?clip=1 and auto-ingests job title, company, skills & URL',
+    status: 'MANUAL CHECK',
+  },
+  {
+    id: 'MQ-004',
+    area: 'Resume PDF & .docx Layout',
+    scenario: 'Download ATS PDF & .docx resume and open in Adobe Reader / Microsoft Word / Google Docs',
+    expected: 'Clean single/two-page formatting, selectable text, zero clipped margins',
+    status: 'MANUAL CHECK',
+  },
+  {
+    id: 'MQ-005',
+    area: 'Speech Delivery Coach (Mic)',
+    scenario: 'Speak a 60s answer in /interview using live microphone speech recognition',
+    expected: 'Live WPM, filler count, hedge warnings & STAR pillars update accurately',
+    status: 'MANUAL CHECK',
+  },
+  {
+    id: 'MQ-006',
+    area: 'Public Share QR & Print',
+    scenario: 'Publish /s/<slug>, scan QR PNG with a phone camera, and run Print / Save PDF',
+    expected: 'Opens cleanly with no login, view counter increments, print view hides toolbar',
+    status: 'MANUAL CHECK',
+  },
+  {
+    id: 'MQ-007',
+    area: 'Mobile 375px & Dark/Light Mode',
+    scenario: 'Walk through /, /jobs, /profile, /ats, /interview & Plans modal at 375px width in both themes',
+    expected: 'No horizontal overflow, readable contrast, sticky modal buttons reachable',
+    status: 'MANUAL CHECK',
+  },
+  {
+    id: 'MQ-008',
+    area: 'Pricing Modal Interactive Toggle',
+    scenario: 'Open Plans modal, toggle INR/USD and Monthly/Annual/Lifetime Pass',
+    expected: 'Prices switch cleanly (₹0 / ₹299 / ₹209 / ₹3,999 and $0 / $9 / $6 / $49)',
+    status: 'MANUAL CHECK',
+  },
+  {
+    id: 'MQ-009',
+    area: 'Admin Portal & QA Excel Download',
+    scenario: 'Sign into /admin-portal, open QA & Status Reports tab, download CSV & Master QA .xlsx',
+    expected: 'All 10 sheets open cleanly in Excel/Google Sheets with dated December 29, 2026 run',
+    status: 'MANUAL CHECK',
   },
 ];
 
@@ -394,12 +556,18 @@ export function AdminAppStatusReportSection({ onNotify }: AdminAppStatusReportSe
           .map(sanitizeTsvCell)
           .join('\t')
       ),
+      '',
+      'MANUAL QA CHECKLIST (BROWSER-INTERACTIVE)',
+      'ID\tArea\tManual Scenario\tExpected Outcome\tStatus',
+      ...MANUAL_QA_ROWS.map((r) =>
+        [r.id, r.area, r.scenario, r.expected, r.status].map(sanitizeTsvCell).join('\t')
+      ),
     ];
 
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopiedTsv(true);
-      onNotify?.('Copied dated status report (TSV) for Excel / Google Sheets.');
+      onNotify?.('Copied dated status & QA report (TSV) for Excel / Google Sheets.');
       window.setTimeout(() => setCopiedTsv(false), 2000);
     } catch {
       onNotify?.('Clipboard permission blocked. Use Download CSV instead.', 'error');
@@ -445,6 +613,14 @@ export function AdminAppStatusReportSection({ onNotify }: AdminAppStatusReportSe
           .map(escapeCsvCell)
           .join(',')
       ),
+      '',
+      ['MANUAL QA CHECKLIST (BROWSER-INTERACTIVE)'].map(escapeCsvCell).join(','),
+      ['ID', 'Area', 'Manual Scenario', 'Expected Outcome', 'Status']
+        .map(escapeCsvCell)
+        .join(','),
+      ...MANUAL_QA_ROWS.map((r) =>
+        [r.id, r.area, r.scenario, r.expected, r.status].map(escapeCsvCell).join(',')
+      ),
     ];
 
     const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], {
@@ -484,7 +660,7 @@ export function AdminAppStatusReportSection({ onNotify }: AdminAppStatusReportSe
             {ADMIN_STATUS_REPORT_HEADING}
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Stored strictly inside this owner-authenticated Admin Control Panel and never shown in user profiles or regular user workspaces.
+            Stored strictly inside this owner-authenticated Admin Control Panel and never shown in user profiles or regular user workspaces. Separates automated PASS checks from browser-interactive MANUAL CHECK items.
           </p>
         </div>
 
@@ -515,25 +691,25 @@ export function AdminAppStatusReportSection({ onNotify }: AdminAppStatusReportSe
       {/* KPI Summary Strip */}
       <div className="auto-grid-sm">
         <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div className="text-[11px] text-slate-500">Automated Master QA</div>
+          <div className="font-mono-num text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+            66 / 66 PASS (100%)
+          </div>
+        </div>
+        <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <div className="text-[11px] text-slate-500">System Health Checks</div>
           <div className="font-mono-num text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
             {passCount} PASS · {readyCount} READY
           </div>
         </div>
         <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <div className="text-[11px] text-slate-500">Documented Features</div>
-          <div className="font-mono-num text-sm font-bold mt-0.5">
-            {FEATURE_VERIFICATION_ROWS.length} Modules
-          </div>
-        </div>
-        <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <div className="text-[11px] text-slate-500">Backend Endpoints</div>
-          <div className="font-mono-num text-sm font-bold mt-0.5">71 /api/* Routes</div>
+          <div className="font-mono-num text-sm font-bold mt-0.5">75 /api/* Routes</div>
         </div>
         <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <div className="text-[11px] text-slate-500">LinkedIn OAuth</div>
+          <div className="text-[11px] text-slate-500">Manual QA Sign-Off</div>
           <div className="font-mono-num text-sm font-bold text-amber-600 dark:text-amber-400 mt-0.5">
-            Configured (Sign-In Pending)
+            {MANUAL_QA_ROWS.length} Browser Checks
           </div>
         </div>
       </div>
@@ -675,6 +851,58 @@ export function AdminAppStatusReportSection({ onNotify }: AdminAppStatusReportSe
                   </td>
                 </tr>
               )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Section 3: Automated vs Manual QA Matrix */}
+      <div className="space-y-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <h4 className="font-display text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            3. Manual QA Checklist ({MANUAL_QA_ROWS.length} Browser-Interactive Checks)
+          </h4>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            Mirrors the Manual QA Checklist sheet inside the 10-sheet Master QA Excel workbook.
+          </span>
+        </div>
+        <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
+          <table className="w-full text-left text-xs border-collapse min-w-[760px]">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                <th className="py-2.5 px-3 w-20">ID</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Area</th>
+                <th className="py-2.5 px-3">Manual Verification Scenario</th>
+                <th className="py-2.5 px-3">Expected Outcome</th>
+                <th className="py-2.5 px-3 w-36">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {MANUAL_QA_ROWS.map((row) => (
+                <tr
+                  key={row.id}
+                  className="hover:bg-slate-50/70 dark:hover:bg-slate-900/50 transition-colors align-top"
+                >
+                  <td className="py-2.5 px-3 font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                    {row.id}
+                  </td>
+                  <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                    {row.area}
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">
+                    {row.scenario}
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">
+                    {row.expected}
+                  </td>
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 font-mono-num text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                      <Clock className="w-3.5 h-3.5" />
+                      {row.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

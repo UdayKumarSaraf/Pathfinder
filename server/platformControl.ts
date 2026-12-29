@@ -1171,6 +1171,7 @@ export function registerPlatformControlRoutes(
         'Regression Tests',
         'A_B Testing',
         'UAT',
+        'Manual QA Checklist',
       ],
       latestSummary: latest
         ? {

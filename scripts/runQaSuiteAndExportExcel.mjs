@@ -1,7 +1,18 @@
 import fs from 'fs';
 import path from 'path';
+import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import * as XLSX from 'xlsx';
+
+function runTsxSnippet(code) {
+  const tsxBin = path.join(ROOT, 'node_modules', '.bin', 'tsx');
+  return execFileSync(tsxBin, ['-e', code], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 25000,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,9 +29,22 @@ function countWords(text) {
 }
 
 async function timedFetch(urlPath, options = {}, retries = 2) {
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  const isAi = urlPath.includes('/api/ai/');
+  const maxRetries = isAi ? Math.min(retries, 1) : retries;
+  const timeoutMs = isAi ? 90000 : 20000;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const start = Date.now();
-    const res = await fetch(`${BASE_URL}${urlPath}`, options);
+    const signal = options.signal || AbortSignal.timeout(timeoutMs);
+    let res;
+    try {
+      res = await fetch(`${BASE_URL}${urlPath}`, { ...options, signal });
+    } catch (err) {
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
     const durationMs = Date.now() - start;
     const contentType = res.headers.get('content-type') || '';
     const text = await res.text();
@@ -45,6 +69,7 @@ async function runTest(list, meta, fn) {
   try {
     const actual = await fn();
     const durationMs = Date.now() - start;
+    console.log(`[QA] ${meta.testId} PASS (${durationMs}ms) - ${meta.scenario}`);
     list.push({
       ...meta,
       actualResult: typeof actual === 'string' ? actual : JSON.stringify(actual),
@@ -54,9 +79,11 @@ async function runTest(list, meta, fn) {
     });
   } catch (err) {
     const durationMs = Date.now() - start;
+    const msg = err instanceof Error ? err.message : String(err);
+    console.log(`[QA] ${meta.testId} FAIL (${durationMs}ms) - ${meta.scenario}: ${msg}`);
     list.push({
       ...meta,
-      actualResult: err instanceof Error ? err.message : String(err),
+      actualResult: msg,
       status: 'FAIL',
       durationMs,
       executedAt: new Date().toISOString(),
@@ -308,6 +335,166 @@ async function main() {
         throw new Error('Missing enhanced User Profile fields in CareerProfileStudioView.tsx');
       }
       return 'Verified mandatory email verification UX and Personal/Professional Profile Photo, 160-char Bio & 4 Traits';
+    }
+  );
+
+  await runTest(
+    unitTests,
+    {
+      testId: 'UT-011',
+      scenario: 'Real .docx & ATS Selectable-Text PDF Resume Export (P0 #2)',
+      testCase: 'Generate PDF and Word (.docx) blobs from markdown resume and validate binary magic headers',
+      expectedResult: 'PDF starts with %PDF- and DOCX starts with PK ZIP header; india-global resolves cleanly',
+    },
+    async () => {
+      return runTsxSnippet(`
+        import assert from 'node:assert/strict';
+        import { buildMarkdownDocumentPdfBlob, buildMarkdownDocumentDocxBlob } from './src/utils/resumeDocumentExport';
+        (async () => {
+          const pdfRes = buildMarkdownDocumentPdfBlob({ title: 'Resume', content: '# Jane Doe\\n- Built React apps', countryFormatId: 'india-global' });
+          const pdfBytes = new Uint8Array(await pdfRes.blob.arrayBuffer());
+          assert.equal(String.fromCharCode(...pdfBytes.slice(0, 5)), '%PDF-');
+          const docxRes = await buildMarkdownDocumentDocxBlob({ title: 'Resume', content: '# Jane Doe\\n- Built React apps', countryFormatId: 'india-global' });
+          const docxBytes = new Uint8Array(await docxRes.blob.arrayBuffer());
+          assert.equal(String.fromCharCode(...docxBytes.slice(0, 2)), 'PK');
+          console.log('PDF ' + pdfBytes.length + 'B (%PDF-) & DOCX ' + docxBytes.length + 'B (PK) verified');
+        })();
+      `);
+    }
+  );
+
+  await runTest(
+    unitTests,
+    {
+      testId: 'UT-012',
+      scenario: '1-Click Job Clipper Bookmarklet & MV3 Extension ZIP (P0 #3)',
+      testCase: 'Validate bookmarklet scheme, unsafe URL stripping, skill extraction, and MV3 ZIP archive header',
+      expectedResult: 'Bookmarklet starts with javascript:, unsafe job URLs stripped, skills extracted, ZIP starts with PK',
+    },
+    async () => {
+      return runTsxSnippet(`
+        import assert from 'node:assert/strict';
+        import { buildJobClipperBookmarklet, parseClippedJobFromSearchParams, extractSkillsFromSnippet, buildClipperExtensionZipBlob } from './src/utils/jobClipperKit';
+        (async () => {
+          const bm = buildJobClipperBookmarklet('https://app.example.com');
+          assert.ok(bm.startsWith('javascript:'));
+          const clipped = parseClippedJobFromSearchParams('?clip=1&title=SWE&company=Acme&url=javascript:alert(1)');
+          assert.ok(clipped && !clipped.url);
+          assert.ok(extractSkillsFromSnippet('React, TypeScript, and PostgreSQL').includes('React'));
+          const zip = await buildClipperExtensionZipBlob('https://app.example.com');
+          const zBytes = new Uint8Array(await zip.arrayBuffer());
+          assert.equal(String.fromCharCode(...zBytes.slice(0, 2)), 'PK');
+          console.log('Bookmarklet ' + bm.length + ' chars & MV3 ZIP ' + zBytes.length + 'B (PK) verified');
+        })();
+      `);
+    }
+  );
+
+  await runTest(
+    unitTests,
+    {
+      testId: 'UT-013',
+      scenario: 'Application Funnel Analytics & Calendar/.ics Reminders (P1 #1)',
+      testCase: 'Verify funnel metrics, date rollover, Google Calendar deep-link, and RFC 5545 .ics VALARM output',
+      expectedResult: 'Funnel computes accurate counts; Calendar URL & .ics contain valid VEVENT/VALARM blocks',
+    },
+    async () => {
+      return runTsxSnippet(`
+        import assert from 'node:assert/strict';
+        import { addDaysYmd, computeJobFunnelAnalytics, buildGoogleCalendarFollowUpUrl, buildFollowUpIcsContent } from './src/utils/jobAnalyticsAndCalendar';
+        assert.equal(addDaysYmd(3, Date.UTC(2026, 11, 29)), '2027-01-01');
+        const job = { id:'j1', title:'SWE', company:'Acme', source:'linkedin', stage:'applied', location:'BLR', workMode:'hybrid', salary:'30 LPA', url:'https://linkedin.com/jobs/1', postedAt:'2026-12-20T00:00:00.000Z', followUpDate:'2026-12-30', skills:['React'], notes:'', createdAt:'2026-12-20T00:00:00.000Z', updatedAt:'2026-12-20T00:00:00.000Z' };
+        const cal = buildGoogleCalendarFollowUpUrl(job, 85);
+        assert.ok(cal.startsWith('https://calendar.google.com/calendar/render?action=TEMPLATE'));
+        const ics = buildFollowUpIcsContent(job, 85);
+        assert.ok(ics.includes('BEGIN:VCALENDAR') && ics.includes('BEGIN:VEVENT') && ics.includes('BEGIN:VALARM'));
+        assert.equal(computeJobFunnelAnalytics([job], new Map()).total, 1);
+        console.log('Funnel analytics + Calendar URL + RFC 5545 .ics VALARM verified');
+      `);
+    }
+  );
+
+  await runTest(
+    unitTests,
+    {
+      testId: 'UT-014',
+      scenario: 'Mock Interview Speech Delivery Coach (P1 #2)',
+      testCase: 'Score strong metric-backed STAR answer vs filler-heavy weak answer',
+      expectedResult: 'Strong answer scores >= 85 with metrics; weak answer scores < 60 with filler count >= 4',
+    },
+    async () => {
+      return runTsxSnippet(`
+        import assert from 'node:assert/strict';
+        import { analyzeSpeechDelivery, summarizeSessionDelivery } from './src/utils/speechDeliveryCoach';
+        const strongText = 'In my last role, the situation required cutting API latency. My task was to redesign caching. I implemented Redis read-through caching and migrated three services. As a result, p95 latency dropped 42% and saved $18k annually.';
+        const weakText = 'Um like I basically just kind of maybe worked on stuff uh you know';
+        const strong = analyzeSpeechDelivery(strongText, 18);
+        const weak = analyzeSpeechDelivery(weakText, 15);
+        assert.ok(strong.clarityScore >= 85 && strong.hasMetricEvidence && strong.star.score >= 3);
+        assert.ok(weak.clarityScore < 60 && weak.fillerTotal >= 4);
+        assert.ok(summarizeSessionDelivery([{ text: strongText, elapsedSec: 18 }, { text: weakText, elapsedSec: 15 }]));
+        console.log('Strong clarity=' + strong.clarityScore + ' vs Weak clarity=' + weak.clarityScore + ' (fillers=' + weak.fillerTotal + ')');
+      `);
+    }
+  );
+
+  await runTest(
+    unitTests,
+    {
+      testId: 'UT-015',
+      scenario: 'Ghost-Job Risk, Salary Normalizer & Offer Comparator (P1 #4)',
+      testCase: 'Validate fresh vs ghost-risk classification, INR/USD/hourly/monthly/EUR parsing, and COL ranking',
+      expectedResult: 'Ghost signals flagged; LPA/USD round-trips cleanly; COL comparator ranks offers accurately',
+    },
+    async () => {
+      return runTsxSnippet(`
+        import assert from 'node:assert/strict';
+        import { assessJobFreshnessAndRisk, parseAndNormalizeSalary, lpaToUsdAnnual, usdAnnualToLpa, compareOffers } from './src/utils/ghostJobAndSalary';
+        const now = Date.UTC(2026, 11, 29);
+        const fresh = { id:'1', title:'SWE', company:'Co', source:'linkedin', stage:'saved', location:'BLR', workMode:'hybrid', salary:'45 LPA', url:'https://linkedin.com/jobs/1', postedAt:new Date(now - 2*86400000).toISOString(), descriptionSnippet:'Senior full stack product engineering role building payments checkout.', skills:['TS'], notes:'', createdAt:new Date(now).toISOString(), updatedAt:new Date(now).toISOString() };
+        assert.equal(assessJobFreshnessAndRisk(fresh, now).level, 'fresh');
+        const ghost = { ...fresh, salary:'', url:'', descriptionSnippet:'Evergreen talent pool for future openings.', postedAt:new Date(now - 60*86400000).toISOString() };
+        assert.equal(assessJobFreshnessAndRisk(ghost, now).level, 'ghost-risk');
+        assert.equal(parseAndNormalizeSalary('₹24 - 32 LPA', 84)?.minLpa, 24);
+        assert.equal(parseAndNormalizeSalary('1.2 Cr', 84)?.midLpa, 120);
+        assert.equal(parseAndNormalizeSalary('$120-150k/yr', 84)?.maxUsdAnnual, 150000);
+        assert.equal(parseAndNormalizeSalary('$60/hr', 84)?.midUsdAnnual, 124800);
+        assert.ok(Math.abs(usdAnnualToLpa(lpaToUsdAnnual(42, 84), 84) - 42) < 0.01);
+        const cmp = compareOffers([
+          { id:'a', company:'A', role:'SWE', location:'BLR', workMode:'hybrid', currency:'INR', baseAnnual:50, bonusAnnual:5, equityAnnual:5, signOnYear1:0, colIndex:100, growthScore:5, wlbScore:4, brandScore:4 },
+          { id:'b', company:'B', role:'SWE', location:'SF', workMode:'onsite', currency:'USD', baseAnnual:160000, bonusAnnual:10000, equityAnnual:20000, signOnYear1:0, colIndex:225, growthScore:4, wlbScore:3, brandScore:5 },
+        ], 84);
+        assert.equal(cmp.evaluated.length, 2);
+        console.log('Ghost risk, multi-currency normalizer & COL comparator verified (winner=' + cmp.winnerId + ')');
+      `);
+    }
+  );
+
+  await runTest(
+    unitTests,
+    {
+      testId: 'UT-016',
+      scenario: 'Goal Focus Mode & India 7-Board Job Stack Launchers (P1 #3 & P2 #1)',
+      testCase: 'Validate Gmail query domains across 6 filters, 7 HTTPS launchers, CSV neutralization & Focus filtering',
+      expectedResult: 'All 7 boards return safe https URLs; Focus modes filter sidebar cleanly while preserving admin',
+    },
+    async () => {
+      return runTsxSnippet(`
+        import assert from 'node:assert/strict';
+        import { buildGmailSyncQuery, buildAllJobBoardLaunchers, exportJobsToCsv, sanitizeHttpUrl } from './src/utils/jobTrackerEngine';
+        import { FOCUS_MODE_ORDER, filterItemsByFocusMode } from './src/utils/focusModeConfig';
+        const qAll = buildGmailSyncQuery('all', 30);
+        for (const d of ['linkedin.com','naukri.com','instahyre.com','cutshort.io','wellfound.com','foundit.in','indeed.com']) assert.ok(qAll.includes('from:' + d));
+        const launchers = buildAllJobBoardLaunchers('Staff Engineer', 'Bengaluru');
+        assert.equal(launchers.length, 7);
+        for (const l of launchers) assert.equal(sanitizeHttpUrl(l.url), l.url);
+        const csv = exportJobsToCsv([{ id:'1', title:'=SUM(1,2)', company:'X', source:'naukri', stage:'saved', location:'', workMode:'unknown', salary:'', url:'', postedAt:'', skills:[], notes:'', createdAt:'', updatedAt:'' }], new Map(), new Map());
+        assert.ok(csv.includes(\"'=SUM(1,2)\"));
+        assert.equal(FOCUS_MODE_ORDER.length, 4);
+        const filtered = filterItemsByFocusMode([{ id:'overview' }, { id:'jobs' }, { id:'courses' }, { id:'admin' }], 'job-hunt');
+        assert.equal(filtered.length, 3);
+        console.log('7-board launchers, Gmail query, CSV neutralization & Focus Mode verified');
+      `);
     }
   );
 
@@ -672,6 +859,68 @@ We seek an engineer with 4+ years experience building production Python/TypeScri
     }
   );
 
+  await runTest(
+    functionalTests,
+    {
+      testId: 'FT-012',
+      scenario: 'LinkedIn OAuth 2.0 Status & Auth URL Endpoints',
+      testCase: 'GET /api/oauth/linkedin/status and /api/oauth/linkedin/url respond HTTP 200',
+      expectedResult: 'Status returns configured/connected JSON; URL returns valid OAuth authorization redirect',
+    },
+    async () => {
+      const st = await timedFetch('/api/oauth/linkedin/status');
+      if (st.status !== 200) throw new Error(`/api/oauth/linkedin/status returned ${st.status}`);
+      const urlRes = await timedFetch('/api/oauth/linkedin/url');
+      if (urlRes.status !== 200) throw new Error(`/api/oauth/linkedin/url returned ${urlRes.status}`);
+      return `configured=${st.json?.configured}, connected=${st.json?.connected}, authUrlStatus=${urlRes.status}`;
+    }
+  );
+
+  await runTest(
+    functionalTests,
+    {
+      testId: 'FT-013',
+      scenario: 'AI Job Parsing Input Validation Guard',
+      testCase: 'POST /api/ai/parse-jobs with empty JSON body {} rejects cleanly',
+      expectedResult: 'HTTP 400 validation error without crashing or invoking LLM unnecessarily',
+    },
+    async () => {
+      const res = await timedFetch('/api/ai/parse-jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (res.status !== 400) throw new Error(`Expected 400 on empty payload, got ${res.status}`);
+      return `HTTP 400 returned in ${res.ms}ms with validation guard active`;
+    }
+  );
+
+  await runTest(
+    functionalTests,
+    {
+      testId: 'FT-014',
+      scenario: 'Competitive Pricing Config Live Verification (P2 #3)',
+      testCase: 'GET /api/platform/config serves INR-first Pro (₹299/mo, $9/mo, 30% annual), Lifetime Pass (₹3,999 / $49), and Free Core',
+      expectedResult: 'HTTP 200 with exact configured Free Core, Pro Accelerator, Lifetime Pass, and Cohort pricing fields',
+    },
+    async () => {
+      const res = await timedFetch('/api/platform/config');
+      if (res.status !== 200) throw new Error(`/api/platform/config returned ${res.status}`);
+      const plans = res.json?.plans || res.json?.config?.plans;
+      if (!plans) throw new Error('Missing plans payload');
+      if (plans.free.priceInrMonthly !== 0 || plans.pro.priceInrMonthly !== 299 || plans.pro.priceUsdMonthly !== 9) {
+        throw new Error(`Unexpected pricing: free=${plans.free.priceInrMonthly}, pro=${plans.pro.priceInrMonthly}/₹ ${plans.pro.priceUsdMonthly}/$`);
+      }
+      if (plans.pro.priceInrLifetime !== 3999 || plans.pro.priceUsdLifetime !== 49 || plans.pro.annualDiscountPct !== 30) {
+        throw new Error(`Unexpected lifetime/annual pricing: ${JSON.stringify(plans.pro)}`);
+      }
+      if (plans.enterprise.priceInrMonthly !== 1499 || plans.enterprise.priceUsdMonthly !== 29) {
+        throw new Error(`Unexpected cohort pricing: ${JSON.stringify(plans.enterprise)}`);
+      }
+      return `Free=₹0, Pro=₹299/mo ($9/mo, -30% annual), Lifetime=₹3,999 ($49), Cohort=₹1,499/mo ($29/mo)`;
+    }
+  );
+
   // ==================== 2B. END-TO-END (E2E) MULTI-STEP JOURNEY TESTS ====================
   await runTest(
     e2eTests,
@@ -898,6 +1147,86 @@ We seek an engineer with 4+ years experience building production Python/TypeScri
     }
   );
 
+  await runTest(
+    e2eTests,
+    {
+      testId: 'E2E-009',
+      scenario: 'E2E Journey: Public Share Link Publish -> Hijack Block -> Preview -> View Counter -> Cooldown -> Delete (P2 #2)',
+      testCase: 'Exercise full /api/public-shares HTTP lifecycle and clean up test record afterwards',
+      expectedResult: '201 create, 403 hijack block, 0 preview views, 1 real view, cooldown dedupe=1, 403 wrong-token delete, 200 delete, 404 gone',
+    },
+    async () => {
+      const slug = `qa-e2e-share-${Date.now().toString(36)}`;
+      const bad = await timedFetch('/api/public-shares', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug: 'admin', title: 'Bad' }),
+      });
+      if (bad.status !== 400) throw new Error(`Reserved slug expected 400, got ${bad.status}`);
+
+      const create = await timedFetch('/api/public-shares', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, kind: 'portfolio', title: 'QA Share', githubUrl: 'javascript:alert(1)', skills: ['React'] }),
+      });
+      if (create.status !== 201 || !create.json?.manageToken) throw new Error(`Create failed: ${create.status}`);
+      const token = create.json.manageToken;
+
+      const hijack = await timedFetch('/api/public-shares', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, title: 'Hijack' }),
+      });
+      if (hijack.status !== 403) throw new Error(`Hijack expected 403, got ${hijack.status}`);
+
+      const prev = await timedFetch(`/api/public-shares/${slug}?preview=1`);
+      if (prev.status !== 200 || prev.json?.views !== 0 || prev.json?.githubUrl || 'manageTokenHash' in prev.json) {
+        throw new Error(`Preview validation failed: ${prev.text}`);
+      }
+
+      const v1 = await timedFetch(`/api/public-shares/${slug}`);
+      const v2 = await timedFetch(`/api/public-shares/${slug}`);
+      if (v1.json?.views !== 1 || v2.json?.views !== 1) {
+        throw new Error(`View counter/cooldown failed: v1=${v1.json?.views}, v2=${v2.json?.views}`);
+      }
+
+      const badDel = await timedFetch(`/api/public-shares/${slug}`, {
+        method: 'DELETE', headers: { 'x-share-manage-token': 'invalid' },
+      });
+      if (badDel.status !== 403) throw new Error(`Wrong-token delete expected 403, got ${badDel.status}`);
+
+      const del = await timedFetch(`/api/public-shares/${slug}`, {
+        method: 'DELETE', headers: { 'x-share-manage-token': token },
+      });
+      if (del.status !== 200) throw new Error(`Authorized delete failed: ${del.status}`);
+
+      const gone = await timedFetch(`/api/public-shares/${slug}`);
+      if (gone.status !== 404) throw new Error(`Post-delete GET expected 404, got ${gone.status}`);
+
+      return 'Full lifecycle verified: reserved(400) -> create(201) -> hijack(403) -> preview(0) -> views(1, deduped=1) -> badDel(403) -> del(200) -> gone(404)';
+    }
+  );
+
+  await runTest(
+    e2eTests,
+    {
+      testId: 'E2E-010',
+      scenario: 'E2E Smoke Sweep Across All Frontend, Public Share & Admin Routes',
+      testCase: 'Request every primary SPA route and verify HTTP 200 HTML shell delivery',
+      expectedResult: 'All 20 routes return HTTP 200 without server crash or 500 error',
+    },
+    async () => {
+      const routes = [
+        '/', '/profile', '/brain-dump', '/matrix', '/mind-map', '/roadmap',
+        '/daily-focus', '/courses', '/well-kept-secrets', '/projects', '/portfolio',
+        '/ats', '/jobs', '/google-workspace', '/interview', '/mindset',
+        '/s/demo-profile', '/login', '/signup', '/admin-portal',
+      ];
+      for (const r of routes) {
+        const res = await timedFetch(r);
+        if (res.status !== 200) throw new Error(`Route ${r} returned HTTP ${res.status}`);
+      }
+      return `All ${routes.length} SPA & public routes returned HTTP 200`;
+    }
+  );
+
   // ==================== 3. REGRESSION TESTS ====================
   await runTest(
     regressionTests,
@@ -1061,6 +1390,82 @@ We seek an engineer with 4+ years experience building production Python/TypeScri
         throw new Error('firestore.rules missing email_verified == true check');
       }
       return 'Verified emailVerified enforcement across ownerAuth, projectDocs, workspaceSuite & firestore.rules';
+    }
+  );
+
+  await runTest(
+    regressionTests,
+    {
+      testId: 'RT-010',
+      scenario: '1-Click Job Handoff Cross-Module Wiring (P0 #1)',
+      testCase: 'Verify JobHandoffPayload state flows from Jobs Hub to Resume, ATS & Mock Interview',
+      expectedResult: 'App.tsx, LinkedInNaukriHubView, CareerProfileStudioView, AtsOutreachView & MockInterviewerView all wired',
+    },
+    async () => {
+      const checks = [
+        ['src/App.tsx', 'handleJobHandoff'],
+        ['src/components/LinkedInNaukriHubView.tsx', 'onHandoffJob'],
+        ['src/components/CareerProfileStudioView.tsx', 'jobHandoff'],
+        ['src/components/AtsOutreachView.tsx', 'jobHandoff'],
+        ['src/components/MockInterviewerView.tsx', 'jobHandoff'],
+      ];
+      for (const [file, token] of checks) {
+        if (!readSrc(file).includes(token)) throw new Error(`${file} missing ${token}`);
+      }
+      return 'Verified 1-Click Job Handoff wiring across all 5 modules';
+    }
+  );
+
+  await runTest(
+    regressionTests,
+    {
+      testId: 'RT-011',
+      scenario: 'Admin-Only Status Report Isolation',
+      testCase: 'Confirm AdminAppStatusReportSection is imported strictly inside SeparateAdminPortal and never in user profiles',
+      expectedResult: 'Zero references outside admin portal component',
+    },
+    async () => {
+      if (!readSrc('src/components/SeparateAdminPortal.tsx').includes('AdminAppStatusReportSection')) {
+        throw new Error('SeparateAdminPortal missing AdminAppStatusReportSection');
+      }
+      if (careerViewSrc.includes('AdminAppStatusReportSection') || appSrc.includes('AdminAppStatusReportSection')) {
+        throw new Error('AdminAppStatusReportSection leaked into user-facing files');
+      }
+      return 'Confirmed AdminAppStatusReportSection isolated strictly inside SeparateAdminPortal.tsx';
+    }
+  );
+
+  await runTest(
+    regressionTests,
+    {
+      testId: 'RT-012',
+      scenario: 'Static Security Sink Audit on P0/P1/P2 Upgrade Files',
+      testCase: 'Scan all newly added P0/P1/P2 modules for unsafe DOM/dialog/eval sinks',
+      expectedResult: 'Zero window.alert, window.confirm, dangerouslySetInnerHTML, or eval() occurrences',
+    },
+    async () => {
+      const files = [
+        'server/publicShares.ts',
+        'src/utils/resumeDocumentExport.ts',
+        'src/utils/jobAnalyticsAndCalendar.ts',
+        'src/utils/speechDeliveryCoach.ts',
+        'src/utils/ghostJobAndSalary.ts',
+        'src/utils/focusModeConfig.ts',
+        'src/utils/publicShareClient.ts',
+        'src/components/JobClipperModal.tsx',
+        'src/components/JobFunnelAnalyticsPanel.tsx',
+        'src/components/SpeechDeliveryCoachBar.tsx',
+        'src/components/OfferComparatorPanel.tsx',
+        'src/components/GoalFocusBar.tsx',
+        'src/components/PublicShareModal.tsx',
+        'src/components/PublicSharePage.tsx',
+      ];
+      const sinkRe = /window\.alert\(|window\.confirm\(|dangerouslySetInnerHTML|\beval\(/;
+      for (const f of files) {
+        const src = readSrc(f);
+        if (sinkRe.test(src)) throw new Error(`Unsafe sink detected in ${f}`);
+      }
+      return `CLEAN: 0 unsafe sinks across ${files.length} upgrade modules`;
     }
   );
 
@@ -1274,6 +1679,18 @@ We seek an engineer with 4+ years experience building production Python/TypeScri
 
   const passRateStr = `${Math.round((totalPass / Math.max(1, totalAll)) * 100)}%`;
   const overallStatus = totalFail === 0 ? 'ALL SUITES PASSED' : 'FAILURES DETECTED';
+  const manualQaChecklist = [
+    { id: 'MQ-001', area: 'LinkedIn OAuth 2.0', scenario: 'Click Connect LinkedIn popup in /jobs and verify profile badge appears', expected: 'Popup completes OAuth redirect, shows connected profile & allows disconnect', status: 'MANUAL CHECK' },
+    { id: 'MQ-002', area: 'Google Gmail & Tasks', scenario: 'Authorize Google Workspace, run Gmail Auto-Sync across All Boards, and click Add to Google Tasks', expected: 'Real job alert emails parse into tracker & task appears in Google Tasks', status: 'MANUAL CHECK' },
+    { id: 'MQ-003', area: '1-Click Job Clipper', scenario: 'Drag bookmarklet or load unpacked MV3 Extension ZIP in Chrome/Edge on a LinkedIn/Naukri job page', expected: 'Redirects to /jobs?clip=1 and auto-ingests job title, company, skills & URL', status: 'MANUAL CHECK' },
+    { id: 'MQ-004', area: 'Resume PDF & .docx Layout', scenario: 'Download ATS PDF & .docx resume and open in Adobe Reader / Microsoft Word / Google Docs', expected: 'Clean single/two-page formatting, selectable text, zero clipped margins', status: 'MANUAL CHECK' },
+    { id: 'MQ-005', area: 'Speech Delivery Coach (Mic)', scenario: 'Speak a 60s answer in /interview using live microphone speech recognition', expected: 'Live WPM, filler count, hedge warnings & STAR pillars update accurately', status: 'MANUAL CHECK' },
+    { id: 'MQ-006', area: 'Public Share QR & Print', scenario: 'Publish /s/<slug>, scan QR PNG with a phone camera, and run Print / Save PDF', expected: 'Opens cleanly with no login, view counter increments, print view hides toolbar', status: 'MANUAL CHECK' },
+    { id: 'MQ-007', area: 'Mobile 375px & Dark/Light Mode', scenario: 'Walk through /, /jobs, /profile, /ats, /interview & Plans modal at 375px width in both themes', expected: 'No horizontal overflow, readable contrast, sticky modal buttons reachable', status: 'MANUAL CHECK' },
+    { id: 'MQ-008', area: 'Pricing Modal Interactive Toggle', scenario: 'Open Plans modal, toggle INR/USD and Monthly/Annual/Lifetime Pass', expected: 'Prices switch cleanly (₹0 / ₹299 / ₹209 / ₹3,999 and $0 / $9 / $6 / $49)', status: 'MANUAL CHECK' },
+    { id: 'MQ-009', area: 'Admin Portal & QA Excel Download', scenario: 'Sign into /admin-portal, open QA & Status Reports tab, download CSV & Master QA .xlsx', expected: 'All 10 sheets open cleanly in Excel/Google Sheets with dated December 29, 2026 run', status: 'MANUAL CHECK' },
+  ];
+
   const currentRunRecord = {
     runDate: RUN_DATE,
     executedAt: STARTED_AT,
@@ -1282,7 +1699,7 @@ We seek an engineer with 4+ years experience building production Python/TypeScri
     failed: totalFail,
     passRate: passRateStr,
     status: overallStatus,
-    sheetsCount: 9,
+    sheetsCount: 10,
   };
   const updatedHistory = [currentRunRecord, ...priorHistory].slice(0, 100);
   fs.writeFileSync(historyPath, JSON.stringify(updatedHistory, null, 2), 'utf8');
@@ -1384,6 +1801,19 @@ We seek an engineer with 4+ years experience building production Python/TypeScri
       Status: u.status,
     })),
     [13, 10, 28, 48, 42, 34, 10]
+  );
+
+  appendStyledSheet(
+    'Manual QA Checklist',
+    manualQaChecklist.map((m) => ({
+      'Test Date': RUN_DATE,
+      'Check ID': m.id,
+      Area: m.area,
+      'Manual Verification Steps': m.scenario,
+      'Expected Result': m.expected,
+      Status: m.status,
+    })),
+    [13, 10, 26, 52, 46, 16]
   );
 
   const outPath = path.join(outDir, 'PathFinder-Studio-Master-QA-Report.xlsx');
