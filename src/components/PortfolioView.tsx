@@ -12,6 +12,7 @@ import {
   Check,
   RotateCcw,
   X,
+  Globe,
 } from 'lucide-react';
 import {
   PortfolioCaseStudy,
@@ -28,6 +29,8 @@ import {
 import { buildResumeInterlinkBundle } from '../utils/resumeInterlink';
 import { InterlinkStripItem, ResumeInterlinkStrip } from './ResumeInterlinkStrip';
 import { LexiconCoachBar } from './LexiconCoachBar';
+import { PublicShareModal } from './PublicShareModal';
+import { buildPortfolioSharePayload, slugifyShareBase } from '../utils/publicShareClient';
 
 interface PortfolioViewProps {
   profile: WorkspaceProfile;
@@ -55,6 +58,7 @@ export function PortfolioView({
   const [copiedHtml, setCopiedHtml] = useState(false);
   const [confirmAction, setConfirmAction] = useState<'reset' | 'remove' | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const flashNotice = (msg: string) => {
     setStatusNotice(msg);
@@ -292,6 +296,14 @@ export function PortfolioView({
               >
                 <Eye className="w-3.5 h-3.5" />
                 {showPreview ? 'Edit Portfolio' : 'Live Preview'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShareOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 whitespace-nowrap"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                Share &amp; QR
               </button>
               <button
                 type="button"
@@ -858,6 +870,23 @@ export function PortfolioView({
             )}
           </div>
         </div>
+      )}
+
+      {savedPortfolio && (
+        <PublicShareModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          refKey={`portfolio:${profile.id}`}
+          defaultSlugBase={slugifyShareBase(savedPortfolio.displayName || profile.name)}
+          buildPayload={(slug) =>
+            buildPortfolioSharePayload(
+              savedPortfolio,
+              slug,
+              profile.careerProfileHub?.details?.location || ''
+            )
+          }
+          onShowToast={(text) => flashNotice(text)}
+        />
       )}
     </div>
   );

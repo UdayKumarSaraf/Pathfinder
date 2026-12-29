@@ -62,6 +62,11 @@ import {
   exportTailoredResumeAsDocx,
   exportTailoredResumeAsPdf,
 } from '../utils/resumeDocumentExport';
+import { PublicShareModal } from './PublicShareModal';
+import {
+  buildTailoredResumeSharePayload,
+  slugifyShareBase,
+} from '../utils/publicShareClient';
 import {
   applyAllMindMapBranchesToProfile,
   applyAllMilestonesToProfile,
@@ -487,6 +492,7 @@ export function CareerProfileStudioView({
   const [activeTab, setActiveTab] = useState<StudioTab>('profile');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const [shareDraftTarget, setShareDraftTarget] = useState<TailoredResumeDraft | null>(null);
 
   // ---- TAB 1: User Profile Editable Form State ----
   const [draftDetails, setDraftDetails] = useState<CareerProfileDetails>(hub.details);
@@ -4388,6 +4394,14 @@ export function CareerProfileStudioView({
                       </button>
                       <button
                         type="button"
+                        onClick={() => setShareDraftTarget(activeDraft)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70"
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        Share &amp; QR
+                      </button>
+                      <button
+                        type="button"
                         onClick={() =>
                           downloadTextFile(
                             `${activeDraft.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`,
@@ -4789,6 +4803,26 @@ export function CareerProfileStudioView({
             setDraftDetails((p) => ({ ...p, summary: nextSummary }));
             onShowToast?.(`Inserted "${verbText}" into Profile Summary draft.`, 'success');
           }}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {shareDraftTarget && (
+        <PublicShareModal
+          open={Boolean(shareDraftTarget)}
+          onClose={() => setShareDraftTarget(null)}
+          refKey={`resume:${shareDraftTarget.id}`}
+          defaultSlugBase={slugifyShareBase(
+            `${shareDraftTarget.structured?.fullName || profile.name}-${shareDraftTarget.targetRole || 'resume'}`
+          )}
+          buildPayload={(slug) =>
+            buildTailoredResumeSharePayload(shareDraftTarget, slug, {
+              location: hub.details?.location || '',
+              email: hub.details?.email || '',
+              githubUrl: hub.details?.githubUrl || '',
+              linkedinUrl: hub.details?.linkedinUrl || '',
+            })
+          }
           onShowToast={onShowToast}
         />
       )}

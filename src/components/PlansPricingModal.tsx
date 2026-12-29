@@ -15,8 +15,8 @@ export function PlansPricingModal({
   onOpenSupport?: (prefill?: string) => void;
 }) {
   const { config, entitlement, pricingModalOpen, setPricingModalOpen } = usePlatformConfig();
-  const [currency, setCurrency] = useState<'USD' | 'INR'>('USD');
-  const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
+  const [currency, setCurrency] = useState<'USD' | 'INR'>('INR');
+  const [billing, setBilling] = useState<'monthly' | 'annual' | 'lifetime'>('monthly');
 
   if (!pricingModalOpen || !config) return null;
 
@@ -137,7 +137,18 @@ export function PlansPricingModal({
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
-                Annual (Save up to {config.plans.pro.annualDiscountPct}%)
+                Annual (-{config.plans.pro.annualDiscountPct}%)
+              </button>
+              <button
+                type="button"
+                onClick={() => setBilling('lifetime')}
+                className={`px-2.5 py-1 rounded-md font-medium ${
+                  billing === 'lifetime'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Lifetime Pass
               </button>
             </div>
           </div>
@@ -150,11 +161,24 @@ export function PlansPricingModal({
             const isCurrent = currentTier === tierKey;
             const isHighlighted = tierKey === 'pro';
             const rawPrice = currency === 'USD' ? plan.priceUsdMonthly : plan.priceInrMonthly;
-            const effectivePrice =
-              billing === 'annual' && rawPrice > 0
+            const lifetimePrice =
+              currency === 'USD' ? plan.priceUsdLifetime : plan.priceInrLifetime;
+            const hasLifetime = billing === 'lifetime' && typeof lifetimePrice === 'number' && lifetimePrice > 0;
+            const effectivePrice = hasLifetime
+              ? lifetimePrice
+              : billing === 'annual' && rawPrice > 0
                 ? Math.round(rawPrice * (1 - plan.annualDiscountPct / 100))
                 : rawPrice;
             const symbol = currency === 'USD' ? '$' : '₹';
+            const formattedPrice =
+              currency === 'INR'
+                ? effectivePrice.toLocaleString('en-IN')
+                : effectivePrice.toLocaleString('en-US');
+            const billingLabel = hasLifetime
+              ? 'one-time'
+              : billing === 'lifetime' && tierKey === 'free'
+                ? 'forever'
+                : '/month';
 
             return (
               <div
@@ -177,7 +201,7 @@ export function PlansPricingModal({
                     )}
                     {!isCurrent && isHighlighted && (
                       <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded accent-bg text-white">
-                        Recommended
+                        {hasLifetime ? 'Best Value' : 'Recommended'}
                       </span>
                     )}
                   </div>
@@ -189,14 +213,35 @@ export function PlansPricingModal({
                     <div className="flex items-baseline gap-1">
                       <span className="font-display text-3xl font-bold font-mono-num text-slate-900 dark:text-slate-100">
                         {symbol}
-                        {effectivePrice}
+                        {formattedPrice}
                       </span>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">/month</span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {billingLabel}
+                      </span>
                     </div>
-                    {billing === 'annual' && rawPrice > 0 && (
+                    {hasLifetime && (
+                      <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+                        Optional Lifetime Pass · One-time payment, no recurring fees
+                      </p>
+                    )}
+                    {!hasLifetime && billing === 'lifetime' && tierKey === 'enterprise' && (
+                      <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        Cohorts billed monthly or per semester batch
+                      </p>
+                    )}
+                    {!hasLifetime && billing === 'annual' && rawPrice > 0 && (
                       <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
                         Billed annually ({plan.annualDiscountPct}% off {symbol}
                         {rawPrice}/mo)
+                      </p>
+                    )}
+                    {isHighlighted && !hasLifetime && billing === 'monthly' && (
+                      <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        Switch to <strong>Lifetime Pass</strong> for{' '}
+                        {currency === 'INR'
+                          ? `₹${(plan.priceInrLifetime || 3999).toLocaleString('en-IN')}`
+                          : `$${plan.priceUsdLifetime || 49}`}{' '}
+                        one-time
                       </p>
                     )}
                   </div>
@@ -281,7 +326,7 @@ export function PlansPricingModal({
                       onClick={() => {
                         setPricingModalOpen(false);
                         onOpenSupport?.(
-                          `I would like to request ${plan.name} (${symbol}${effectivePrice}/mo) access for my account.`
+                          `I would like to request ${plan.name} (${symbol}${formattedPrice}${hasLifetime ? ' one-time Lifetime Pass' : '/mo'}) access for my account.`
                         );
                       }}
                       className={`w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold ${
@@ -291,7 +336,11 @@ export function PlansPricingModal({
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>{plan.ctaLabel || `Request ${plan.name}`}</span>
+                      <span>
+                        {hasLifetime
+                          ? `Get Lifetime Pass (${symbol}${formattedPrice})`
+                          : plan.ctaLabel || `Request ${plan.name}`}
+                      </span>
                     </button>
                   )}
                 </div>

@@ -35,6 +35,8 @@ export interface PlanQuotaConfig {
   tagline: string;
   priceUsdMonthly: number;
   priceInrMonthly: number;
+  priceUsdLifetime?: number;
+  priceInrLifetime?: number;
   annualDiscountPct: number;
   maxWorkspaces: number; // -1 = unlimited
   dailyAiReframes: number; // -1 = unlimited

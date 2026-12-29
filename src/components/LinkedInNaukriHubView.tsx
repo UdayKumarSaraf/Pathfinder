@@ -30,6 +30,7 @@ import {
   BarChart3,
   CalendarPlus,
   CheckSquare,
+  Scale,
 } from 'lucide-react';
 import {
   JobHandoffTarget,
@@ -78,12 +79,17 @@ import { ModalPortal } from './ModalPortal';
 import { JobClipperModal } from './JobClipperModal';
 import { parseClippedJobFromSearchParams } from '../utils/jobClipperKit';
 import { JobFunnelAnalyticsPanel } from './JobFunnelAnalyticsPanel';
+import { OfferComparatorPanel } from './OfferComparatorPanel';
 import {
   addDaysYmd,
   buildGoogleCalendarFollowUpUrl,
   computeJobFunnelAnalytics,
   downloadFollowUpIcs,
 } from '../utils/jobAnalyticsAndCalendar';
+import {
+  assessJobFreshnessAndRisk,
+  parseAndNormalizeSalary,
+} from '../utils/ghostJobAndSalary';
 
 interface LinkedInNaukriHubViewProps {
   profile: WorkspaceProfile;
@@ -105,7 +111,7 @@ interface LinkedInOAuthStatus {
   } | null;
 }
 
-type ViewMode = 'table' | 'board' | 'timeline' | 'analytics';
+type ViewMode = 'table' | 'board' | 'timeline' | 'analytics' | 'compare';
 type SortMode = 'newest' | 'match' | 'updated' | 'company';
 type AddModalTab = 'paste' | 'manual' | 'csv';
 
@@ -830,6 +836,15 @@ export function LinkedInNaukriHubView({
     }
   };
 
+  // Ghost-job / staleness risk map
+  const freshnessMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof assessJobFreshnessAndRisk>>();
+    for (const job of jobHub.jobs) {
+      map.set(job.id, assessJobFreshnessAndRisk(job));
+    }
+    return map;
+  }, [jobHub.jobs]);
+
   // Detail modal
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const selectedJob = useMemo(
@@ -1347,6 +1362,7 @@ export function LinkedInNaukriHubView({
                 { id: 'board', label: 'Board', icon: Kanban },
                 { id: 'timeline', label: 'By Time', icon: Clock },
                 { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+                { id: 'compare', label: 'Offers & Salary', icon: Scale },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -1372,8 +1388,15 @@ export function LinkedInNaukriHubView({
         </div>
       </div>
 
-      {/* Main Content Area: Empty State / Table / Board / Timeline */}
-      {jobHub.jobs.length === 0 ? (
+      {/* Main Content Area: Compare / Empty State / Analytics / Table / Board / Timeline */}
+      {viewMode === 'compare' ? (
+        <OfferComparatorPanel
+          jobs={jobHub.jobs}
+          freshnessMap={freshnessMap}
+          onSelectJob={(jobId) => setSelectedJobId(jobId)}
+          onShowToast={onShowToast}
+        />
+      ) : jobHub.jobs.length === 0 ? (
         <div className="bg-white dark:bg-[#111827] border border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-10 text-center space-y-3">
           <Briefcase className="w-8 h-8 text-slate-400 mx-auto" />
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -1460,6 +1483,8 @@ export function LinkedInNaukriHubView({
                   const match = matchMap.get(job.id);
                   const bucket = roleBucketMap.get(job.id) || 'Other Roles';
                   const safeUrl = sanitizeHttpUrl(job.url);
+                  const risk = freshnessMap.get(job.id);
+                  const normSalary = parseAndNormalizeSalary(job.salary);
                   return (
                     <tr
                       key={job.id}
@@ -1479,13 +1504,26 @@ export function LinkedInNaukriHubView({
                             {job.location ? ` · ${job.location}` : ''}
                             {job.workMode !== 'unknown' ? ` · ${job.workMode}` : ''}
                           </div>
+                          {normSalary && (
+                            <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 tabular-nums truncate mt-0.5">
+                              {normSalary.formattedInrLpa} · {normSalary.formattedUsd}
+                            </div>
+                          )}
                         </button>
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
                         {JOB_SOURCE_LABELS[job.source]}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-400">
-                        {formatRelativeJobDate(job.postedAt)}
+                        <div>{formatRelativeJobDate(job.postedAt)}</div>
+                        {risk && (risk.level === 'ghost-risk' || risk.level === 'stale') && (
+                          <div
+                            title={risk.reasons.join(' ')}
+                            className={`mt-0.5 inline-block px-1.5 py-0.5 text-[10px] font-medium rounded border ${risk.toneClass}`}
+                          >
+                            {risk.level === 'ghost-risk' ? 'Ghost Risk' : 'Stale'}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
                         {bucket}
@@ -2060,6 +2098,55 @@ export function LinkedInNaukriHubView({
                     </select>
                   </div>
                 </div>
+
+                {/* Listing Health (Ghost/Staleness) & Normalized Compensation */}
+                {(() => {
+                  const risk = freshnessMap.get(selectedJob.id);
+                  const normSalary = parseAndNormalizeSalary(selectedJob.salary);
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      {risk && (
+                        <div className={`rounded-lg border p-2.5 space-y-1 ${risk.toneClass}`}>
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                            <span>Listing Health: {risk.label}</span>
+                            {risk.level !== 'active' && (
+                              <span className="tabular-nums opacity-80">Risk {risk.score}/100</span>
+                            )}
+                          </div>
+                          <p className="text-[10px] leading-relaxed opacity-90">
+                            {risk.reasons[0]}
+                          </p>
+                        </div>
+                      )}
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-2.5 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                          <span>Normalized Salary</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedJobId(null);
+                              setViewMode('compare');
+                            }}
+                            className="text-[10px] font-medium accent-text hover:underline"
+                          >
+                            Compare Offers →
+                          </button>
+                        </div>
+                        {normSalary ? (
+                          <p className="text-[11px] tabular-nums text-slate-700 dark:text-slate-300">
+                            <strong>{normSalary.formattedInrLpa}</strong> · {normSalary.formattedUsd}
+                          </p>
+                        ) : (
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {selectedJob.salary?.trim()
+                              ? `Listed: ${selectedJob.salary}`
+                              : 'No salary disclosed on this listing.'}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Resume Fit Breakdown */}
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">

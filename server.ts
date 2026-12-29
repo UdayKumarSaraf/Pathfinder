@@ -13,6 +13,7 @@ import { registerProjectDocsRoutes } from './server/projectDocs.ts';
 import { registerAuthSecurityRoutes } from './server/authSecurity.ts';
 import { registerLinkedInOAuthRoutes } from './server/linkedinOAuth.ts';
 import { registerJobHubAiRoutes } from './server/jobHubAi.ts';
+import { registerPublicShareRoutes } from './server/publicShares.ts';
 import { requireOwnerFirebaseAuth } from './server/ownerAuth.ts';
 import {
   analyzeCareerTextWithLexicon,
@@ -1249,6 +1250,7 @@ async function startServer() {
     getAiClient,
     extractErrorDetails,
   });
+  registerPublicShareRoutes(app);
 
   // Register End-to-End SDLC Project Documentation Browser & ZIP Bundle Download (Paid/Premium max 2 downloads; Admin unlimited)
   registerProjectDocsRoutes(app, {

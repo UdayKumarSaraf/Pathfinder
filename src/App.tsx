@@ -83,6 +83,15 @@ import { AuthPage, AuthPageMode } from './components/AuthPage';
 import { PlansPricingModal } from './components/PlansPricingModal';
 import { FeatureGateBanner } from './components/FeatureGateBanner';
 import { SupportAgentWidget } from './components/SupportAgentWidget';
+import { GoalFocusBar } from './components/GoalFocusBar';
+import { PublicSharePage } from './components/PublicSharePage';
+import {
+  FOCUS_MODES,
+  FocusGoalId,
+  filterItemsByFocusMode,
+  loadFocusMode,
+  saveFocusMode,
+} from './utils/focusModeConfig';
 import { useAuth } from './context/AuthContext';
 import { usePlatformConfig } from './context/PlatformConfigContext';
 import {
@@ -488,6 +497,24 @@ export default function App() {
     }, 3600);
   }, []);
 
+  const [focusMode, setFocusMode] = useState<FocusGoalId>(() => loadFocusMode());
+  const [showAllNavInFocus, setShowAllNavInFocus] = useState(false);
+
+  const handleChangeFocusMode = useCallback(
+    (nextMode: FocusGoalId) => {
+      setFocusMode(nextMode);
+      saveFocusMode(nextMode);
+      setShowAllNavInFocus(false);
+      showToast(
+        nextMode === 'all'
+          ? 'Showing full workspace navigation.'
+          : `Focused on ${FOCUS_MODES[nextMode].label}. Click "Show all" in sidebar anytime.`,
+        'success'
+      );
+    },
+    [showToast]
+  );
+
   const visibleNavGroups = useMemo(
     () => (isAppOwner ? NAV_GROUPS : NAV_GROUPS.filter((g) => g.id !== 'system')),
     [isAppOwner]
@@ -498,6 +525,17 @@ export default function App() {
         ? NAV_ITEMS
         : NAV_ITEMS.filter((i) => i.group !== 'system' && i.id !== 'admin'),
     [isAppOwner]
+  );
+  const sidebarNavItems = useMemo(
+    () => filterItemsByFocusMode(visibleNavItems, focusMode, showAllNavInFocus),
+    [visibleNavItems, focusMode, showAllNavInFocus]
+  );
+  const sidebarNavGroups = useMemo(
+    () =>
+      visibleNavGroups.filter((group) =>
+        sidebarNavItems.some((item) => item.group === group.id)
+      ),
+    [visibleNavGroups, sidebarNavItems]
   );
   const orderedViews = useMemo(() => visibleNavItems.map((i) => i.id), [visibleNavItems]);
 
@@ -1233,6 +1271,24 @@ export default function App() {
     [activeProfile.skills, activeProfile.targetRole, updateActiveProfile, handleOpenProjectInStudio, showToast]
   );
 
+  // ==================== PUBLIC SHAREABLE RESUME / PORTFOLIO (/s/:slug) ====================
+  const publicShareMatch =
+    typeof window !== 'undefined'
+      ? window.location.pathname.match(/^\/s\/([a-z0-9][a-z0-9-]{2,47})\/?$/i)
+      : null;
+  if (publicShareMatch) {
+    const shareSlug = publicShareMatch[1].toLowerCase();
+    return (
+      <PublicSharePage
+        slug={shareSlug}
+        onBackHome={() => {
+          window.history.pushState({}, '', '/');
+          window.location.href = '/';
+        }}
+      />
+    );
+  }
+
   // ==================== AUTH SESSION HYDRATION SCREEN ====================
   if (!authReady) {
     return (
@@ -1400,8 +1456,22 @@ export default function App() {
 
         {/* Grouped Navigation Links */}
         <nav className="flex-1 px-2.5 py-3 space-y-4 overflow-y-auto" aria-label="Workspace pages">
-          {visibleNavGroups.map((group) => {
-            const items = visibleNavItems.filter((i) => i.group === group.id);
+          {!sidebarCollapsed && focusMode !== 'all' && (
+            <div className="mx-1 px-2.5 py-1.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/70 flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                {showAllNavInFocus ? 'All tools' : `Focus: ${FOCUS_MODES[focusMode].shortLabel}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAllNavInFocus((prev) => !prev)}
+                className="font-semibold accent-text hover:underline shrink-0"
+              >
+                {showAllNavInFocus ? 'Focus' : 'Show all'}
+              </button>
+            </div>
+          )}
+          {sidebarNavGroups.map((group) => {
+            const items = sidebarNavItems.filter((i) => i.group === group.id);
             return (
               <div key={group.id} className="space-y-0.5">
                 {!sidebarCollapsed && (
@@ -2044,19 +2114,26 @@ export default function App() {
             ) : (
               <>
                 {activeView === 'overview' && (
-                  <OverviewDashboardView
-                    profile={activeProfile}
-                    allProfiles={appState.profiles}
-                    onNavigateView={navigateToView}
-                    onSelectProfile={handleSelectProfile}
-                    onUpdateProfile={updateActiveProfile}
-                    onOpenWizard={() => setWizardOpen(true)}
-                    onRenameProfile={handleRenameProfile}
-                    onDeleteProfile={handleDeleteProfile}
-                    onOpenSettings={() => setSettingsOpen(true)}
-                    onOpenProjectDocs={() => setDocsOpen(true)}
-                    projectDocsLocked={!projectDocsAccess.allowed}
-                  />
+                  <>
+                    <GoalFocusBar
+                      focusMode={focusMode}
+                      onChangeFocusMode={handleChangeFocusMode}
+                      onNavigateView={navigateToView}
+                    />
+                    <OverviewDashboardView
+                      profile={activeProfile}
+                      allProfiles={appState.profiles}
+                      onNavigateView={navigateToView}
+                      onSelectProfile={handleSelectProfile}
+                      onUpdateProfile={updateActiveProfile}
+                      onOpenWizard={() => setWizardOpen(true)}
+                      onRenameProfile={handleRenameProfile}
+                      onDeleteProfile={handleDeleteProfile}
+                      onOpenSettings={() => setSettingsOpen(true)}
+                      onOpenProjectDocs={() => setDocsOpen(true)}
+                      projectDocsLocked={!projectDocsAccess.allowed}
+                    />
+                  </>
                 )}
                 {activeView === 'profile' && (
                   <CareerProfileStudioView
