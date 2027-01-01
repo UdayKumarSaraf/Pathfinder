@@ -37,8 +37,8 @@ interface ManualQaRow {
   status: 'MANUAL CHECK';
 }
 
-export const ADMIN_STATUS_REPORT_DATE = '2026-12-29';
-export const ADMIN_STATUS_REPORT_DATE_LABEL = 'December 29, 2026';
+export const ADMIN_STATUS_REPORT_DATE = '2027-01-01';
+export const ADMIN_STATUS_REPORT_DATE_LABEL = 'January 1, 2027';
 export const ADMIN_STATUS_REPORT_HEADING =
   'PathFinder Studio — Overall App Status, E2E QA & Feature Verification Report';
 
@@ -70,8 +70,8 @@ const OVERALL_STATUS_CHECKS: StatusCheckRow[] = [
   {
     check: 'Master QA Excel Workbook',
     status: 'PASS',
-    result: '10 sheets · 108.6 KB',
-    notes: 'PathFinder-Studio-Master-QA-Report.xlsx updated 2026-12-29 (3 runs logged)',
+    result: '10 sheets · 108.8 KB',
+    notes: 'PathFinder-Studio-Master-QA-Report.xlsx updated 2027-01-01 (4 runs logged)',
   },
   {
     check: 'Frontend, Public & Admin Routes (20 swept)',
@@ -479,7 +479,7 @@ const MANUAL_QA_ROWS: ManualQaRow[] = [
     id: 'MQ-009',
     area: 'Admin Portal & QA Excel Download',
     scenario: 'Sign into /admin-portal, open QA & Status Reports tab, download CSV & Master QA .xlsx',
-    expected: 'All 10 sheets open cleanly in Excel/Google Sheets with dated December 29, 2026 run',
+    expected: 'All 10 sheets open cleanly in Excel/Google Sheets with dated January 1, 2027 run',
     status: 'MANUAL CHECK',
   },
 ];
